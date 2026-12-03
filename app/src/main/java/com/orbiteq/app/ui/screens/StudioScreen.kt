@@ -69,7 +69,9 @@ import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.dsp.PleasureProfiles
+import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.DeEsserMode
+import com.orbiteq.app.model.DetectedBluetoothCodec
 import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.ModeResolutionSource
@@ -115,6 +117,7 @@ fun StudioScreen(
     onDynamicLoudnessChange: (Boolean) -> Unit,
     onApplyQuickPreset: (QuickSoundPreset) -> Unit = {},
     onAutoProfileChange: (Boolean) -> Unit = {},
+    onAutopilotTasteChange: (AutopilotTaste) -> Unit = {},
     onOpenHeadphoneTest: () -> Unit = {},
     nowPlayingArtwork: Bitmap? = null,
 ) {
@@ -243,6 +246,10 @@ fun StudioScreen(
                 onToggleAutoProfile = { enabled ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAutoProfileChange(enabled)
+                },
+                onSelectTaste = { taste ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAutopilotTasteChange(taste)
                 },
             )
         }
@@ -405,6 +412,7 @@ private fun RealTimeAutoProfileCard(
     uiState: OrbitUiState,
     effectiveBypass: Boolean,
     onToggleAutoProfile: (Boolean) -> Unit,
+    onSelectTaste: (AutopilotTaste) -> Unit = {},
 ) {
     val colors = LocalOrbitColors.current
     val enabled = uiState.settings.autoProfileEnabled
@@ -523,6 +531,12 @@ private fun RealTimeAutoProfileCard(
                                 text = stringResource(R.string.auto_profile_headroom_chip),
                                 accentColor = colors.signalClean,
                             )
+                            if (telemetry.autoFromTrackCache) {
+                                OrbitStatusChip(
+                                    text = stringResource(R.string.auto_profile_cached_chip),
+                                    accentColor = colors.primaryAccent,
+                                )
+                            }
                         }
                         else -> {
                             OrbitStatusChip(
@@ -533,6 +547,12 @@ private fun RealTimeAutoProfileCard(
                                 text = stringResource(R.string.auto_profile_headroom_chip),
                                 accentColor = colors.signalClean,
                             )
+                            if (telemetry.autoFromTrackCache) {
+                                OrbitStatusChip(
+                                    text = stringResource(R.string.auto_profile_cached_chip),
+                                    accentColor = colors.primaryAccent,
+                                )
+                            }
                         }
                     }
                 }
@@ -668,6 +688,58 @@ private fun RealTimeAutoProfileCard(
                                 colors.primaryAccent
                             },
                         )
+                    }
+                }
+
+                // Autopilot Target Character (Taste Bias)
+                val tasteOptions = listOf(
+                    AutopilotTaste.REFERENCE to stringResource(R.string.auto_taste_reference),
+                    AutopilotTaste.WARM to stringResource(R.string.auto_taste_warm),
+                    AutopilotTaste.BRIGHT to stringResource(R.string.auto_taste_bright),
+                    AutopilotTaste.BASS_CLEAN to stringResource(R.string.auto_taste_bass_clean),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        text = stringResource(R.string.auto_profile_taste_label),
+                        style = SpaceMonoTabularStyle.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textMuted,
+                        ),
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        tasteOptions.forEach { (taste, label) ->
+                            val selected = uiState.settings.autopilotTaste == taste
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) colors.ionAccent.copy(alpha = 0.18f) else colors.surface,
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selected) colors.ionAccent else colors.borderHairline,
+                                        shape = RoundedCornerShape(10.dp),
+                                    )
+                                    .clickable(role = Role.Button) { onSelectTaste(taste) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = SpaceMonoTabularStyle.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) colors.ionAccent else colors.textSecondary,
+                                    ),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1013,6 +1085,20 @@ private fun NowPlayingTelemetryPill(
                             text = stringResource(R.string.hud_safe_dsp_badge),
                             accentColor = colors.signalClean,
                         )
+                    }
+                    if (uiState.connectedDevice.isBluetooth && uiState.settings.powerEnabled && !effectiveBypass) {
+                        val codecBadge = when {
+                            uiState.telemetry.btCodecTrebleGuardActive -> stringResource(R.string.hud_bt_codec_aac_badge) to colors.signalClean
+                            uiState.telemetry.activeBtCodec == DetectedBluetoothCodec.HIRES_LDAC_APTX -> stringResource(R.string.hud_bt_codec_ldac_badge) to colors.ionAccent
+                            uiState.telemetry.activeBtCodec == DetectedBluetoothCodec.BLE_LC3 -> stringResource(R.string.hud_bt_codec_ble_badge) to colors.ionAccent
+                            else -> null
+                        }
+                        if (codecBadge != null) {
+                            OrbitStatusChip(
+                                text = codecBadge.first,
+                                accentColor = codecBadge.second,
+                            )
+                        }
                     }
                     if (uiState.telemetry.sleepTimerRemainingSec > 0) {
                         val rem = uiState.telemetry.sleepTimerRemainingSec

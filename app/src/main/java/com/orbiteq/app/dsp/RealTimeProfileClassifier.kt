@@ -1,8 +1,10 @@
 package com.orbiteq.app.dsp
 
+import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.TrackAcousticSignature
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -34,6 +36,8 @@ data class AutoProfileDecision(
     val lowEnergyRatio: Float = 0.33f,
     val midEnergyRatio: Float = 0.34f,
     val highEnergyRatio: Float = 0.33f,
+    val fromCache: Boolean = false,
+    val readyToPersist: Boolean = false,
 )
 
 /**
@@ -85,6 +89,7 @@ class RealTimeProfileClassifier {
     private var lowRatio: Float = 0.33f
     private var midRatio: Float = 0.34f
     private var highRatio: Float = 0.33f
+    private var seededFromCache: Boolean = false
 
     fun reset() {
         emaBands.fill(0f)
@@ -114,6 +119,7 @@ class RealTimeProfileClassifier {
         lowRatio = 0.33f
         midRatio = 0.34f
         highRatio = 0.33f
+        seededFromCache = false
     }
 
     fun observe(
@@ -123,14 +129,22 @@ class RealTimeProfileClassifier {
         hasActiveSignal: Boolean,
         nowMs: Long,
         trackKey: String?,
+        taste: AutopilotTaste = AutopilotTaste.REFERENCE,
+        cachedSignature: TrackAcousticSignature? = null,
     ): AutoProfileDecision {
-        // Track switch triggers clean re-analysis without abrupt clicks (DspGainSmoother slews gently).
+        // Track switch: instant 0-second lock if acoustic signature is cached, else clean re-analysis.
         if (trackKey != null && trackKey != lastTrackKey) {
             val hadTrack = lastTrackKey != null
             lastTrackKey = trackKey
-            if (hadTrack) {
+            if (cachedSignature != null && cachedSignature.trackKey == trackKey) {
+                seedFromCachedSignature(cachedSignature, nowMs)
+            } else if (hadTrack) {
                 startTrackReanalysis()
             }
+        } else if (trackKey != null && lockedMode == null && activeFrameCount == 0 &&
+            cachedSignature != null && cachedSignature.trackKey == trackKey
+        ) {
+            seedFromCachedSignature(cachedSignature, nowMs)
         }
 
         val isNoiseFloor = spectralFlatness >= NOISE_FLOOR_FLATNESS
@@ -165,7 +179,7 @@ class RealTimeProfileClassifier {
 
         val features = extractFeatures(emaBands, rmsCrest)
         updateTriBandRatios(features)
-        updateContinuousMasteringParams(features)
+        updateContinuousMasteringParams(features, taste)
         updateDynamicsHysteresis(features, nowMs)
 
         val (bestMode, secondScore, bestScore, reason) = scoreModes(features)
@@ -207,6 +221,33 @@ class RealTimeProfileClassifier {
         return currentSnapshot()
     }
 
+    private fun seedFromCachedSignature(sig: TrackAcousticSignature, nowMs: Long) {
+        hasEma = false
+        emaBands.fill(0f)
+        emaRms = 0f
+        emaRmsVar = 0f
+        activeFrameCount = 0
+        candidateMode = sig.lockedMode
+        candidateStreak = INITIAL_STREAK_FRAMES
+        lockedMode = sig.lockedMode
+        lastSwitchMs = nowMs
+        lastReason = sig.reason
+        lastConfidence = 95
+        smoothedTiltDbPerOct = sig.toneTiltDbPerOct.coerceIn(-MAX_AUTO_TILT_DB_PER_OCT, MAX_AUTO_TILT_DB_PER_OCT)
+        smoothedVocalClarityDb = sig.vocalClarityDb.coerceIn(0f, MAX_AUTO_VOCAL_CLARITY_DB)
+        smoothedBassMacroDb = sig.bassMacroDb.coerceIn(MIN_AUTO_BASS_TRIM_DB, MAX_AUTO_BASS_BOOST_DB)
+        smoothedAirMacroDb = sig.airMacroDb.coerceIn(MIN_AUTO_AIR_TRIM_DB, MAX_AUTO_AIR_BOOST_DB)
+        activeDeEsserMode = sig.deEsserMode
+        candidateDeEsser = sig.deEsserMode
+        deEsserStreak = 0
+        lastDeEsserSwitchMs = nowMs
+        activeMbcMode = sig.mbcMode
+        candidateMbc = sig.mbcMode
+        mbcStreak = 0
+        lastMbcSwitchMs = nowMs
+        seededFromCache = true
+    }
+
     private fun startTrackReanalysis() {
         hasEma = false
         emaBands.fill(0f)
@@ -222,6 +263,7 @@ class RealTimeProfileClassifier {
         lastDeEsserSwitchMs = Long.MIN_VALUE
         mbcStreak = 0
         lastMbcSwitchMs = Long.MIN_VALUE
+        seededFromCache = false
         // Gently decay continuous autopilot offsets halfway so transition into new song is silky
         smoothedTiltDbPerOct *= 0.4f
         smoothedVocalClarityDb *= 0.4f
@@ -244,6 +286,8 @@ class RealTimeProfileClassifier {
         lowEnergyRatio = lowRatio,
         midEnergyRatio = midRatio,
         highEnergyRatio = highRatio,
+        fromCache = seededFromCache,
+        readyToPersist = lockedMode != null && activeFrameCount >= PERSIST_SETTLE_FRAMES,
     )
 
     private data class SpectralFeatures(
@@ -320,39 +364,71 @@ class RealTimeProfileClassifier {
     }
 
     /**
-     * Computes clean, audiophile-grade continuous EQ autopilot adjustments from live MIR features.
+     * Computes clean, audiophile-grade continuous EQ autopilot adjustments from live MIR features
+     * combined with the user's preferred AutopilotTaste target bias.
      */
-    private fun updateContinuousMasteringParams(f: SpectralFeatures) {
+    private fun updateContinuousMasteringParams(f: SpectralFeatures, taste: AutopilotTaste) {
+        val tasteTiltBias: Float
+        val tasteVocalBias: Float
+        val tasteBassBias: Float
+        val tasteAirBias: Float
+        when (taste) {
+            AutopilotTaste.REFERENCE -> {
+                tasteTiltBias = 0f
+                tasteVocalBias = 0f
+                tasteBassBias = 0f
+                tasteAirBias = 0f
+            }
+            AutopilotTaste.WARM -> {
+                tasteTiltBias = -0.22f
+                tasteVocalBias = -0.10f
+                tasteBassBias = 0.55f
+                tasteAirBias = -0.35f
+            }
+            AutopilotTaste.BRIGHT -> {
+                tasteTiltBias = 0.22f
+                tasteVocalBias = 0.55f
+                tasteBassBias = -0.15f
+                tasteAirBias = 0.60f
+            }
+            AutopilotTaste.BASS_CLEAN -> {
+                tasteTiltBias = -0.05f
+                tasteVocalBias = 0.45f
+                tasteBassBias = 0.95f
+                tasteAirBias = 0.15f
+            }
+        }
+
         // 1. Auto Tone Tilt (-0.6..+0.6 dB/oct): neutral centroid sits around ~0.46
         val centroidError = 0.46f - f.centroidNorm
-        val targetTilt = if (abs(centroidError) < 0.045f) {
-            0f
-        } else {
-            (centroidError * 2.2f).coerceIn(-MAX_AUTO_TILT_DB_PER_OCT, MAX_AUTO_TILT_DB_PER_OCT)
-        }
+        val rawTilt = if (abs(centroidError) < 0.045f) 0f else centroidError * 2.2f
+        val targetTilt = (rawTilt + tasteTiltBias).coerceIn(-MAX_AUTO_TILT_DB_PER_OCT, MAX_AUTO_TILT_DB_PER_OCT)
 
         // 2. Auto Vocal & Detail Clarity (0.0..+2.8 dB): lifts recessed vocals & clears mud
         val rawClarityNeed = f.mudExcess.coerceAtLeast(0f) * 3.8f +
             f.vocalDeficit.coerceAtLeast(0f) * 3.2f
-        val targetVocalClarity = when {
+        val baseClarity = when {
             f.sibilanceExcess > 0.22f -> (rawClarityNeed * 0.45f).coerceIn(0f, 1.2f)
             f.vocal > 0.62f && f.mudExcess < 0.05f -> 0.4f // already vocal-forward: keep light & natural
             else -> (0.4f + rawClarityNeed).coerceIn(0f, MAX_AUTO_VOCAL_CLARITY_DB)
         }
+        val targetVocalClarity = (baseClarity + tasteVocalBias).coerceIn(0f, MAX_AUTO_VOCAL_CLARITY_DB)
 
         // 3. Auto Sub-Bass Macro (-1.0..+2.2 dB): tightens boomy tracks, fills thin recordings
-        val targetBassMacro = when {
+        val baseBass = when {
             f.subDeficit > 0.08f -> ((f.subDeficit - 0.05f) * 6.5f).coerceIn(0f, MAX_AUTO_BASS_BOOST_DB)
             f.sub > 0.68f -> (-((f.sub - 0.64f) * 4.5f)).coerceIn(MIN_AUTO_BASS_TRIM_DB, 0f)
             else -> 0.25f
         }
+        val targetBassMacro = (baseBass + tasteBassBias).coerceIn(MIN_AUTO_BASS_TRIM_DB, MAX_AUTO_BASS_BOOST_DB)
 
         // 4. Auto Starlight Air Macro (-1.0..+1.8 dB): opens muffled mixes, protects against harshness
-        val targetAirMacro = when {
+        val baseAir = when {
             f.sibilanceExcess > 0.18f -> (-((f.sibilanceExcess - 0.14f) * 4.5f)).coerceIn(MIN_AUTO_AIR_TRIM_DB, 0f)
             f.airDeficit > 0.06f -> ((f.airDeficit - 0.04f) * 6.0f).coerceIn(0f, MAX_AUTO_AIR_BOOST_DB)
             else -> 0.25f
         }
+        val targetAirMacro = (baseAir + tasteAirBias).coerceIn(MIN_AUTO_AIR_TRIM_DB, MAX_AUTO_AIR_BOOST_DB)
 
         val alpha = if (activeFrameCount < INITIAL_LOCK_FRAMES) PARAM_FAST_ALPHA else PARAM_STEADY_ALPHA
         smoothedTiltDbPerOct += alpha * (targetTilt - smoothedTiltDbPerOct)
@@ -360,10 +436,10 @@ class RealTimeProfileClassifier {
         smoothedBassMacroDb += alpha * (targetBassMacro - smoothedBassMacroDb)
         smoothedAirMacroDb += alpha * (targetAirMacro - smoothedAirMacroDb)
 
-        if (abs(smoothedTiltDbPerOct) < 0.03f) smoothedTiltDbPerOct = 0f
-        if (abs(smoothedVocalClarityDb) < 0.04f) smoothedVocalClarityDb = 0f
-        if (abs(smoothedBassMacroDb) < 0.04f) smoothedBassMacroDb = 0f
-        if (abs(smoothedAirMacroDb) < 0.04f) smoothedAirMacroDb = 0f
+        if (abs(targetTilt) < 0.01f && abs(smoothedTiltDbPerOct) < 0.01f) smoothedTiltDbPerOct = 0f
+        if (abs(targetVocalClarity) < 0.01f && abs(smoothedVocalClarityDb) < 0.01f) smoothedVocalClarityDb = 0f
+        if (abs(targetBassMacro) < 0.01f && abs(smoothedBassMacroDb) < 0.01f) smoothedBassMacroDb = 0f
+        if (abs(targetAirMacro) < 0.01f && abs(smoothedAirMacroDb) < 0.01f) smoothedAirMacroDb = 0f
     }
 
     /**
@@ -494,6 +570,7 @@ class RealTimeProfileClassifier {
         private const val MIN_SWITCH_DWELL_MS = 6000L
         private const val DYNAMICS_SWITCH_STREAK = 18
         private const val DYNAMICS_DWELL_MS = 4500L
+        private const val PERSIST_SETTLE_FRAMES = 32
 
         private const val MAX_AUTO_TILT_DB_PER_OCT = 0.6f
         private const val MAX_AUTO_VOCAL_CLARITY_DB = 2.8f

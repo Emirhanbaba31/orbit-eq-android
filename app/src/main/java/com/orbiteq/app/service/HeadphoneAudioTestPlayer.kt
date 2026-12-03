@@ -39,11 +39,24 @@ class HeadphoneAudioTestPlayer {
     @Volatile
     private var targetFixedFreqHz: Float = 440f
 
+    @Volatile
+    private var targetGainDb: Float = 0f
+
+    fun setGainDb(gainDb: Float) {
+        targetGainDb = if (gainDb.isFinite()) gainDb.coerceIn(-48f, 0f) else 0f
+    }
+
     @Synchronized
-    fun start(mode: AudioTestMode, fixedFreqHz: Float = targetFixedFreqHz) {
+    fun start(
+        mode: AudioTestMode,
+        fixedFreqHz: Float = targetFixedFreqHz,
+        gainDb: Float = 0f,
+    ) {
         val safeFreq = if (fixedFreqHz.isFinite()) fixedFreqHz.coerceIn(20f, 18000f) else 440f
+        val safeGain = if (gainDb.isFinite()) gainDb.coerceIn(-48f, 0f) else 0f
         targetMode = mode
         targetFixedFreqHz = safeFreq
+        targetGainDb = safeGain
 
         if (running.get() && workerThread?.isAlive == true) {
             _state.value = _state.value.copy(
@@ -139,6 +152,7 @@ class HeadphoneAudioTestPlayer {
                     mode = modeNow,
                     fixedFreqHz = freqNow,
                     fadeOut = false,
+                    gainDb = targetGainDb,
                 )
                 _state.value = HeadphoneTestState(
                     isPlaying = true,
@@ -157,6 +171,7 @@ class HeadphoneAudioTestPlayer {
                 mode = lastMode,
                 fixedFreqHz = targetFixedFreqHz,
                 fadeOut = true,
+                gainDb = targetGainDb,
             )
             try {
                 track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)

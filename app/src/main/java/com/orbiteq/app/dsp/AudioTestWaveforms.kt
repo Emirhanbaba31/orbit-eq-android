@@ -16,6 +16,7 @@ enum class AudioTestMode {
     BASS_SWEEP,
     FULL_SWEEP,
     PINK_NOISE,
+    CALIBRATION_PURE_SINE,
 }
 
 object AudioTestWaveforms {
@@ -114,12 +115,15 @@ class AudioTestSynthesizer(
         mode: AudioTestMode,
         fixedFreqHz: Float = 440f,
         fadeOut: Boolean = false,
+        gainDb: Float = 0f,
     ): Int {
         val frameCount = outInterleaved.size / 2
         if (frameCount <= 0) return 0
 
         val safeFixedHz = if (fixedFreqHz.isFinite()) fixedFreqHz.coerceIn(20f, 18000f) else 440f
-        val peakScale = AudioTestWaveforms.SAFE_PEAK_AMPLITUDE * Short.MAX_VALUE.toFloat()
+        val safeGainDb = if (gainDb.isFinite()) gainDb.coerceIn(-48f, 0f) else 0f
+        val linearGain = 10f.pow(safeGainDb / 20f)
+        val peakScale = AudioTestWaveforms.SAFE_PEAK_AMPLITUDE * linearGain * Short.MAX_VALUE.toFloat()
 
         for (i in 0 until frameCount) {
             val env = if (fadeOut) {
@@ -176,6 +180,13 @@ class AudioTestSynthesizer(
                     currentFrequencyHz = 1000f
                     sweepProgress = 0f
                     sampleNorm = nextPinkSample()
+                }
+
+                AudioTestMode.CALIBRATION_PURE_SINE -> {
+                    currentFrequencyHz = safeFixedHz
+                    sweepProgress = 0f
+                    sampleNorm = sin(phaseRad).toFloat()
+                    advancePhase(safeFixedHz.toDouble())
                 }
             }
 

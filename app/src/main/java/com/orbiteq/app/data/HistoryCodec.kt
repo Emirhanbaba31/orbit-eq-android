@@ -1,19 +1,27 @@
 package com.orbiteq.app.data
 
 import com.orbiteq.app.dsp.AppRuleResolver
+import com.orbiteq.app.dsp.AutoProfileReason
+import com.orbiteq.app.dsp.ParametricFilterType
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
+import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.HeadphoneProfile
+import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.TrackActivityEntry
+import com.orbiteq.app.model.UserParametricBand
 import org.json.JSONArray
 import org.json.JSONObject
 
 object HistoryCodec {
 
     const val MAX_HISTORY_ITEMS = 50
+    const val MAX_USER_PEQ_BANDS = 6
+    const val MAX_TRACK_ACOUSTIC_CACHE = 120
     const val PRE_EQ_BAND_COUNT = 31
     private const val BAND_COUNT = 10
     private const val MIN_GAIN_DB = -15f
@@ -280,6 +288,129 @@ object HistoryCodec {
         List(PRE_EQ_BAND_COUNT) { index ->
             sanitizeClampedFinite(gains.getOrElse(index) { 0f }, MIN_GAIN_DB, MAX_GAIN_DB)
         }
+
+    fun encodeFloatList(values: List<Float>): String = floatListToJsonArray(values).toString()
+
+    fun decodeFloatList(
+        json: String?,
+        minValue: Float = -48f,
+        maxValue: Float = 15f,
+    ): List<Float> {
+        val trimmed = json?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        return try {
+            val array = JSONArray(trimmed)
+            List(array.length()) { idx ->
+                val raw = array.optDouble(idx, Double.NaN).toFloat()
+                sanitizeClampedFinite(raw, minValue, maxValue)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encodeUserParametricBands(bands: List<UserParametricBand>): String {
+        val array = JSONArray()
+        for (band in bands.take(MAX_USER_PEQ_BANDS)) {
+            if (band.id.isBlank()) continue
+            val obj = JSONObject()
+            obj.put("id", band.id)
+            obj.put("enabled", band.enabled)
+            obj.put("type", band.type.name)
+            obj.put("freqHz", sanitizeClampedFinite(band.freqHz, 20f, 18000f).toDouble())
+            obj.put("gainDb", sanitizeClampedFinite(band.gainDb, -12f, 12f).toDouble())
+            obj.put("q", sanitizeClampedFinite(band.q, 0.3f, 10f).toDouble())
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    fun decodeUserParametricBands(json: String?): List<UserParametricBand> {
+        val trimmed = json?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        return try {
+            val array = JSONArray(trimmed)
+            val result = ArrayList<UserParametricBand>(minOf(array.length(), MAX_USER_PEQ_BANDS))
+            val seenIds = HashSet<String>()
+            for (i in 0 until array.length()) {
+                if (result.size >= MAX_USER_PEQ_BANDS) break
+                val obj = array.optJSONObject(i) ?: continue
+                val id = obj.safeString("id").trim()
+                if (id.isEmpty() || !seenIds.add(id)) continue
+                val type = parseEnum<ParametricFilterType>(obj.safeString("type")) ?: ParametricFilterType.PK
+                val freq = sanitizeClampedFinite(obj.safeFloat("freqHz", 1000f), 20f, 18000f)
+                val gain = sanitizeClampedFinite(obj.safeFloat("gainDb", 0f), -12f, 12f)
+                val q = sanitizeClampedFinite(obj.safeFloat("q", 1.41f), 0.3f, 10f)
+                result.add(
+                    UserParametricBand(
+                        id = id,
+                        enabled = obj.optBoolean("enabled", true),
+                        type = type,
+                        freqHz = if (freq < 20f) 1000f else freq,
+                        gainDb = gain,
+                        q = if (q < 0.3f) 1.41f else q,
+                    ),
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encodeTrackAcousticCache(cache: Map<String, TrackAcousticSignature>): String {
+        val capped = cache.values
+            .filter { it.trackKey.isNotBlank() }
+            .sortedByDescending { it.updatedAtMs }
+            .take(MAX_TRACK_ACOUSTIC_CACHE)
+        val array = JSONArray()
+        for (sig in capped) {
+            val obj = JSONObject()
+            obj.put("trackKey", sig.trackKey)
+            obj.put("lockedMode", sig.lockedMode.name)
+            obj.put("reason", sig.reason.name)
+            obj.put("toneTiltDbPerOct", sanitizeClampedFinite(sig.toneTiltDbPerOct, -1.5f, 1.5f).toDouble())
+            obj.put("vocalClarityDb", sanitizeClampedFinite(sig.vocalClarityDb, 0f, 4f).toDouble())
+            obj.put("bassMacroDb", sanitizeClampedFinite(sig.bassMacroDb, -3f, 4f).toDouble())
+            obj.put("airMacroDb", sanitizeClampedFinite(sig.airMacroDb, -3f, 4f).toDouble())
+            obj.put("deEsserMode", sig.deEsserMode.name)
+            obj.put("mbcMode", sig.mbcMode.name)
+            obj.put("updatedAtMs", sig.updatedAtMs)
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    fun decodeTrackAcousticCache(json: String?): Map<String, TrackAcousticSignature> {
+        val trimmed = json?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyMap()
+        return try {
+            val array = JSONArray(trimmed)
+            val result = LinkedHashMap<String, TrackAcousticSignature>()
+            for (i in 0 until array.length()) {
+                if (result.size >= MAX_TRACK_ACOUSTIC_CACHE) break
+                val obj = array.optJSONObject(i) ?: continue
+                val key = obj.safeString("trackKey").trim()
+                if (key.isEmpty()) continue
+                val mode = parseEnum<PleasureMode>(obj.safeString("lockedMode")) ?: continue
+                val reason = parseEnum<AutoProfileReason>(obj.safeString("reason")) ?: AutoProfileReason.BALANCED_MIX
+                val deEsser = parseEnum<DeEsserMode>(obj.safeString("deEsserMode")) ?: DeEsserMode.OFF
+                val mbc = parseEnum<MbcMode>(obj.safeString("mbcMode")) ?: MbcMode.OFF
+                result[key] = TrackAcousticSignature(
+                    trackKey = key,
+                    lockedMode = mode,
+                    reason = reason,
+                    toneTiltDbPerOct = sanitizeClampedFinite(obj.safeFloat("toneTiltDbPerOct", 0f), -1.5f, 1.5f),
+                    vocalClarityDb = sanitizeClampedFinite(obj.safeFloat("vocalClarityDb", 0f), 0f, 4f),
+                    bassMacroDb = sanitizeClampedFinite(obj.safeFloat("bassMacroDb", 0f), -3f, 4f),
+                    airMacroDb = sanitizeClampedFinite(obj.safeFloat("airMacroDb", 0f), -3f, 4f),
+                    deEsserMode = deEsser,
+                    mbcMode = mbc,
+                    updatedAtMs = obj.optLong("updatedAtMs", 0L),
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
 
     private fun floatListToJsonArray(values: List<Float>): JSONArray {
         val array = JSONArray()

@@ -246,7 +246,7 @@
     <string name="backup_import_success">Yedek başarıyla içe aktarıldı ve birleştirildi.</string>
     <string name="backup_import_error">Geçersiz veya uyumsuz yedek JSON dosyası.</string>
     <string name="diagnostics_copied_msg">Tanılama raporu panoya kopyalandı.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v3.2 Tanılama</string>
+    <string name="diagnostics_share_subject">ORBIT EQ v4.0 Tanılama</string>
     <string name="banner_dismiss_cd">Mesajı kapat</string>
 
     <!-- v3 Studio, Tonal Karakter ve Konfor, Aranabilir Katalog ve Telemetri -->
@@ -361,4 +361,63 @@
     <string name="auto_profile_param_deess">DE-ESS</string>
     <string name="auto_profile_param_mbc">MBC</string>
     <string name="auto_profile_mbc_pure">SAF</string>
+    <string name="auto_profile_cached_chip">HAFIZA · 0 sn</string>
+    <string name="auto_profile_taste_label">OTOPİLOT KARAKTERİ</string>
+    <string name="auto_taste_reference">Referans</string>
+    <string name="auto_taste_warm">Sıcak</string>
+    <string name="auto_taste_bright">Ferah</string>
+    <string name="auto_taste_bass_clean">Sıkı Bas</string>
+
+    <!-- v4.0 Ses Netliği & Psikoakustik Paketi -->
+    <string name="hud_bt_codec_aac_badge">AAC/SBC KORUMA</string>
+    <string name="hud_bt_codec_ldac_badge">LDAC HI-RES</string>
+    <string name="hud_bt_codec_ble_badge">BLE LC3</string>
+    <string name="precision_section_title">SES NETLİĞİ &amp; PSİKOAKUSTİK</string>
+    <string name="precision_peq_title">Cerrahi Parametrik EQ (PEQ)</string>
+    <string name="precision_peq_desc">Frekans, dB ve Q sürükleyerek kulaklık rezonans/cızırtısını nokta atışı temizle</string>
+    <string name="precision_peq_active_fmt">%1$d BANT</string>
+    <string name="precision_peq_edit_btn">PEQ Aç</string>
+    <string name="precision_ear_cal_title">Kişisel Kulak Kalibrasyonu</string>
+    <string name="precision_ear_cal_desc">6 frekansta saf ton testi ile kendi kulağına ve kulaklık oturuşuna özel 31-bant telafi</string>
+    <string name="precision_ear_cal_active">KALİBRELİ</string>
+    <string name="precision_ear_cal_btn">Kalibre Et</string>
+    <string name="precision_bt_codec_title">Bluetooth Codec Koruması</string>
+    <string name="precision_bt_codec_desc_aac">AAC/SBC pre-echo kalkanı aktif · 12.5–20 kHz sınırı ve +1.2 dB ISP koruması</string>
+    <string name="precision_bt_codec_desc_hires">LDAC / aptX Hi-Res modu · tam 20 kHz üst hava açıklığı serbest</string>
+    <string name="precision_bt_codec_desc_idle">Bluetooth codec tipine göre tiz tavanını ve headroom\'u otomatik uyarlar</string>
+    <string name="bt_codec_mode_auto">OTO</string>
+    <string name="bt_codec_mode_aac">AAC/SBC</string>
+    <string name="bt_codec_mode_ldac">LDAC/aptX</string>
+    <string name="bt_codec_mode_off">KAPALI</string>
+
+    <!-- İnteraktif PEQ Diyaloğu -->
+    <string name="peq_dialog_title">Parametrik EQ (PEQ)</string>
+    <string name="peq_dialog_desc">Grafikteki noktaları sürükleyin veya Frekans, Kazanç ve Q darlığını ayarlayın. Doğrudan 31-bant PreEQ\'ya işlenir.</string>
+    <string name="peq_band_count_fmt">%1$d / %2$d BANT</string>
+    <string name="peq_add_band_btn">+ Bant Ekle</string>
+    <string name="peq_delete_band_btn">Sil</string>
+    <string name="peq_type_pk">PK</string>
+    <string name="peq_type_ls">LS</string>
+    <string name="peq_type_hs">HS</string>
+    <string name="peq_param_freq">Frekans</string>
+    <string name="peq_param_gain">Kazanç</string>
+    <string name="peq_param_q">Q Faktörü (Darlık)</string>
+    <string name="peq_surgical_presets_label">TEK DOKUNUŞ CERRAHİ FİLTRELER</string>
+    <string name="peq_preset_harsh_notch">6.4k Sertlik Çentiği</string>
+    <string name="peq_preset_mud_cut">250 Hz Boğukluk Kes</string>
+    <string name="peq_preset_tight_sub">48 Hz Sıkı Sub</string>
+    <string name="peq_clear_all_btn">Tümünü Sil</string>
+
+    <!-- 6-Frekans Kulak Kalibrasyonu Sihirbazı -->
+    <string name="ear_cal_dialog_title">Kişisel Kulak Kalibrasyonu</string>
+    <string name="ear_cal_dialog_desc">Her saf tonu çalın ve zar zor duyabildiğiniz en kısık seviyeye getirin. ISO-226 güvenli yarım-kazanç telafisi uygulanır.</string>
+    <string name="ear_cal_threshold_fmt">Duyma Eşiği: %1$.0f dB</string>
+    <string name="ear_cal_play_tone">Tonu Çal</string>
+    <string name="ear_cal_quieter_btn">-3 dB Kıs</string>
+    <string name="ear_cal_louder_btn">+3 dB Aç</string>
+    <string name="ear_cal_prev_btn">Geri</string>
+    <string name="ear_cal_next_btn">Sonraki Frekans</string>
+    <string name="ear_cal_preview_label">31-BANT KİŞİSEL TELAFİ EĞRİSİ</string>
+    <string name="ear_cal_save_btn">Kaydet ve Uygula</string>
+    <string name="ear_cal_clear_btn">Kalibrasyonu Sıfırla</string>
 </resources>

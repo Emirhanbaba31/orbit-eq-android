@@ -6,6 +6,8 @@ import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
+import com.orbiteq.app.model.AutopilotTaste
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
@@ -22,7 +24,9 @@ import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.TrackActivityEntry
+import com.orbiteq.app.model.UserParametricBand
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -98,6 +102,8 @@ object OrbitEngineRepository {
     private var lastSpectralTrackKey: String? = null
     @Volatile
     private var sleepTimerEndMs: Long? = null
+
+    private var trackAcousticCache: MutableMap<String, TrackAcousticSignature> = LinkedHashMap()
 
     private val _uiState = MutableStateFlow(defaultUiState())
     val uiState: StateFlow<OrbitUiState> = _uiState.asStateFlow()
@@ -180,6 +186,7 @@ object OrbitEngineRepository {
             stableTagStreak = 0
             lastSpectralTrackKey = null
             sleepTimerEndMs = null
+            trackAcousticCache.clear()
             isUiVisible = false
             _nowPlayingArtwork.value = null
             _uiState.value = defaultUiState()
@@ -236,6 +243,18 @@ object OrbitEngineRepository {
                     if (pendingHistoryWrites.get() == 0) {
                         _uiState.value = _uiState.value.copy(recentActivity = persistedHistory)
                         initialHistoryLoaded = true
+                    }
+                }
+            }
+        }
+
+        activeSession.scope.launch {
+            activeSession.gateway.trackAcousticCacheFlow.collect { persistedCache ->
+                synchronized(stateLock) {
+                    for ((k, v) in persistedCache) {
+                        if (!trackAcousticCache.containsKey(k)) {
+                            trackAcousticCache[k] = v
+                        }
                     }
                 }
             }
@@ -620,6 +639,105 @@ object OrbitEngineRepository {
             val effectiveMode = if (prev.settings.autoProfileEnabled) mode else null
             if (effectiveMode == prev.autoDetectedMode) return
             _uiState.value = recomputeDerivedState(prev.copy(autoDetectedMode = effectiveMode))
+        }
+    }
+
+    fun setAutopilotTaste(taste: AutopilotTaste) {
+        mutateSettings { settings -> settings.copy(autopilotTaste = taste) }
+    }
+
+    fun setBtCodecMode(mode: BluetoothCodecMode) {
+        mutateSettings { settings -> settings.copy(btCodecMode = mode) }
+    }
+
+    fun setUserPeqEnabled(enabled: Boolean) {
+        mutateSettings { settings -> settings.copy(userPeqEnabled = enabled) }
+    }
+
+    fun setUserParametricBands(bands: List<UserParametricBand>) {
+        val sanitized = bands.take(HistoryCodec.MAX_USER_PEQ_BANDS).map { band ->
+            band.copy(
+                freqHz = if (band.freqHz.isFinite()) band.freqHz.coerceIn(20f, 18000f) else 1000f,
+                gainDb = if (band.gainDb.isFinite()) band.gainDb.coerceIn(-12f, 12f) else 0f,
+                q = if (band.q.isFinite()) band.q.coerceIn(0.3f, 10f) else 1.41f,
+            )
+        }
+        mutateSettings { settings -> settings.copy(userParametricBands = sanitized) }
+    }
+
+    fun setEarCalibrationEnabled(enabled: Boolean) {
+        mutateSettings { settings ->
+            val canEnable = enabled && settings.earCalibrationGains31Db.size == HistoryCodec.PRE_EQ_BAND_COUNT
+            settings.copy(earCalibrationEnabled = canEnable)
+        }
+    }
+
+    fun saveEarCalibration(thresholdsDb: List<Float>, gains31Db: List<Float>) {
+        val normalizedGains = HistoryCodec.normalizeGains31(gains31Db).map { it.coerceIn(-4.5f, 4.5f) }
+        val normalizedThresholds = thresholdsDb.map {
+            if (it.isFinite()) it.coerceIn(-48f, 0f) else -24f
+        }
+        mutateSettings { settings ->
+            settings.copy(
+                earCalibrationEnabled = true,
+                earCalibrationGains31Db = normalizedGains,
+                earCalibrationThresholdsDb = normalizedThresholds,
+            )
+        }
+    }
+
+    fun clearEarCalibration() {
+        mutateSettings { settings ->
+            settings.copy(
+                earCalibrationEnabled = false,
+                earCalibrationGains31Db = emptyList(),
+                earCalibrationThresholdsDb = emptyList(),
+            )
+        }
+    }
+
+    fun getTrackAcousticSignature(trackKey: String): TrackAcousticSignature? {
+        val trimmed = trackKey.trim()
+        if (trimmed.isEmpty()) return null
+        return synchronized(stateLock) { trackAcousticCache[trimmed] }
+    }
+
+    fun saveTrackAcousticSignature(signature: TrackAcousticSignature) {
+        val key = signature.trackKey.trim()
+        if (key.isEmpty()) return
+        val snapshotToSave: Map<String, TrackAcousticSignature>
+        synchronized(stateLock) {
+            trackAcousticCache[key] = signature.copy(trackKey = key)
+            if (trackAcousticCache.size > HistoryCodec.MAX_TRACK_ACOUSTIC_CACHE) {
+                val pruned = trackAcousticCache.values
+                    .sortedByDescending { it.updatedAtMs }
+                    .take(HistoryCodec.MAX_TRACK_ACOUSTIC_CACHE)
+                trackAcousticCache.clear()
+                for (item in pruned) {
+                    trackAcousticCache[item.trackKey] = item
+                }
+            }
+            snapshotToSave = LinkedHashMap(trackAcousticCache)
+        }
+        val activeSession = session ?: return
+        activeSession.scope.launch {
+            try {
+                activeSession.gateway.saveTrackAcousticCache(snapshotToSave)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun clearTrackAcousticCache() {
+        synchronized(stateLock) {
+            trackAcousticCache.clear()
+        }
+        val activeSession = session ?: return
+        activeSession.scope.launch {
+            try {
+                activeSession.gateway.saveTrackAcousticCache(emptyMap())
+            } catch (_: Throwable) {
+            }
         }
     }
 

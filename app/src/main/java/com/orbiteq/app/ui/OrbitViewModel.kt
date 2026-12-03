@@ -26,6 +26,8 @@ import com.orbiteq.app.dsp.AutoEqParseResult
 import com.orbiteq.app.dsp.AutoEqParser
 import com.orbiteq.app.dsp.CatalogHeadphoneEntry
 import com.orbiteq.app.model.AppRule
+import com.orbiteq.app.model.AutopilotTaste
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
@@ -35,6 +37,7 @@ import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.UserParametricBand
 import com.orbiteq.app.service.AudioRouteResolver
 import com.orbiteq.app.service.OrbitAudioService
 import com.orbiteq.app.service.OrbitWidgetUpdater
@@ -192,6 +195,34 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoProfileEnabled(enabled: Boolean) {
         OrbitEngineRepository.setAutoProfileEnabled(enabled)
         OrbitWidgetUpdater.requestUpdate(getApplication())
+    }
+
+    fun setAutopilotTaste(taste: AutopilotTaste) {
+        OrbitEngineRepository.setAutopilotTaste(taste)
+    }
+
+    fun setBtCodecMode(mode: BluetoothCodecMode) {
+        OrbitEngineRepository.setBtCodecMode(mode)
+    }
+
+    fun setUserPeqEnabled(enabled: Boolean) {
+        OrbitEngineRepository.setUserPeqEnabled(enabled)
+    }
+
+    fun setUserParametricBands(bands: List<UserParametricBand>) {
+        OrbitEngineRepository.setUserParametricBands(bands)
+    }
+
+    fun setEarCalibrationEnabled(enabled: Boolean) {
+        OrbitEngineRepository.setEarCalibrationEnabled(enabled)
+    }
+
+    fun saveEarCalibration(thresholdsDb: List<Float>, gains31Db: List<Float>) {
+        OrbitEngineRepository.saveEarCalibration(thresholdsDb, gains31Db)
+    }
+
+    fun clearEarCalibration() {
+        OrbitEngineRepository.clearEarCalibration()
     }
 
     fun setSleepTimerMinutes(minutes: Int) {

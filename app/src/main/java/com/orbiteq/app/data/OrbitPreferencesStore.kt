@@ -12,6 +12,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.orbiteq.app.dsp.AppRuleResolver
+import com.orbiteq.app.model.AutopilotTaste
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
@@ -19,10 +21,12 @@ import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.TrackActivityEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -31,8 +35,10 @@ private val Context.orbitDataStore: DataStore<Preferences> by preferencesDataSto
 internal interface OrbitPersistenceGateway {
     val settingsFlow: Flow<OrbitSettings>
     val historyFlow: Flow<List<TrackActivityEntry>>
+    val trackAcousticCacheFlow: Flow<Map<String, TrackAcousticSignature>> get() = flowOf(emptyMap())
     suspend fun updateSettings(transform: (OrbitSettings) -> OrbitSettings)
     suspend fun saveHistory(items: List<TrackActivityEntry>)
+    suspend fun saveTrackAcousticCache(cache: Map<String, TrackAcousticSignature>) {}
 }
 
 class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
@@ -59,6 +65,12 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         }
         .distinctUntilChanged()
 
+    override val trackAcousticCacheFlow: Flow<Map<String, TrackAcousticSignature>> = preferencesFlow
+        .map { prefs ->
+            HistoryCodec.decodeTrackAcousticCache(prefs[Keys.TRACK_ACOUSTIC_CACHE_JSON])
+        }
+        .distinctUntilChanged()
+
     override suspend fun updateSettings(transform: (OrbitSettings) -> OrbitSettings) {
         appContext.orbitDataStore.edit { prefs ->
             val current = decodeSettings(prefs)
@@ -71,6 +83,12 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val capped = items.take(HistoryCodec.MAX_HISTORY_ITEMS)
         appContext.orbitDataStore.edit { prefs ->
             prefs[Keys.RECENT_HISTORY_JSON] = HistoryCodec.encodeHistory(capped)
+        }
+    }
+
+    override suspend fun saveTrackAcousticCache(cache: Map<String, TrackAcousticSignature>) {
+        appContext.orbitDataStore.edit { prefs ->
+            prefs[Keys.TRACK_ACOUSTIC_CACHE_JSON] = HistoryCodec.encodeTrackAcousticCache(cache)
         }
     }
 
@@ -108,6 +126,14 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val VOCAL_CLARITY_DB = floatPreferencesKey("vocal_clarity_db")
         val NIGHT_MODE_ENABLED = booleanPreferencesKey("night_mode_enabled")
         val AUTO_PROFILE_ENABLED = booleanPreferencesKey("auto_profile_enabled")
+        val AUTOPILOT_TASTE = stringPreferencesKey("autopilot_taste")
+        val BT_CODEC_MODE = stringPreferencesKey("bt_codec_mode")
+        val USER_PEQ_ENABLED = booleanPreferencesKey("user_peq_enabled")
+        val USER_PEQ_BANDS_JSON = stringPreferencesKey("user_peq_bands_json")
+        val EAR_CALIBRATION_ENABLED = booleanPreferencesKey("ear_calibration_enabled")
+        val EAR_CALIBRATION_GAINS_JSON = stringPreferencesKey("ear_calibration_gains_json")
+        val EAR_CALIBRATION_THRESHOLDS_JSON = stringPreferencesKey("ear_calibration_thresholds_json")
+        val TRACK_ACOUSTIC_CACHE_JSON = stringPreferencesKey("track_acoustic_cache_json")
     }
 
     internal companion object {
@@ -165,6 +191,13 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.VOCAL_CLARITY_DB] = if (vocalClarity == 0f) 0f else vocalClarity
             prefs[Keys.NIGHT_MODE_ENABLED] = updated.nightModeEnabled
             prefs[Keys.AUTO_PROFILE_ENABLED] = updated.autoProfileEnabled
+            prefs[Keys.AUTOPILOT_TASTE] = updated.autopilotTaste.name
+            prefs[Keys.BT_CODEC_MODE] = updated.btCodecMode.name
+            prefs[Keys.USER_PEQ_ENABLED] = updated.userPeqEnabled
+            prefs[Keys.USER_PEQ_BANDS_JSON] = HistoryCodec.encodeUserParametricBands(updated.userParametricBands)
+            prefs[Keys.EAR_CALIBRATION_ENABLED] = updated.earCalibrationEnabled
+            prefs[Keys.EAR_CALIBRATION_GAINS_JSON] = HistoryCodec.encodeFloatList(updated.earCalibrationGains31Db)
+            prefs[Keys.EAR_CALIBRATION_THRESHOLDS_JSON] = HistoryCodec.encodeFloatList(updated.earCalibrationThresholdsDb)
         }
 
         internal fun migrateMbcMode(mbcModeRaw: String?, legacyMbcEnabled: Boolean?): MbcMode {
@@ -234,6 +267,21 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 vocalClarityDb = if (vocalClarity == 0f) 0f else vocalClarity,
                 nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
                 autoProfileEnabled = prefs[Keys.AUTO_PROFILE_ENABLED] ?: false,
+                autopilotTaste = parseEnumOrDefault(prefs[Keys.AUTOPILOT_TASTE], AutopilotTaste.REFERENCE),
+                btCodecMode = parseEnumOrDefault(prefs[Keys.BT_CODEC_MODE], BluetoothCodecMode.AUTO),
+                userPeqEnabled = prefs[Keys.USER_PEQ_ENABLED] ?: true,
+                userParametricBands = HistoryCodec.decodeUserParametricBands(prefs[Keys.USER_PEQ_BANDS_JSON]),
+                earCalibrationEnabled = prefs[Keys.EAR_CALIBRATION_ENABLED] ?: false,
+                earCalibrationGains31Db = HistoryCodec.decodeFloatList(
+                    prefs[Keys.EAR_CALIBRATION_GAINS_JSON],
+                    minValue = -4.5f,
+                    maxValue = 4.5f,
+                ),
+                earCalibrationThresholdsDb = HistoryCodec.decodeFloatList(
+                    prefs[Keys.EAR_CALIBRATION_THRESHOLDS_JSON],
+                    minValue = -48f,
+                    maxValue = 0f,
+                ),
             )
         }
 

@@ -75,17 +75,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.PleasureProfiles
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DeEsserMode
+import com.orbiteq.app.model.DetectedBluetoothCodec
 import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.ResponseSpeed
+import com.orbiteq.app.model.UserParametricBand
 import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
+import com.orbiteq.app.ui.components.EarCalibrationDialog
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
 import com.orbiteq.app.ui.components.HybridBandFader
+import com.orbiteq.app.ui.components.ParametricEqEditorDialog
 import com.orbiteq.app.ui.formatPreampAttenuation
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.modeDisplayName
@@ -157,6 +162,12 @@ fun MixerScreen(
     onResponseSpeedChange: (ResponseSpeed) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit = {},
     onNudgeBandTrim: (Int, Float) -> Unit = { _, _ -> },
+    onBtCodecModeChange: (BluetoothCodecMode) -> Unit = {},
+    onUserPeqEnabledChange: (Boolean) -> Unit = {},
+    onUserParametricBandsChange: (List<UserParametricBand>) -> Unit = {},
+    onEarCalibrationEnabledChange: (Boolean) -> Unit = {},
+    onSaveEarCalibration: (List<Float>, List<Float>) -> Unit = { _, _ -> },
+    onClearEarCalibration: () -> Unit = {},
     onSavePreset: (String) -> Unit,
     onApplyPreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -166,6 +177,8 @@ fun MixerScreen(
     val layoutDirection = LocalLayoutDirection.current
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
     var showHeadphoneTestDialog by rememberSaveable { mutableStateOf(false) }
+    var showPeqDialog by rememberSaveable { mutableStateOf(false) }
+    var showEarCalibrationDialog by rememberSaveable { mutableStateOf(false) }
 
     val hasAnyTrim = remember(uiState.settings.manualTrimsDb) {
         uiState.settings.manualTrimsDb.any { abs(it) > 0.05f }
@@ -296,6 +309,33 @@ fun MixerScreen(
             )
         }
 
+        item(key = "clarity_psychoacoustics_card") {
+            ClarityPsychoacousticsCard(
+                userPeqEnabled = uiState.settings.userPeqEnabled,
+                peqBandCount = uiState.settings.userParametricBands.count { it.enabled },
+                earCalibrationEnabled = uiState.settings.earCalibrationEnabled,
+                hasSavedEarCalibration = uiState.settings.earCalibrationGains31Db.size == 31,
+                btCodecMode = uiState.settings.btCodecMode,
+                isBluetoothConnected = uiState.connectedDevice.isBluetooth,
+                btCodecTrebleGuardActive = uiState.telemetry.btCodecTrebleGuardActive,
+                activeBtCodec = uiState.telemetry.activeBtCodec,
+                onOpenPeqEditor = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showPeqDialog = true
+                },
+                onToggleUserPeq = onUserPeqEnabledChange,
+                onOpenEarCalibration = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showEarCalibrationDialog = true
+                },
+                onToggleEarCalibration = onEarCalibrationEnabledChange,
+                onBtCodecModeChange = { next ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onBtCodecModeChange(next)
+                },
+            )
+        }
+
         item(key = "audio_tools_card") {
             AudioToolsCard(
                 sleepTimerRemainingSec = uiState.telemetry.sleepTimerRemainingSec,
@@ -386,6 +426,271 @@ fun MixerScreen(
             onTrimBand = onNudgeBandTrim,
             onDismiss = { showHeadphoneTestDialog = false },
         )
+    }
+
+    if (showPeqDialog) {
+        ParametricEqEditorDialog(
+            enabled = uiState.settings.userPeqEnabled,
+            bands = uiState.settings.userParametricBands,
+            onEnabledChange = onUserPeqEnabledChange,
+            onBandsChange = onUserParametricBandsChange,
+            onDismiss = { showPeqDialog = false },
+        )
+    }
+
+    if (showEarCalibrationDialog) {
+        EarCalibrationDialog(
+            initialThresholdsDb = uiState.settings.earCalibrationThresholdsDb,
+            hasSavedCalibration = uiState.settings.earCalibrationGains31Db.size == 31,
+            onSaveCalibration = onSaveEarCalibration,
+            onClearCalibration = onClearEarCalibration,
+            onDismiss = { showEarCalibrationDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ClarityPsychoacousticsCard(
+    userPeqEnabled: Boolean,
+    peqBandCount: Int,
+    earCalibrationEnabled: Boolean,
+    hasSavedEarCalibration: Boolean,
+    btCodecMode: BluetoothCodecMode,
+    isBluetoothConnected: Boolean,
+    btCodecTrebleGuardActive: Boolean,
+    activeBtCodec: DetectedBluetoothCodec,
+    onOpenPeqEditor: () -> Unit,
+    onToggleUserPeq: (Boolean) -> Unit,
+    onOpenEarCalibration: () -> Unit,
+    onToggleEarCalibration: (Boolean) -> Unit,
+    onBtCodecModeChange: (BluetoothCodecMode) -> Unit,
+) {
+    val colors = LocalOrbitColors.current
+    val codecOptions = listOf(
+        BluetoothCodecMode.AUTO to stringResource(R.string.bt_codec_mode_auto),
+        BluetoothCodecMode.AAC_SBC to stringResource(R.string.bt_codec_mode_aac),
+        BluetoothCodecMode.LDAC_APTX to stringResource(R.string.bt_codec_mode_ldac),
+        BluetoothCodecMode.OFF to stringResource(R.string.bt_codec_mode_off),
+    )
+    val codecDesc = when {
+        isBluetoothConnected && btCodecTrebleGuardActive -> stringResource(R.string.precision_bt_codec_desc_aac)
+        isBluetoothConnected && activeBtCodec == DetectedBluetoothCodec.HIRES_LDAC_APTX -> stringResource(R.string.precision_bt_codec_desc_hires)
+        else -> stringResource(R.string.precision_bt_codec_desc_idle)
+    }
+
+    OrbitGlassCard(
+        highlighted = (userPeqEnabled && peqBandCount > 0) || earCalibrationEnabled || btCodecTrebleGuardActive,
+    ) {
+        SectionLabelText(text = stringResource(R.string.precision_section_title))
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 1. Surgical Parametric EQ Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surface.copy(alpha = 0.72f))
+                .border(
+                    width = 1.dp,
+                    color = if (userPeqEnabled && peqBandCount > 0) colors.borderActive else colors.borderHairline,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.precision_peq_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (peqBandCount > 0) {
+                        OrbitStatusChip(
+                            text = stringResource(R.string.precision_peq_active_fmt, peqBandCount),
+                            accentColor = if (userPeqEnabled) colors.signalClean else colors.textMuted,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.precision_peq_desc),
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (peqBandCount > 0) {
+                    Switch(
+                        checked = userPeqEnabled,
+                        onCheckedChange = onToggleUserPeq,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.onPrimaryAccent,
+                            checkedTrackColor = colors.signalClean,
+                            checkedBorderColor = colors.signalClean,
+                            uncheckedThumbColor = colors.textSecondary,
+                            uncheckedTrackColor = colors.surfaceElevated,
+                            uncheckedBorderColor = colors.borderHairline,
+                        ),
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenPeqEditor,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.borderActive),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.precision_peq_edit_btn),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 11.5.sp,
+                            color = colors.ionAccent,
+                        ),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 2. Personal Ear Calibration (6-Frequency Audiogram) Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surface.copy(alpha = 0.72f))
+                .border(
+                    width = 1.dp,
+                    color = if (earCalibrationEnabled) colors.signalClean.copy(alpha = 0.65f) else colors.borderHairline,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.precision_ear_cal_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasSavedEarCalibration) {
+                        OrbitStatusChip(
+                            text = stringResource(R.string.precision_ear_cal_active),
+                            accentColor = if (earCalibrationEnabled) colors.signalClean else colors.textMuted,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.precision_ear_cal_desc),
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (hasSavedEarCalibration) {
+                    Switch(
+                        checked = earCalibrationEnabled,
+                        onCheckedChange = onToggleEarCalibration,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.onPrimaryAccent,
+                            checkedTrackColor = colors.signalClean,
+                            checkedBorderColor = colors.signalClean,
+                            uncheckedThumbColor = colors.textSecondary,
+                            uncheckedTrackColor = colors.surfaceElevated,
+                            uncheckedBorderColor = colors.borderHairline,
+                        ),
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenEarCalibration,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.borderActive),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.precision_ear_cal_btn),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 11.5.sp,
+                            color = colors.signalClean,
+                        ),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = colors.borderHairline)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 3. Bluetooth Codec-Aware Shield Selector
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.precision_bt_codec_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                    ),
+                )
+                if (isBluetoothConnected && btCodecTrebleGuardActive) {
+                    OrbitStatusChip(
+                        text = stringResource(R.string.hud_bt_codec_aac_badge),
+                        accentColor = colors.signalClean,
+                    )
+                }
+            }
+            Text(
+                text = codecDesc,
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            SegmentedOptionRow(
+                options = codecOptions,
+                selectedOption = btCodecMode,
+                onSelect = onBtCodecModeChange,
+                optionTestTag = { mode -> "bt_codec_mode_${mode.name.lowercase(Locale.ROOT)}" },
+            )
+        }
     }
 }
 

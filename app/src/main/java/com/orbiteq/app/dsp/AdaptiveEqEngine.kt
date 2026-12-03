@@ -1,11 +1,14 @@
 package com.orbiteq.app.dsp
 
+import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
+import com.orbiteq.app.model.TrackAcousticSignature
+import com.orbiteq.app.model.UserParametricBand
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.pow
@@ -112,6 +115,13 @@ class AdaptiveEqEngine {
         vocalClarityDb: Float = 0f,
         nightModeEnabled: Boolean = false,
         autoProfileEnabled: Boolean = false,
+        autopilotTaste: AutopilotTaste = AutopilotTaste.REFERENCE,
+        cachedTrackSignature: TrackAcousticSignature? = null,
+        userParametricBands: List<UserParametricBand> = emptyList(),
+        userPeqEnabled: Boolean = true,
+        earCalibrationEnabled: Boolean = false,
+        earCalibrationGains31Db: List<Float> = emptyList(),
+        lossyBluetoothGuard: Boolean = false,
     ): EqEngineFrame {
         if (!powerEnabled) {
             reset()
@@ -201,6 +211,8 @@ class AdaptiveEqEngine {
                 hasActiveSignal = hasActiveSignal,
                 nowMs = nowMs,
                 trackKey = trackKey,
+                taste = autopilotTaste,
+                cachedSignature = cachedTrackSignature,
             )
         } else {
             profileClassifier.reset()
@@ -257,6 +269,9 @@ class AdaptiveEqEngine {
             toneTiltDbPerOct = effectiveToneTiltDbPerOct,
             vocalClarityDb = effectiveVocalClarityDb,
             nightModeEnabled = nightModeEnabled,
+            userParametricBands = if (userPeqEnabled) userParametricBands else emptyList(),
+            earCalibrationGains31Db = if (earCalibrationEnabled) earCalibrationGains31Db else emptyList(),
+            sampleRateHz = sampleRateHz,
         )
         val sampledPre10 = PleasureProfiles.sample31To10(preEq31Db)
         val preEqDb = FloatArray(BAND_COUNT) { i ->
@@ -277,15 +292,33 @@ class AdaptiveEqEngine {
         val safeBass = sanitizeFinite(effectiveBassMacroDb)
         val safeAir = sanitizeFinite(effectiveAirMacroDb)
         val postEqDb = FloatArray(BAND_COUNT) { i ->
-            val rawPost = modeTarget[i] * intensityScale +
+            var rawPost = modeTarget[i] * intensityScale +
                 smoothedDelta[i] +
                 safeBass * BASS_MACRO_WEIGHTS[i] +
                 safeAir * AIR_MACRO_WEIGHTS[i] +
                 LOUDNESS_WEIGHTS[i] * loudnessScale
+            // AAC / SBC Bluetooth encoder pre-echo guard: cap extreme 16 kHz post-EQ boost
+            if (lossyBluetoothGuard && i == 9 && preEqDb[i] + rawPost > LOSSY_BT_16KHZ_CEILING_DB) {
+                rawPost = (LOSSY_BT_16KHZ_CEILING_DB - preEqDb[i]).coerceAtMost(rawPost)
+            }
             normalizeZero(sanitizeFinite(rawPost).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
         }
 
         val postEq31Db = PleasureProfiles.interpolate10To31(postEqDb)
+        if (lossyBluetoothGuard) {
+            // Smoothly protect 12.5 kHz, 16 kHz, 20 kHz against lossy AAC/SBC treble aliasing & sibilance shatter
+            val ceilings = arrayOf(
+                28 to LOSSY_BT_12K5_CEILING_DB,
+                29 to LOSSY_BT_16KHZ_CEILING_DB,
+                30 to LOSSY_BT_20KHZ_CEILING_DB,
+            )
+            for ((idx, ceiling) in ceilings) {
+                val combined = preEq31Db[idx] + postEq31Db[idx]
+                if (combined > ceiling) {
+                    postEq31Db[idx] = (ceiling - preEq31Db[idx]).coerceIn(MIN_EQ_DB, MAX_EQ_DB)
+                }
+            }
+        }
         var peakPositivePreEqDb = 0f
         for (i in 0 until PRE_EQ_31_BAND_COUNT) {
             val v = preEq31Db[i]
@@ -329,7 +362,11 @@ class AdaptiveEqEngine {
         } else {
             PleasureProfiles.extraHeadroomDbFor(headphoneProfile)
         }
-        val btIspMarginDb = if (isBluetoothOutput) BLUETOOTH_ISP_SAFETY_MARGIN_DB else 0f
+        val btIspMarginDb = when {
+            isBluetoothOutput && lossyBluetoothGuard -> BLUETOOTH_ISP_SAFETY_MARGIN_DB + BLUETOOTH_LOSSY_EXTRA_ISP_DB
+            isBluetoothOutput -> BLUETOOTH_ISP_SAFETY_MARGIN_DB
+            else -> 0f
+        }
         val safeModeMarginDb = if (safeDspMode) SAFE_DSP_EXTRA_HEADROOM_DB else 0f
         val clampedManualPreampDb = sanitizeFinite(manualPreampDb).coerceIn(MIN_MANUAL_PREAMP_DB, 0f)
         val inputGainDb = normalizeZero(
@@ -470,6 +507,9 @@ class AdaptiveEqEngine {
         toneTiltDbPerOct: Float,
         vocalClarityDb: Float = 0f,
         nightModeEnabled: Boolean = false,
+        userParametricBands: List<UserParametricBand> = emptyList(),
+        earCalibrationGains31Db: List<Float> = emptyList(),
+        sampleRateHz: Int = 48000,
     ): FloatArray {
         val baseCurve31 = if (customHeadphoneProfile != null) {
             FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
@@ -488,6 +528,26 @@ class AdaptiveEqEngine {
         val vocal31 = PleasureProfiles.vocalClarityCurve31(vocalClarityDb)
         val night31 = PleasureProfiles.nightModeCurve31(nightModeEnabled)
 
+        val activePeqFilters = userParametricBands
+            .filter { it.enabled && it.gainDb.isFinite() && abs(it.gainDb) >= 0.05f }
+            .map {
+                ParametricFilter(
+                    type = it.type,
+                    freqHz = it.freqHz.toDouble().coerceIn(20.0, 20000.0),
+                    gainDb = it.gainDb.toDouble().coerceIn(-12.0, 12.0),
+                    q = it.q.toDouble().coerceIn(0.3, 10.0),
+                )
+            }
+        val peq31 = if (activePeqFilters.isNotEmpty()) {
+            ParametricBiquadEvaluator.evaluateOnIso31(
+                filters = activePeqFilters,
+                sampleRateHz = sampleRateHz.coerceIn(8000, 192000).toDouble(),
+            )
+        } else {
+            null
+        }
+        val hasEarCal = earCalibrationGains31Db.size == PRE_EQ_31_BAND_COUNT
+
         return FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
             val subsonic = if (subsonicFilterEnabled) {
                 when (i) {
@@ -498,9 +558,12 @@ class AdaptiveEqEngine {
             } else {
                 0f
             }
+            val peqGain = peq31?.get(i) ?: 0f
+            val earGain = if (hasEarCal) sanitizeFinite(earCalibrationGains31Db[i]).coerceIn(-4.5f, 4.5f) else 0f
             normalizeZero(
-                sanitizeFinite(baseCurve31[i] + trims31[i] + subsonic + tilt31[i] + vocal31[i] + night31[i])
-                    .coerceIn(MIN_EQ_DB, MAX_EQ_DB),
+                sanitizeFinite(
+                    baseCurve31[i] + trims31[i] + subsonic + tilt31[i] + vocal31[i] + night31[i] + peqGain + earGain,
+                ).coerceIn(MIN_EQ_DB, MAX_EQ_DB),
             )
         }
     }
@@ -689,6 +752,10 @@ class AdaptiveEqEngine {
         private const val HEADROOM_ALLOWANCE_DB = 1.5f
         private const val MAX_CUSTOM_EXTRA_HEADROOM_DB = 6f
         private const val BLUETOOTH_ISP_SAFETY_MARGIN_DB = 0.8f
+        private const val BLUETOOTH_LOSSY_EXTRA_ISP_DB = 0.4f
+        private const val LOSSY_BT_12K5_CEILING_DB = 2.0f
+        private const val LOSSY_BT_16KHZ_CEILING_DB = 1.2f
+        private const val LOSSY_BT_20KHZ_CEILING_DB = 0.5f
         private const val SAFE_DSP_EXTRA_HEADROOM_DB = 1.0f
         private const val MIN_MANUAL_PREAMP_DB = -6.0f
         private const val ADJACENT_OVERLAP_THRESHOLD_DB = 2.0f

@@ -246,7 +246,7 @@
     <string name="backup_import_success">Backup imported and merged cleanly.</string>
     <string name="backup_import_error">Invalid or incompatible backup JSON file.</string>
     <string name="diagnostics_copied_msg">Diagnostics report copied to clipboard.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v3.2 Diagnostics</string>
+    <string name="diagnostics_share_subject">ORBIT EQ v4.0 Diagnostics</string>
     <string name="banner_dismiss_cd">Dismiss message</string>
 
     <!-- v3 Studio, Tone & Comfort, Searchable Catalog & Telemetry -->
@@ -361,4 +361,63 @@
     <string name="auto_profile_param_deess">DE-ESS</string>
     <string name="auto_profile_param_mbc">MBC</string>
     <string name="auto_profile_mbc_pure">PURE</string>
+    <string name="auto_profile_cached_chip">MEMORY · 0s</string>
+    <string name="auto_profile_taste_label">TARGET CHARACTER</string>
+    <string name="auto_taste_reference">Reference</string>
+    <string name="auto_taste_warm">Warm</string>
+    <string name="auto_taste_bright">Airy</string>
+    <string name="auto_taste_bass_clean">Tight Bass</string>
+
+    <!-- v4.0 Audiophile Clarity & Psychoacoustics Suite -->
+    <string name="hud_bt_codec_aac_badge">AAC/SBC GUARD</string>
+    <string name="hud_bt_codec_ldac_badge">LDAC HI-RES</string>
+    <string name="hud_bt_codec_ble_badge">BLE LC3</string>
+    <string name="precision_section_title">CLARITY &amp; PSYCHOACOUSTICS</string>
+    <string name="precision_peq_title">Surgical Parametric EQ</string>
+    <string name="precision_peq_desc">Drag frequency, gain &amp; Q to notch headphone resonance cleanly</string>
+    <string name="precision_peq_active_fmt">%1$d BANDS</string>
+    <string name="precision_peq_edit_btn">Open PEQ</string>
+    <string name="precision_ear_cal_title">Personal Ear Calibration</string>
+    <string name="precision_ear_cal_desc">6-frequency pure-tone test tuned to your ears &amp; headphone seal</string>
+    <string name="precision_ear_cal_active">CALIBRATED</string>
+    <string name="precision_ear_cal_btn">Calibrate</string>
+    <string name="precision_bt_codec_title">Bluetooth Codec Shield</string>
+    <string name="precision_bt_codec_desc_aac">AAC/SBC pre-echo guard active · caps 12.5–20 kHz &amp; adds +1.2 dB ISP margin</string>
+    <string name="precision_bt_codec_desc_hires">LDAC / aptX Hi-Res mode · full 20 kHz air extension unlocked</string>
+    <string name="precision_bt_codec_desc_idle">Automatically adapts treble ceiling &amp; headroom for Bluetooth codecs</string>
+    <string name="bt_codec_mode_auto">AUTO</string>
+    <string name="bt_codec_mode_aac">AAC/SBC</string>
+    <string name="bt_codec_mode_ldac">LDAC/aptX</string>
+    <string name="bt_codec_mode_off">OFF</string>
+
+    <!-- Interactive PEQ Dialog -->
+    <string name="peq_dialog_title">Parametric EQ (PEQ)</string>
+    <string name="peq_dialog_desc">Drag nodes on the graph or fine-tune Frequency, Gain and Q. Evaluates directly onto the 31-band PreEQ.</string>
+    <string name="peq_band_count_fmt">%1$d / %2$d BANDS</string>
+    <string name="peq_add_band_btn">+ Add Band</string>
+    <string name="peq_delete_band_btn">Delete</string>
+    <string name="peq_type_pk">PK</string>
+    <string name="peq_type_ls">LS</string>
+    <string name="peq_type_hs">HS</string>
+    <string name="peq_param_freq">Frequency</string>
+    <string name="peq_param_gain">Gain</string>
+    <string name="peq_param_q">Q Factor (Width)</string>
+    <string name="peq_surgical_presets_label">1-TAP SURGICAL PRESETS</string>
+    <string name="peq_preset_harsh_notch">6.4k Harsh Notch</string>
+    <string name="peq_preset_mud_cut">250 Hz Mud Cut</string>
+    <string name="peq_preset_tight_sub">48 Hz Tight Sub</string>
+    <string name="peq_clear_all_btn">Clear All</string>
+
+    <!-- 6-Frequency Ear Calibration Wizard -->
+    <string name="ear_cal_dialog_title">Personal Ear Calibration</string>
+    <string name="ear_cal_dialog_desc">Play each pure tone and lower it until you can barely hear it. Uses safe half-gain ISO-226 compensation.</string>
+    <string name="ear_cal_threshold_fmt">Threshold: %1$.0f dB</string>
+    <string name="ear_cal_play_tone">Play Tone</string>
+    <string name="ear_cal_quieter_btn">-3 dB Quieter</string>
+    <string name="ear_cal_louder_btn">+3 dB Louder</string>
+    <string name="ear_cal_prev_btn">Back</string>
+    <string name="ear_cal_next_btn">Next Freq</string>
+    <string name="ear_cal_preview_label">31-BAND EAR COMPENSATION</string>
+    <string name="ear_cal_save_btn">Save &amp; Apply</string>
+    <string name="ear_cal_clear_btn">Reset Ear Calibration</string>
 </resources>

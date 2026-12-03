@@ -40,6 +40,7 @@ import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.TrackAcousticSignature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -306,6 +307,7 @@ class OrbitAudioService : Service() {
             var lastBackendAttachAttemptMs = 0L
             var lastVisualizerAttachAttemptMs = 0L
             var lastWidgetStatus: EngineStatus? = null
+            var lastPersistedAcousticTrackKey: String? = null
             val loopStartedAtMs = SystemClock.elapsedRealtime()
 
             try {
@@ -461,6 +463,21 @@ class OrbitAudioService : Service() {
                         }
                         val fftCaptureAvailable = currentTier == FgsTier.TIER1_LIVE_FFT &&
                             visualizerController.isRunning
+                        val lossyBtGuard = AudioRouteResolver.isLossyBluetoothGuardActive(
+                            isBluetooth = state.connectedDevice.isBluetooth,
+                            detectedCodec = state.connectedDevice.detectedCodec,
+                            codecMode = state.settings.btCodecMode,
+                        )
+                        val effectiveBtCodec = AudioRouteResolver.effectiveBluetoothCodec(
+                            isBluetooth = state.connectedDevice.isBluetooth,
+                            detectedCodec = state.connectedDevice.detectedCodec,
+                            codecMode = state.settings.btCodecMode,
+                        )
+                        val cachedTrackSignature = if (state.settings.autoProfileEnabled && trackKey != null) {
+                            OrbitEngineRepository.getTrackAcousticSignature(trackKey)
+                        } else {
+                            null
+                        }
 
                         val frame = adaptiveEngine.processFrame(
                             fftBytes = fftBytes,
@@ -494,15 +511,44 @@ class OrbitAudioService : Service() {
                             vocalClarityDb = state.settings.vocalClarityDb,
                             nightModeEnabled = state.settings.nightModeEnabled,
                             autoProfileEnabled = state.settings.autoProfileEnabled,
+                            autopilotTaste = state.settings.autopilotTaste,
+                            cachedTrackSignature = cachedTrackSignature,
+                            userParametricBands = state.settings.userParametricBands,
+                            userPeqEnabled = state.settings.userPeqEnabled,
+                            earCalibrationEnabled = state.settings.earCalibrationEnabled,
+                            earCalibrationGains31Db = state.settings.earCalibrationGains31Db,
+                            lossyBluetoothGuard = lossyBtGuard,
                         )
 
+                        val autoDecision = frame.autoProfileDecision
                         if (state.settings.autoProfileEnabled) {
-                            OrbitEngineRepository.updateAutoDetectedMode(frame.autoProfileDecision?.lockedMode)
+                            OrbitEngineRepository.updateAutoDetectedMode(autoDecision?.lockedMode)
+                            val locked = autoDecision?.lockedMode
+                            if (trackKey != null &&
+                                locked != null &&
+                                autoDecision.readyToPersist &&
+                                trackKey != lastPersistedAcousticTrackKey
+                            ) {
+                                lastPersistedAcousticTrackKey = trackKey
+                                OrbitEngineRepository.saveTrackAcousticSignature(
+                                    TrackAcousticSignature(
+                                        trackKey = trackKey,
+                                        lockedMode = locked,
+                                        reason = autoDecision.reason,
+                                        toneTiltDbPerOct = autoDecision.autoToneTiltDbPerOct,
+                                        vocalClarityDb = autoDecision.autoVocalClarityDb,
+                                        bassMacroDb = autoDecision.autoBassMacroDb,
+                                        airMacroDb = autoDecision.autoAirMacroDb,
+                                        deEsserMode = autoDecision.autoDeEsserMode,
+                                        mbcMode = autoDecision.autoMbcMode,
+                                        updatedAtMs = nowEpochMs,
+                                    ),
+                                )
+                            }
                         } else if (state.autoDetectedMode != null) {
                             OrbitEngineRepository.updateAutoDetectedMode(null)
                         }
 
-                        val autoDecision = frame.autoProfileDecision
                         val autopilotActive = state.settings.autoProfileEnabled &&
                             autoDecision != null &&
                             fftCaptureAvailable
@@ -571,6 +617,9 @@ class OrbitAudioService : Service() {
                                     autoLowEnergyRatio = autoDecision?.lowEnergyRatio ?: 0.33f,
                                     autoMidEnergyRatio = autoDecision?.midEnergyRatio ?: 0.34f,
                                     autoHighEnergyRatio = autoDecision?.highEnergyRatio ?: 0.33f,
+                                    autoFromTrackCache = autoDecision?.fromCache ?: false,
+                                    activeBtCodec = effectiveBtCodec,
+                                    btCodecTrebleGuardActive = lossyBtGuard,
                                 ),
                             )
 

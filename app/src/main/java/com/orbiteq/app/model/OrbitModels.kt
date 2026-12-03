@@ -2,6 +2,7 @@ package com.orbiteq.app.model
 
 import androidx.compose.runtime.Immutable
 import com.orbiteq.app.dsp.AutoProfileReason
+import com.orbiteq.app.dsp.ParametricFilterType
 
 enum class PleasureMode {
     NOVA,
@@ -80,6 +81,51 @@ enum class QuickSoundPreset {
     NIGHT_VELVET,
 }
 
+enum class AutopilotTaste {
+    REFERENCE,
+    WARM,
+    BRIGHT,
+    BASS_CLEAN,
+}
+
+enum class BluetoothCodecMode {
+    AUTO,
+    AAC_SBC,
+    LDAC_APTX,
+    OFF,
+}
+
+enum class DetectedBluetoothCodec {
+    NONE,
+    LOSSY_AAC_SBC,
+    HIRES_LDAC_APTX,
+    BLE_LC3,
+}
+
+@Immutable
+data class UserParametricBand(
+    val id: String,
+    val enabled: Boolean = true,
+    val type: ParametricFilterType = ParametricFilterType.PK,
+    val freqHz: Float = 1000f,
+    val gainDb: Float = 0f,
+    val q: Float = 1.41f,
+)
+
+@Immutable
+data class TrackAcousticSignature(
+    val trackKey: String,
+    val lockedMode: PleasureMode,
+    val reason: AutoProfileReason,
+    val toneTiltDbPerOct: Float = 0f,
+    val vocalClarityDb: Float = 0f,
+    val bassMacroDb: Float = 0f,
+    val airMacroDb: Float = 0f,
+    val deEsserMode: DeEsserMode = DeEsserMode.OFF,
+    val mbcMode: MbcMode = MbcMode.OFF,
+    val updatedAtMs: Long = 0L,
+)
+
 @Immutable
 data class AppRule(
     val packageName: String,
@@ -135,6 +181,7 @@ data class ConnectedOutputDevice(
     val isBluetooth: Boolean = false,
     val isSpeaker: Boolean = true,
     val isSoundcoreQ30: Boolean = false,
+    val detectedCodec: DetectedBluetoothCodec = DetectedBluetoothCodec.NONE,
 )
 
 @Immutable
@@ -171,6 +218,13 @@ data class OrbitSettings(
     val vocalClarityDb: Float = 0f,
     val nightModeEnabled: Boolean = false,
     val autoProfileEnabled: Boolean = false,
+    val autopilotTaste: AutopilotTaste = AutopilotTaste.REFERENCE,
+    val btCodecMode: BluetoothCodecMode = BluetoothCodecMode.AUTO,
+    val userPeqEnabled: Boolean = true,
+    val userParametricBands: List<UserParametricBand> = emptyList(),
+    val earCalibrationEnabled: Boolean = false,
+    val earCalibrationGains31Db: List<Float> = emptyList(),
+    val earCalibrationThresholdsDb: List<Float> = emptyList(),
 )
 
 @Immutable
@@ -205,6 +259,9 @@ data class LiveAudioTelemetry(
     val autoLowEnergyRatio: Float = 0.33f,
     val autoMidEnergyRatio: Float = 0.34f,
     val autoHighEnergyRatio: Float = 0.33f,
+    val autoFromTrackCache: Boolean = false,
+    val activeBtCodec: DetectedBluetoothCodec = DetectedBluetoothCodec.NONE,
+    val btCodecTrebleGuardActive: Boolean = false,
 )
 
 @Immutable
