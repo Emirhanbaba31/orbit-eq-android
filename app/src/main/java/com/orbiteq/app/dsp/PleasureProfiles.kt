@@ -97,6 +97,42 @@ object PleasureProfiles {
         }
     }
 
+    /**
+     * Psychoacoustic vocal & instrument clarity contour: lifts 1.25-4 kHz intelligibility
+     * while gently trimming 200-315 Hz upper-bass mud without adding harsh sibilance.
+     */
+    fun vocalClarityCurve31(clarityDb: Float): FloatArray {
+        if (!clarityDb.isFinite() || clarityDb <= 0f) {
+            return FloatArray(ISO_31_FREQUENCIES_HZ.size)
+        }
+        val clamped = clarityDb.coerceIn(0f, MAX_VOCAL_CLARITY_DB)
+        return FloatArray(ISO_31_FREQUENCIES_HZ.size) { i ->
+            normalizeZero(VOCAL_CLARITY_WEIGHTS_31[i] * clamped)
+        }
+    }
+
+    /**
+     * Gentle late-night ear-fatigue relaxation: softens 6.3-20 kHz brilliance and extreme 20-31.5 Hz boom.
+     */
+    fun nightModeCurve31(enabled: Boolean): FloatArray {
+        if (!enabled) return FloatArray(ISO_31_FREQUENCIES_HZ.size)
+        return NIGHT_MODE_CURVE_31.copyOf()
+    }
+
+    private const val MAX_VOCAL_CLARITY_DB = 4.0f
+
+    private val VOCAL_CLARITY_WEIGHTS_31 = floatArrayOf(
+        0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, -0.08f, -0.15f, -0.22f,
+        -0.28f, -0.28f, -0.20f, -0.08f, 0.00f, 0.08f, 0.18f, 0.35f, 0.58f, 0.80f,
+        0.95f, 1.00f, 0.90f, 0.65f, 0.32f, 0.10f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+    )
+
+    private val NIGHT_MODE_CURVE_31 = floatArrayOf(
+        -2.0f, -1.5f, -1.0f, -0.4f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, -0.2f, -0.4f, -0.7f, -1.0f, -1.2f, -1.4f, -1.5f, -1.5f,
+    )
+
     fun compensationCurveFor(profile: HeadphoneProfile): FloatArray = when (profile) {
         HeadphoneProfile.Q30_CLEAN_BASE -> Q30_CLEAN_BASE_CURVE.copyOf()
         HeadphoneProfile.Q30_SAFE_STACK -> Q30_SAFE_STACK_CURVE.copyOf()

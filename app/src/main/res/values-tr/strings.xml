@@ -34,7 +34,7 @@
     <string name="hud_loud_off">KAPALI</string>
     <string name="hud_mode_label">MOD</string>
     <string name="hud_preamp_label">PREAMP</string>
-    <string name="hud_limiter_badge">LIM -0.5 dB</string>
+    <string name="hud_limiter_badge">LIM -1.0 dB</string>
 
     <!-- Studio & Pleasure Modes -->
     <string name="studio_section_modes">HAZ MODLARI</string>
@@ -60,7 +60,7 @@
     <string name="mixer_reset_trims">Sıfırla</string>
     <string name="dsp_limiter_title">True-Peak Limiter</string>
     <string name="dsp_limiter_desc">Patlama/cızırtı engelleme</string>
-    <string name="dsp_limiter_ceiling">CEILING -0.5 dB</string>
+    <string name="dsp_limiter_ceiling">CEILING -1.0 dB</string>
     <string name="dsp_mbc_title">Multi-Band Punch</string>
     <string name="dsp_mbc_desc">Dinamik bas-tiz sıkılaştırma</string>
     <string name="dsp_mbc_active">MBC · AKTİF</string>
@@ -279,4 +279,46 @@
     <string name="autoeq_cat_iem">IEM</string>
     <string name="autoeq_cat_studio">Stüdyo</string>
     <string name="autoeq_paste_helper">AutoEQ/Wavelet GraphicEQ, CSV ve EqualizerAPO Parametrik filtrelerini (PK, LS/LSC, HS/HSC) destekler.</string>
+
+    <!-- v3.1 Cızırtı Kalkanı, Ses Kalitesi ve Ses Araçları -->
+    <string name="hud_safe_dsp_badge">GÜVENLİ DSP</string>
+    <string name="hud_bt_safe_badge">BT KORUMA</string>
+    <string name="hud_sleep_chip_fmt">UYKU %1$s</string>
+    <string name="dsp_safe_mode_title">Cızırtı Kalkanı (Güvenli DSP)</string>
+    <string name="dsp_safe_mode_desc">Kararlı 10-bant DSP + ekstra headroom ile Bluetooth ve HAL cızırtısını önler</string>
+    <string name="dsp_manual_preamp_title">Manuel Preamp Koruması</string>
+    <string name="dsp_manual_preamp_desc">Yüksek sesli parçalar veya hassas kulaklıklar için ekstra giriş headroom\'u</string>
+    <string name="dsp_manual_preamp_reset">0 dB</string>
+    <string name="dsp_vocal_clarity_title">Vokal &amp; Detay Netliği</string>
+    <string name="dsp_vocal_clarity_desc">Sertlik eklemeden 1.6–3.1 kHz vokalleri öne çıkarır, 250 Hz boğukluğu temizler</string>
+    <string name="dsp_vocal_clarity_reset">Kapalı</string>
+    <string name="dsp_night_mode_title">Gece Dinleme Modu</string>
+    <string name="dsp_night_mode_desc">Kısık seste yumuşak dinamik dengeleme ve yormayan sıcak tizler</string>
+    <string name="tools_section_title">SES ARAÇLARI</string>
+    <string name="tools_headphone_test_title">Kulaklık Test &amp; Cızırtı Tarama</string>
+    <string name="tools_headphone_test_desc">Sol/Sağ kanal, bas titreşim taraması, pembe gürültü ve tek dokunuşla bant kısma</string>
+    <string name="tools_headphone_test_btn">Testi Aç</string>
+    <string name="tools_sleep_timer_title">Uyku Zamanlayıcı</string>
+    <string name="tools_sleep_timer_desc">Süre dolunca EQ motorunu kapatır ve müziği duraklatır</string>
+    <string name="tools_sleep_off">KAPALI</string>
+    <string name="tools_sleep_min_fmt">%1$d dk</string>
+    <string name="tool_test_dialog_title">Kulaklık Test Aracı</string>
+    <string name="tool_test_dialog_desc">Sol/Sağ kanalı test edin, bas veya tizde cızırtı yapan frekansı tarayın ve tek dokunuşla o bandı düşürün.</string>
+    <string name="tool_test_playing_badge">ÇALIYOR</string>
+    <string name="tool_test_idle_badge">HAZIR</string>
+    <string name="tool_test_ready">Aşağıdan bir test seçin</string>
+    <string name="tool_test_nearest_band_fmt">%1$s Hz Bandı</string>
+    <string name="tool_test_trim_band_fmt">%1$s Hz Bandını Kıs (-2.0 dB)</string>
+    <string name="tool_test_trimmed_feedback_fmt">%1$s Hz bandına -2.0 dB ince ayar uygulandı</string>
+    <string name="tool_test_section_channels">KANAL DENGESİ</string>
+    <string name="tool_test_left">Sadece Sol</string>
+    <string name="tool_test_stereo">Stereo</string>
+    <string name="tool_test_right">Sadece Sağ</string>
+    <string name="tool_test_section_sweeps">CIZIRTI &amp; REZONANS TARAMA</string>
+    <string name="tool_test_bass_sweep">Bas 20–200 Hz</string>
+    <string name="tool_test_full_sweep">Tam 20–16k Hz</string>
+    <string name="tool_test_pink_noise">Pembe Gürültü (Denge Testi)</string>
+    <string name="tool_test_section_probes">HIZLI FREKANS TONLARI</string>
+    <string name="tool_test_stop">Durdur</string>
+    <string name="tool_test_close">Kapat</string>
 </resources>

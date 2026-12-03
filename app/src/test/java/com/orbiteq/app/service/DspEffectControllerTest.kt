@@ -978,6 +978,80 @@ class DspEffectControllerTest {
         assertEquals(writesAfterSettle + 2, handle.nativeWriteCount)
     }
 
+    @Test
+    fun safeDspModeAttachesTenBandDirectlyAndNightModeEnablesSmoothMbc() {
+        val factory = FakeDspBackendFactory()
+        val controller = DspEffectController(factory)
+
+        val backend = controller.attach(sessionId = 4821, preferSafe10Band = true)
+        assertEquals(DspBackend.DYNAMICS_PROCESSING, backend)
+        assertEquals(10, controller.currentPreEqBandCount)
+        assertEquals(4, controller.currentMbcBandCount)
+        assertTrue(controller.currentSafeDspMode)
+        assertEquals(listOf("DP(4821,10,4)"), factory.attempts)
+
+        val nightMbc = AndroidDspBackendFactory.mbcConfigFor(
+            mbcMode = MbcMode.OFF,
+            deEsserMode = DeEsserMode.OFF,
+            mbcBandCount = 5,
+            nightMode = true,
+        )
+        assertTrue("Night mode must enable gentle MBC leveling even when MbcMode is OFF", nightMbc.enabled)
+        assertTrue(nightMbc.ratios.all { it >= 1.8f })
+        assertTrue(nightMbc.thresholdsDb.all { it <= -22f })
+
+        // Verify upgraded brickwall limiter anti-crackle parameters
+        assertEquals(-1.0f, AndroidDspBackendFactory.LIMITER_CEILING_DB, 0.001f)
+        assertTrue(AndroidDspBackendFactory.LIMITER_ATTACK_MS <= 0.5f)
+        assertTrue(AndroidDspBackendFactory.LIMITER_RATIO >= 20.0f)
+        assertTrue(AndroidDspBackendFactory.LIMITER_RELEASE_MS >= 80.0f)
+    }
+
+    @Test
+    fun dirtyTrackerRespectsSteadyStateAntiZipperThresholdAndNightModeChanges() {
+        val tracker = DspDirtyTracker(preEqBandCount = 31)
+        val pre31 = FloatArray(31)
+        val post10 = FloatArray(10) { 1.0f }
+
+        tracker.evaluateAndCommit(
+            preEq = pre31,
+            postEq = post10,
+            leftInputGainDb = -2.0f,
+            rightInputGainDb = -2.0f,
+            mbcMode = MbcMode.SUBTLE,
+            active = true,
+            nightMode = false,
+        )
+
+        // Small 0.10 dB adaptive jitter suppressed under 0.15 dB steady-state override
+        val jitterPost = post10.copyOf().apply { this[1] = 1.10f }
+        val suppressed = tracker.evaluate(
+            preEq = pre31,
+            postEq = jitterPost,
+            leftInputGainDb = -2.10f,
+            rightInputGainDb = -2.10f,
+            mbcMode = MbcMode.SUBTLE,
+            active = true,
+            nightMode = false,
+            gainThresholdOverrideDb = AndroidDspBackendFactory.STEADY_STATE_GAIN_THRESHOLD_DB,
+        )
+        assertFalse(suppressed.writePostEq)
+        assertFalse(suppressed.writeLeftInputGain)
+
+        // Toggling nightMode immediately marks MBC dirty
+        val nightPlan = tracker.evaluateAndCommit(
+            preEq = pre31,
+            postEq = post10,
+            leftInputGainDb = -2.0f,
+            rightInputGainDb = -2.0f,
+            mbcMode = MbcMode.SUBTLE,
+            active = true,
+            nightMode = true,
+            gainThresholdOverrideDb = AndroidDspBackendFactory.STEADY_STATE_GAIN_THRESHOLD_DB,
+        )
+        assertTrue(nightPlan.writeMbc)
+    }
+
     private fun sampleFrame(
         preEq31Val: Float = 0f,
         postEqVal: Float = 1.0f,
@@ -1028,6 +1102,8 @@ class DspEffectControllerTest {
             mbcMode: MbcMode,
             deEsserMode: DeEsserMode,
             active: Boolean,
+            nightMode: Boolean,
+            isRampActive: Boolean,
         ) {
             applyFailure()?.let { throw it }
             applyCalls += ApplyCall(frame = frame, mbcMode = mbcMode, deEsserMode = deEsserMode, active = active)
@@ -1041,6 +1117,7 @@ class DspEffectControllerTest {
                 mbcMode = mbcMode,
                 deEsserMode = deEsserMode,
                 active = active,
+                nightMode = nightMode,
             )
             if (plan.writeEnabled) nativeWriteCount += 1
             if (plan.writeLeftInputGain) nativeWriteCount += 1

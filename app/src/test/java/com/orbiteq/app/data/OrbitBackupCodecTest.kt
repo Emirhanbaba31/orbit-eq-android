@@ -399,6 +399,10 @@ class OrbitBackupCodecTest {
             toneTiltDbPerOct = -0.8f,
             deEsserMode = DeEsserMode.STRONG,
             loudnessMatchedBypass = false,
+            safeDspMode = true,
+            manualPreampDb = -2.5f,
+            vocalClarityDb = 2.0f,
+            nightModeEnabled = true,
         )
 
         val encoded = OrbitBackupCodec.encodeBackup(settings, exportedAtMs = 1_765_000_000_000L)
@@ -415,6 +419,10 @@ class OrbitBackupCodecTest {
         assertEquals(-0.8f, payload.toneTiltDbPerOct, 0.0001f)
         assertEquals(DeEsserMode.STRONG, payload.deEsserMode)
         assertFalse(payload.loudnessMatchedBypass)
+        assertTrue(payload.safeDspMode)
+        assertEquals(-2.5f, payload.manualPreampDb, 0.0001f)
+        assertEquals(2.0f, payload.vocalClarityDb, 0.0001f)
+        assertTrue(payload.nightModeEnabled)
     }
 
     @Test

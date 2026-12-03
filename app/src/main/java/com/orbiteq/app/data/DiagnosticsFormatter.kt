@@ -74,6 +74,12 @@ object DiagnosticsFormatter {
                     "De-Esser: ${settings.deEsserMode.name} | " +
                     "Loudness-Matched A/B: ${flagLabel(settings.loudnessMatchedBypass)}",
             )
+            appendLine(
+                "Anti-Crackle Safe DSP: ${flagLabel(settings.safeDspMode)} | " +
+                    "Manual Preamp: ${formatDb(settings.manualPreampDb)} | " +
+                    "Vocal Clarity: ${formatDb(settings.vocalClarityDb)} | " +
+                    "Night Mode: ${flagLabel(settings.nightModeEnabled)}",
+            )
             append(
                 "Permissions: RECORD_AUDIO=${permLabel(snapshot.hasRecordAudio)}, " +
                     "NotificationAccess=${permLabel(snapshot.hasNotificationAccess)}, " +

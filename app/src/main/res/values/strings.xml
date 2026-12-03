@@ -34,7 +34,7 @@
     <string name="hud_loud_off">OFF</string>
     <string name="hud_mode_label">MODE</string>
     <string name="hud_preamp_label">PREAMP</string>
-    <string name="hud_limiter_badge">LIM -0.5 dB</string>
+    <string name="hud_limiter_badge">LIM -1.0 dB</string>
 
     <!-- Studio & Pleasure Modes -->
     <string name="studio_section_modes">PLEASURE MODES</string>
@@ -60,7 +60,7 @@
     <string name="mixer_reset_trims">Reset</string>
     <string name="dsp_limiter_title">True-Peak Limiter</string>
     <string name="dsp_limiter_desc">Zero-clipping protection</string>
-    <string name="dsp_limiter_ceiling">CEILING -0.5 dB</string>
+    <string name="dsp_limiter_ceiling">CEILING -1.0 dB</string>
     <string name="dsp_mbc_title">Multi-Band Punch</string>
     <string name="dsp_mbc_desc">Dynamic bass-treble glue</string>
     <string name="dsp_mbc_active">MBC · ACTIVE</string>
@@ -279,4 +279,46 @@
     <string name="autoeq_cat_iem">IEM</string>
     <string name="autoeq_cat_studio">Studio</string>
     <string name="autoeq_paste_helper">Supports AutoEQ/Wavelet GraphicEQ, CSV, and EqualizerAPO Parametric filters (PK, LS/LSC, HS/HSC).</string>
+
+    <!-- v3.1 Anti-Crackle Shield, Sound Quality & Audio Tools -->
+    <string name="hud_safe_dsp_badge">SAFE DSP</string>
+    <string name="hud_bt_safe_badge">BT SAFE</string>
+    <string name="hud_sleep_chip_fmt">SLEEP %1$s</string>
+    <string name="dsp_safe_mode_title">Anti-Crackle Safe DSP</string>
+    <string name="dsp_safe_mode_desc">Locks ultra-stable 10-band DSP + extra headroom to eliminate Bluetooth &amp; HAL crackling</string>
+    <string name="dsp_manual_preamp_title">Manual Preamp Trim</string>
+    <string name="dsp_manual_preamp_desc">Extra input headroom for loud mixes or sensitive Bluetooth headphones</string>
+    <string name="dsp_manual_preamp_reset">0 dB</string>
+    <string name="dsp_vocal_clarity_title">Vocal &amp; Detail Clarity</string>
+    <string name="dsp_vocal_clarity_desc">Lifts 1.6–3.1 kHz voices &amp; clears 250 Hz mud without harshness</string>
+    <string name="dsp_vocal_clarity_reset">Off</string>
+    <string name="dsp_night_mode_title">Late-Night Mode</string>
+    <string name="dsp_night_mode_desc">Smooth dynamic leveling &amp; gentle treble warmth for low-volume listening</string>
+    <string name="tools_section_title">AUDIO TOOLS</string>
+    <string name="tools_headphone_test_title">Headphone Sound Check</string>
+    <string name="tools_headphone_test_desc">L/R balance, bass rattle sweep, pink noise &amp; 1-tap resonance trim</string>
+    <string name="tools_headphone_test_btn">Open Test</string>
+    <string name="tools_sleep_timer_title">Sleep Timer</string>
+    <string name="tools_sleep_timer_desc">Stops EQ &amp; pauses playback automatically when time expires</string>
+    <string name="tools_sleep_off">OFF</string>
+    <string name="tools_sleep_min_fmt">%1$dm</string>
+    <string name="tool_test_dialog_title">Headphone Test</string>
+    <string name="tool_test_dialog_desc">Play click-free test tones to verify L/R channels, spot bass rattle or crackling frequencies, and trim resonating bands in 1 tap.</string>
+    <string name="tool_test_playing_badge">PLAYING</string>
+    <string name="tool_test_idle_badge">READY</string>
+    <string name="tool_test_ready">Tap a test below</string>
+    <string name="tool_test_nearest_band_fmt">Band %1$s Hz</string>
+    <string name="tool_test_trim_band_fmt">Trim %1$s Hz (-2.0 dB)</string>
+    <string name="tool_test_trimmed_feedback_fmt">Applied -2.0 dB trim to %1$s Hz band</string>
+    <string name="tool_test_section_channels">CHANNEL BALANCE</string>
+    <string name="tool_test_left">Left Only</string>
+    <string name="tool_test_stereo">Stereo</string>
+    <string name="tool_test_right">Right Only</string>
+    <string name="tool_test_section_sweeps">CRACKLE &amp; RESONANCE SWEEPS</string>
+    <string name="tool_test_bass_sweep">Bass 20–200 Hz</string>
+    <string name="tool_test_full_sweep">Full 20–16k Hz</string>
+    <string name="tool_test_pink_noise">Pink Noise (Balance Check)</string>
+    <string name="tool_test_section_probes">QUICK FREQUENCY PROBES</string>
+    <string name="tool_test_stop">Stop</string>
+    <string name="tool_test_close">Close</string>
 </resources>

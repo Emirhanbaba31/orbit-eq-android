@@ -317,8 +317,8 @@ fun HeroSpectrumCanvas(
         0f
     }
 
-    val safeCeiling = sanitizeFinite(limiterCeilingDb, default = -0.5f)
-    val limiterBadgeText = if (abs(safeCeiling - (-0.5f)) < 0.05f) {
+    val safeCeiling = sanitizeFinite(limiterCeilingDb, default = -1.0f)
+    val limiterBadgeText = if (abs(safeCeiling - (-1.0f)) < 0.05f) {
         stringResource(R.string.hud_limiter_badge)
     } else {
         String.format(Locale.US, "LIM %.1f dB", safeCeiling)

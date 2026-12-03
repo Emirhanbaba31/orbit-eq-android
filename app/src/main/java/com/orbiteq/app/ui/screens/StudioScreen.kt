@@ -88,6 +88,7 @@ import com.orbiteq.app.ui.outputDeviceIcon
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val MACRO_MIN_DB = -6.0f
@@ -392,6 +393,20 @@ private fun NowPlayingTelemetryPill(
                     if (showHiRes31Badge) {
                         OrbitStatusChip(
                             text = stringResource(R.string.hud_hires_31band_badge),
+                            accentColor = colors.ionAccent,
+                        )
+                    }
+                    if (uiState.settings.safeDspMode && uiState.settings.powerEnabled && !effectiveBypass) {
+                        OrbitStatusChip(
+                            text = stringResource(R.string.hud_safe_dsp_badge),
+                            accentColor = colors.liveAudioPrimary,
+                        )
+                    }
+                    if (uiState.telemetry.sleepTimerRemainingSec > 0) {
+                        val rem = uiState.telemetry.sleepTimerRemainingSec
+                        val formatted = String.format(Locale.US, "%02d:%02d", rem / 60, rem % 60)
+                        OrbitStatusChip(
+                            text = stringResource(R.string.hud_sleep_chip_fmt, formatted),
                             accentColor = colors.ionAccent,
                         )
                     }

@@ -1671,6 +1671,124 @@ class AdaptiveEqEngineTest {
         )
     }
 
+    @Test
+    fun antiCrackleHeadroomProtectsPreEqStageBluetoothSafeModeAndManualPreamp() {
+        val engine = AdaptiveEqEngine()
+        // PreEQ has +5 dB at 31 Hz, while COMMS postEq cuts -3.2 dB at 31 Hz (cascade < PreEQ peak).
+        // Headroom must protect the +5 dB PreEQ stage so MBC never clips.
+        val preHotFrame = engine.processFrame(
+            fftBytes = ByteArray(1024),
+            nowMs = 100L,
+            isMediaPlaying = true,
+            powerEnabled = true,
+            bypassed = false,
+            mode = PleasureMode.COMMS,
+            intensityPercent = 100,
+            speed = ResponseSpeed.BALANCED,
+            bassMacroDb = 0f,
+            airMacroDb = 0f,
+            dynamicLoudness = false,
+            volumeRatio = 0.8f,
+            headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+            manualTrimsDb = listOf(5.0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            trueHeadroomMode = true,
+        )
+        assertTrue(
+            "Preamp (${preHotFrame.inputGainDb}) must protect +5 dB PreEQ stage",
+            preHotFrame.inputGainDb <= -5.0f + 0.001f,
+        )
+
+        val wiredFrame = engine.processFrame(
+            fftBytes = ByteArray(1024),
+            nowMs = 150L,
+            isMediaPlaying = true,
+            powerEnabled = true,
+            bypassed = false,
+            mode = PleasureMode.NOVA,
+            intensityPercent = 0,
+            speed = ResponseSpeed.BALANCED,
+            bassMacroDb = 0f,
+            airMacroDb = 0f,
+            dynamicLoudness = false,
+            volumeRatio = 0.8f,
+            headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+            manualTrimsDb = List(10) { 0f },
+            isBluetoothOutput = false,
+            safeDspMode = false,
+            manualPreampDb = 0f,
+        )
+        val btSafeManualFrame = engine.processFrame(
+            fftBytes = ByteArray(1024),
+            nowMs = 200L,
+            isMediaPlaying = true,
+            powerEnabled = true,
+            bypassed = false,
+            mode = PleasureMode.NOVA,
+            intensityPercent = 0,
+            speed = ResponseSpeed.BALANCED,
+            bassMacroDb = 0f,
+            airMacroDb = 0f,
+            dynamicLoudness = false,
+            volumeRatio = 0.8f,
+            headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+            manualTrimsDb = List(10) { 0f },
+            isBluetoothOutput = true,
+            safeDspMode = true,
+            manualPreampDb = -2.0f,
+        )
+        assertEquals(0f, wiredFrame.inputGainDb, 0.001f)
+        // -0.8 BT ISP + -1.0 Safe DSP + -2.0 Manual Preamp = -3.8 dB
+        assertEquals(-3.8f, btSafeManualFrame.inputGainDb, 0.001f)
+    }
+
+    @Test
+    fun vocalClarityAndNightModeShapePreEq31Cleanly() {
+        val engine = AdaptiveEqEngine()
+        val vocalFrame = engine.processFrame(
+            fftBytes = ByteArray(1024),
+            nowMs = 100L,
+            isMediaPlaying = true,
+            powerEnabled = true,
+            bypassed = false,
+            mode = PleasureMode.NOVA,
+            intensityPercent = 0,
+            speed = ResponseSpeed.BALANCED,
+            bassMacroDb = 0f,
+            airMacroDb = 0f,
+            dynamicLoudness = false,
+            volumeRatio = 0.8f,
+            headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+            manualTrimsDb = List(10) { 0f },
+            vocalClarityDb = 3.0f,
+            nightModeEnabled = false,
+        )
+        // 2.5 kHz (index 21) should lift +3.0 dB, 250 Hz (index 11) should cut mud, 8 kHz+ untouched
+        assertEquals(3.0f, vocalFrame.preEq31Db[21], 0.01f)
+        assertTrue("250 Hz mud band should gently dip: ${vocalFrame.preEq31Db[11]}", vocalFrame.preEq31Db[11] < -0.5f)
+        assertEquals(0f, vocalFrame.preEq31Db[26], 0.001f)
+
+        val nightFrame = engine.processFrame(
+            fftBytes = ByteArray(1024),
+            nowMs = 150L,
+            isMediaPlaying = true,
+            powerEnabled = true,
+            bypassed = false,
+            mode = PleasureMode.NOVA,
+            intensityPercent = 0,
+            speed = ResponseSpeed.BALANCED,
+            bassMacroDb = 0f,
+            airMacroDb = 0f,
+            dynamicLoudness = false,
+            volumeRatio = 0.8f,
+            headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+            manualTrimsDb = List(10) { 0f },
+            nightModeEnabled = true,
+        )
+        assertTrue("Night mode should soften 16 kHz top-end", nightFrame.preEq31Db[29] <= -1.4f)
+        assertTrue("Night mode should tame 20 Hz boom", nightFrame.preEq31Db[0] <= -1.9f)
+        assertEquals(0f, nightFrame.preEq31Db[17], 0.001f)
+    }
+
     private fun syntheticPinkMusicFftWithBandGainDb(
         bandGainDb: FloatArray,
         size: Int = 1024,

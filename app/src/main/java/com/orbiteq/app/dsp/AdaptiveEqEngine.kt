@@ -102,6 +102,11 @@ class AdaptiveEqEngine {
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         loudnessMatchedBypass: Boolean = true,
         isAutoBypassed: Boolean = false,
+        safeDspMode: Boolean = false,
+        isBluetoothOutput: Boolean = false,
+        manualPreampDb: Float = 0f,
+        vocalClarityDb: Float = 0f,
+        nightModeEnabled: Boolean = false,
     ): EqEngineFrame {
         if (!powerEnabled) {
             reset()
@@ -202,6 +207,8 @@ class AdaptiveEqEngine {
             manualTrimsDb = manualTrimsDb,
             subsonicFilterEnabled = subsonicFilterEnabled,
             toneTiltDbPerOct = toneTiltDbPerOct,
+            vocalClarityDb = vocalClarityDb,
+            nightModeEnabled = nightModeEnabled,
         )
         val sampledPre10 = PleasureProfiles.sample31To10(preEq31Db)
         val preEqDb = FloatArray(BAND_COUNT) { i ->
@@ -231,6 +238,20 @@ class AdaptiveEqEngine {
         }
 
         val postEq31Db = PleasureProfiles.interpolate10To31(postEqDb)
+        var peakPositivePreEqDb = 0f
+        for (i in 0 until PRE_EQ_31_BAND_COUNT) {
+            val v = preEq31Db[i]
+            if (v.isFinite() && v > peakPositivePreEqDb) {
+                peakPositivePreEqDb = v
+            }
+        }
+        for (i in 0 until BAND_COUNT) {
+            val v = preEqDb[i]
+            if (v.isFinite() && v > peakPositivePreEqDb) {
+                peakPositivePreEqDb = v
+            }
+        }
+
         var peakPositiveCascadeDb = 0f
         val totalEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
             val cascade31 = preEq31Db[i] + postEq31Db[i]
@@ -249,14 +270,28 @@ class AdaptiveEqEngine {
         }
         totalEqDb.copyInto(lastAppliedTotalEqDb)
 
-        val allowanceDb = if (trueHeadroomMode) 0.0f else HEADROOM_ALLOWANCE_DB
+        // Protect BOTH PreEQ->MBC and PostEQ->Limiter stages, plus adjacent-band filter skirt summation.
+        val adjacentOverlapMarginDb = computeAdjacentOverlapMarginDb(totalEqDb)
+        val peakPositiveRequiredDb = max(peakPositivePreEqDb, peakPositiveCascadeDb) + adjacentOverlapMarginDb
+
+        val effectiveTrueHeadroom = trueHeadroomMode || safeDspMode
+        val allowanceDb = if (effectiveTrueHeadroom) 0.0f else HEADROOM_ALLOWANCE_DB
         val extraHeadroomDb = if (customHeadphoneProfile != null) {
             sanitizeFinite(customHeadphoneProfile.extraHeadroomDb).coerceIn(0f, MAX_CUSTOM_EXTRA_HEADROOM_DB)
         } else {
             PleasureProfiles.extraHeadroomDbFor(headphoneProfile)
         }
+        val btIspMarginDb = if (isBluetoothOutput) BLUETOOTH_ISP_SAFETY_MARGIN_DB else 0f
+        val safeModeMarginDb = if (safeDspMode) SAFE_DSP_EXTRA_HEADROOM_DB else 0f
+        val clampedManualPreampDb = sanitizeFinite(manualPreampDb).coerceIn(MIN_MANUAL_PREAMP_DB, 0f)
         val inputGainDb = normalizeZero(
-            sanitizeFinite(-max(0f, peakPositiveCascadeDb - allowanceDb) - extraHeadroomDb),
+            sanitizeFinite(
+                -max(0f, peakPositiveRequiredDb - allowanceDb) -
+                    extraHeadroomDb -
+                    btIspMarginDb -
+                    safeModeMarginDb +
+                    clampedManualPreampDb,
+            ),
         )
 
         lastActiveBypassMatchGainDb = normalizeZero(
@@ -362,12 +397,29 @@ class AdaptiveEqEngine {
         }
     }
 
+    private fun computeAdjacentOverlapMarginDb(totalEqDb: FloatArray): Float {
+        var maxPairMinBoost = 0f
+        for (i in 0 until totalEqDb.lastIndex) {
+            val a = sanitizeFinite(totalEqDb[i])
+            val b = sanitizeFinite(totalEqDb[i + 1])
+            val pairMin = minOf(a, b)
+            if (pairMin > maxPairMinBoost) {
+                maxPairMinBoost = pairMin
+            }
+        }
+        if (maxPairMinBoost <= ADJACENT_OVERLAP_THRESHOLD_DB) return 0f
+        val excess = maxPairMinBoost - ADJACENT_OVERLAP_THRESHOLD_DB
+        return (excess * ADJACENT_OVERLAP_SLOPE).coerceIn(0f, MAX_ADJACENT_OVERLAP_MARGIN_DB)
+    }
+
     private fun buildPreEq31Db(
         headphoneProfile: HeadphoneProfile,
         customHeadphoneProfile: CustomHeadphoneProfile?,
         manualTrimsDb: List<Float>,
         subsonicFilterEnabled: Boolean,
         toneTiltDbPerOct: Float,
+        vocalClarityDb: Float = 0f,
+        nightModeEnabled: Boolean = false,
     ): FloatArray {
         val baseCurve31 = if (customHeadphoneProfile != null) {
             FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
@@ -383,6 +435,8 @@ class AdaptiveEqEngine {
         }
         val trims31 = PleasureProfiles.interpolate10To31(sanitizedTrims10)
         val tilt31 = PleasureProfiles.analogTiltCurve31(toneTiltDbPerOct)
+        val vocal31 = PleasureProfiles.vocalClarityCurve31(vocalClarityDb)
+        val night31 = PleasureProfiles.nightModeCurve31(nightModeEnabled)
 
         return FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
             val subsonic = if (subsonicFilterEnabled) {
@@ -395,7 +449,7 @@ class AdaptiveEqEngine {
                 0f
             }
             normalizeZero(
-                sanitizeFinite(baseCurve31[i] + trims31[i] + subsonic + tilt31[i])
+                sanitizeFinite(baseCurve31[i] + trims31[i] + subsonic + tilt31[i] + vocal31[i] + night31[i])
                     .coerceIn(MIN_EQ_DB, MAX_EQ_DB),
             )
         }
@@ -584,6 +638,12 @@ class AdaptiveEqEngine {
         private const val MAX_LOW_LOUDNESS_DB = 4.8f
         private const val HEADROOM_ALLOWANCE_DB = 1.5f
         private const val MAX_CUSTOM_EXTRA_HEADROOM_DB = 6f
+        private const val BLUETOOTH_ISP_SAFETY_MARGIN_DB = 0.8f
+        private const val SAFE_DSP_EXTRA_HEADROOM_DB = 1.0f
+        private const val MIN_MANUAL_PREAMP_DB = -6.0f
+        private const val ADJACENT_OVERLAP_THRESHOLD_DB = 2.0f
+        private const val ADJACENT_OVERLAP_SLOPE = 0.20f
+        private const val MAX_ADJACENT_OVERLAP_MARGIN_DB = 0.8f
         private const val MAX_CHANNEL_BALANCE_ATTEN_DB = 12f
         private const val DEADBAND = 0.05f
         private const val MIN_EFFECTIVE_REF_NORM = 0.20f

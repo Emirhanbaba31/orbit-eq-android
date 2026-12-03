@@ -84,6 +84,7 @@ import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
+import com.orbiteq.app.ui.components.HeadphoneTestDialog
 import com.orbiteq.app.ui.components.HybridBandFader
 import com.orbiteq.app.ui.formatPreampAttenuation
 import com.orbiteq.app.ui.icons.OrbitIcons
@@ -101,6 +102,10 @@ private const val TONE_TILT_MIN = -1.5f
 private const val TONE_TILT_MAX = 1.5f
 private const val TONE_TILT_CENTER_SNAP_EPSILON = 0.08f
 private const val TONE_TILT_STEP_DIVISOR = 10f
+private const val MANUAL_PREAMP_MIN_DB = -6.0f
+private const val MANUAL_PREAMP_MAX_DB = 0.0f
+private const val VOCAL_CLARITY_MIN_DB = 0.0f
+private const val VOCAL_CLARITY_MAX_DB = 4.0f
 
 internal fun normalizeDisplayedChannelBalance(balance: Float): Float {
     if (!balance.isFinite()) return 0f
@@ -141,11 +146,17 @@ fun MixerScreen(
     onMbcModeChange: (MbcMode) -> Unit,
     onSubsonicFilterChange: (Boolean) -> Unit,
     onTrueHeadroomChange: (Boolean) -> Unit,
+    onSafeDspModeChange: (Boolean) -> Unit = {},
+    onManualPreampChange: (Float) -> Unit = {},
     onToneTiltChange: (Float) -> Unit = {},
+    onVocalClarityChange: (Float) -> Unit = {},
+    onNightModeChange: (Boolean) -> Unit = {},
     onDeEsserModeChange: (DeEsserMode) -> Unit = {},
     onLoudnessMatchedBypassChange: (Boolean) -> Unit = {},
     onChannelBalanceChange: (Float) -> Unit,
     onResponseSpeedChange: (ResponseSpeed) -> Unit,
+    onSetSleepTimerMinutes: (Int) -> Unit = {},
+    onNudgeBandTrim: (Int, Float) -> Unit = { _, _ -> },
     onSavePreset: (String) -> Unit,
     onApplyPreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -154,6 +165,7 @@ fun MixerScreen(
     val haptic = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
+    var showHeadphoneTestDialog by rememberSaveable { mutableStateOf(false) }
 
     val hasAnyTrim = remember(uiState.settings.manualTrimsDb) {
         uiState.settings.manualTrimsDb.any { abs(it) > 0.05f }
@@ -272,10 +284,29 @@ fun MixerScreen(
             LimiterPreampCard(
                 preampAttenuationDb = uiState.telemetry.preampAttenuationDb,
                 isLiveProcessing = isLiveProcessing,
+                bluetoothProtected = uiState.connectedDevice.isBluetooth,
                 trueHeadroomMode = uiState.settings.trueHeadroomMode,
                 subsonicFilterEnabled = uiState.settings.subsonicFilterEnabled,
+                safeDspMode = uiState.settings.safeDspMode,
+                manualPreampDb = uiState.settings.manualPreampDb,
                 onTrueHeadroomChange = onTrueHeadroomChange,
                 onSubsonicFilterChange = onSubsonicFilterChange,
+                onSafeDspModeChange = onSafeDspModeChange,
+                onManualPreampChange = onManualPreampChange,
+            )
+        }
+
+        item(key = "audio_tools_card") {
+            AudioToolsCard(
+                sleepTimerRemainingSec = uiState.telemetry.sleepTimerRemainingSec,
+                onOpenHeadphoneTest = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showHeadphoneTestDialog = true
+                },
+                onSetSleepTimerMinutes = { minutes ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSetSleepTimerMinutes(minutes)
+                },
             )
         }
 
@@ -292,9 +323,13 @@ fun MixerScreen(
         item(key = "tone_and_comfort_card") {
             ToneAndComfortCard(
                 toneTiltDbPerOct = uiState.settings.toneTiltDbPerOct,
+                vocalClarityDb = uiState.settings.vocalClarityDb,
+                nightModeEnabled = uiState.settings.nightModeEnabled,
                 deEsserMode = uiState.settings.deEsserMode,
                 loudnessMatchedBypass = uiState.settings.loudnessMatchedBypass,
                 onToneTiltChange = onToneTiltChange,
+                onVocalClarityChange = onVocalClarityChange,
+                onNightModeChange = onNightModeChange,
                 onDeEsserModeChange = { next ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDeEsserModeChange(next)
@@ -345,18 +380,31 @@ fun MixerScreen(
             },
         )
     }
+
+    if (showHeadphoneTestDialog) {
+        HeadphoneTestDialog(
+            onTrimBand = onNudgeBandTrim,
+            onDismiss = { showHeadphoneTestDialog = false },
+        )
+    }
 }
 
 @Composable
 private fun LimiterPreampCard(
     preampAttenuationDb: Float,
     isLiveProcessing: Boolean,
+    bluetoothProtected: Boolean,
     trueHeadroomMode: Boolean,
     subsonicFilterEnabled: Boolean,
+    safeDspMode: Boolean,
+    manualPreampDb: Float,
     onTrueHeadroomChange: (Boolean) -> Unit,
     onSubsonicFilterChange: (Boolean) -> Unit,
+    onSafeDspModeChange: (Boolean) -> Unit,
+    onManualPreampChange: (Float) -> Unit,
 ) {
     val colors = LocalOrbitColors.current
+    val haptic = LocalHapticFeedback.current
     val safeCut = abs(if (preampAttenuationDb.isFinite()) preampAttenuationDb else 0f)
     val preampText = formatPreampAttenuation(preampAttenuationDb, isLiveProcessing)
     val fillFraction = if (isLiveProcessing) {
@@ -369,8 +417,14 @@ private fun LimiterPreampCard(
             colors = listOf(colors.liveAudioSecondary, colors.liveAudioPrimary),
         )
     }
+    val clampedManualPreamp = if (manualPreampDb.isFinite()) {
+        manualPreampDb.coerceIn(MANUAL_PREAMP_MIN_DB, MANUAL_PREAMP_MAX_DB)
+    } else {
+        0f
+    }
+    val hasManualPreamp = abs(clampedManualPreamp) >= 0.05f
 
-    OrbitGlassCard {
+    OrbitGlassCard(highlighted = safeDspMode) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -407,14 +461,25 @@ private fun LimiterPreampCard(
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            OrbitStatusChip(
-                text = if (isLiveProcessing) {
-                    stringResource(R.string.dsp_limiter_active)
-                } else {
-                    stringResource(R.string.dsp_limiter_standby)
-                },
-                accentColor = if (isLiveProcessing) colors.ionAccent else colors.textMuted,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (bluetoothProtected && isLiveProcessing) {
+                    OrbitStatusChip(
+                        text = stringResource(R.string.hud_bt_safe_badge),
+                        accentColor = colors.liveAudioPrimary,
+                    )
+                }
+                OrbitStatusChip(
+                    text = if (isLiveProcessing) {
+                        stringResource(R.string.dsp_limiter_active)
+                    } else {
+                        stringResource(R.string.dsp_limiter_standby)
+                    },
+                    accentColor = if (isLiveProcessing) colors.ionAccent else colors.textMuted,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -471,9 +536,19 @@ private fun LimiterPreampCard(
         Spacer(modifier = Modifier.height(12.dp))
 
         DspToggleRow(
+            title = stringResource(R.string.dsp_safe_mode_title),
+            description = stringResource(R.string.dsp_safe_mode_desc),
+            checked = safeDspMode,
+            onCheckedChange = onSafeDspModeChange,
+            modifier = Modifier.testTag("safe_dsp_mode_toggle"),
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        DspToggleRow(
             title = stringResource(R.string.dsp_true_headroom_title),
             description = stringResource(R.string.dsp_true_headroom_desc),
-            checked = trueHeadroomMode,
+            checked = trueHeadroomMode || safeDspMode,
             onCheckedChange = onTrueHeadroomChange,
         )
 
@@ -485,6 +560,246 @@ private fun LimiterPreampCard(
             checked = subsonicFilterEnabled,
             onCheckedChange = onSubsonicFilterChange,
         )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.dsp_manual_preamp_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.dsp_manual_preamp_desc),
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onManualPreampChange(0f)
+                },
+                enabled = hasManualPreamp,
+                modifier = Modifier.heightIn(min = 42.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hasManualPreamp) colors.borderActive else colors.borderHairline,
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = if (hasManualPreamp) {
+                        String.format(Locale.US, "%.1f dB", clampedManualPreamp)
+                    } else {
+                        stringResource(R.string.dsp_manual_preamp_reset)
+                    },
+                    style = SpaceMonoTabularStyle.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasManualPreamp) colors.ionAccent else colors.textMuted,
+                    ),
+                )
+            }
+        }
+
+        Slider(
+            value = clampedManualPreamp,
+            onValueChange = { raw ->
+                val quantized = ((raw * 2f).roundToInt() / 2f).coerceIn(MANUAL_PREAMP_MIN_DB, MANUAL_PREAMP_MAX_DB)
+                onManualPreampChange(if (quantized == 0f) 0f else quantized)
+            },
+            valueRange = MANUAL_PREAMP_MIN_DB..MANUAL_PREAMP_MAX_DB,
+            steps = 11,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("manual_preamp_slider"),
+            colors = SliderDefaults.colors(
+                thumbColor = colors.textPrimary,
+                activeTrackColor = colors.primaryAccent,
+                inactiveTrackColor = colors.gridMajor,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AudioToolsCard(
+    sleepTimerRemainingSec: Int,
+    onOpenHeadphoneTest: () -> Unit,
+    onSetSleepTimerMinutes: (Int) -> Unit,
+) {
+    val colors = LocalOrbitColors.current
+    val timerActive = sleepTimerRemainingSec > 0
+    val formattedRemaining = remember(sleepTimerRemainingSec) {
+        String.format(Locale.US, "%02d:%02d", sleepTimerRemainingSec / 60, sleepTimerRemainingSec % 60)
+    }
+    val timerOptions = listOf(0, 15, 30, 45, 60)
+
+    OrbitGlassCard(highlighted = timerActive) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionLabelText(text = stringResource(R.string.tools_section_title))
+            if (timerActive) {
+                OrbitStatusChip(
+                    text = stringResource(R.string.hud_sleep_chip_fmt, formattedRemaining),
+                    accentColor = colors.ionAccent,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Headphone Sound Check & Crackle Sweep launcher
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surface.copy(alpha = 0.72f))
+                .border(1.dp, colors.borderHairline, RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onOpenHeadphoneTest)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = OrbitIcons.Headphones,
+                    contentDescription = null,
+                    tint = colors.ionAccent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.tools_headphone_test_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.tools_headphone_test_desc),
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = onOpenHeadphoneTest,
+                modifier = Modifier
+                    .heightIn(min = 42.dp)
+                    .testTag("open_headphone_test_btn"),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryAccent,
+                    contentColor = colors.onPrimaryAccent,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.tools_headphone_test_btn),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Sleep Timer quick selector
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.tools_sleep_timer_title),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                ),
+            )
+            Text(
+                text = stringResource(R.string.tools_sleep_timer_desc),
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            timerOptions.forEach { mins ->
+                val isSelected = if (mins == 0) {
+                    !timerActive
+                } else {
+                    timerActive && ((sleepTimerRemainingSec + 59) / 60) in (mins - 14)..mins
+                }
+                val label = if (mins == 0) {
+                    stringResource(R.string.tools_sleep_off)
+                } else {
+                    stringResource(R.string.tools_sleep_min_fmt, mins)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) colors.primaryAccent else colors.surface)
+                        .border(
+                            width = 1.dp,
+                            color = if (isSelected) colors.borderActive else colors.borderHairline,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .clickable(role = Role.Button) { onSetSleepTimerMinutes(mins) }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = SpaceMonoTabularStyle.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) colors.onPrimaryAccent else colors.textSecondary,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -630,15 +945,25 @@ private fun MbcPunchCard(
 @Composable
 private fun ToneAndComfortCard(
     toneTiltDbPerOct: Float,
+    vocalClarityDb: Float,
+    nightModeEnabled: Boolean,
     deEsserMode: DeEsserMode,
     loudnessMatchedBypass: Boolean,
     onToneTiltChange: (Float) -> Unit,
+    onVocalClarityChange: (Float) -> Unit,
+    onNightModeChange: (Boolean) -> Unit,
     onDeEsserModeChange: (DeEsserMode) -> Unit,
     onLoudnessMatchedBypassChange: (Boolean) -> Unit,
 ) {
     val colors = LocalOrbitColors.current
     val haptic = LocalHapticFeedback.current
     val canonicalTilt = normalizeDisplayedToneTilt(toneTiltDbPerOct)
+    val clampedVocalClarity = if (vocalClarityDb.isFinite()) {
+        vocalClarityDb.coerceIn(VOCAL_CLARITY_MIN_DB, VOCAL_CLARITY_MAX_DB)
+    } else {
+        0f
+    }
+    val hasVocalClarity = clampedVocalClarity >= 0.05f
     var dragTilt by remember { mutableStateOf<Float?>(null) }
     var lastEmittedTilt by remember { mutableFloatStateOf(canonicalTilt) }
     SideEffect {
@@ -667,7 +992,8 @@ private fun ToneAndComfortCard(
         DeEsserMode.STRONG to stringResource(R.string.deesser_mode_strong),
     )
 
-    val cardHighlighted = !isFlat || deEsserMode != DeEsserMode.OFF || loudnessMatchedBypass
+    val cardHighlighted = !isFlat || hasVocalClarity || nightModeEnabled ||
+        deEsserMode != DeEsserMode.OFF || loudnessMatchedBypass
 
     OrbitGlassCard(highlighted = cardHighlighted) {
         Text(
@@ -822,6 +1148,99 @@ private fun ToneAndComfortCard(
         )
 
         Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Vocal & Detail Clarity Slider
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.dsp_vocal_clarity_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.dsp_vocal_clarity_desc),
+                    style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onVocalClarityChange(0f)
+                },
+                enabled = hasVocalClarity,
+                modifier = Modifier.heightIn(min = 42.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hasVocalClarity) colors.borderActive else colors.borderHairline,
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = if (hasVocalClarity) {
+                        String.format(Locale.US, "+%.1f dB", clampedVocalClarity)
+                    } else {
+                        stringResource(R.string.dsp_vocal_clarity_reset)
+                    },
+                    style = SpaceMonoTabularStyle.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasVocalClarity) colors.ionAccent else colors.textMuted,
+                    ),
+                )
+            }
+        }
+
+        Slider(
+            value = clampedVocalClarity,
+            onValueChange = { raw ->
+                val quantized = ((raw * 2f).roundToInt() / 2f).coerceIn(VOCAL_CLARITY_MIN_DB, VOCAL_CLARITY_MAX_DB)
+                onVocalClarityChange(if (quantized == 0f) 0f else quantized)
+            },
+            valueRange = VOCAL_CLARITY_MIN_DB..VOCAL_CLARITY_MAX_DB,
+            steps = 7,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("vocal_clarity_slider"),
+            colors = SliderDefaults.colors(
+                thumbColor = colors.textPrimary,
+                activeTrackColor = colors.primaryAccent,
+                inactiveTrackColor = colors.gridMajor,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        DspToggleRow(
+            title = stringResource(R.string.dsp_night_mode_title),
+            description = stringResource(R.string.dsp_night_mode_desc),
+            checked = nightModeEnabled,
+            onCheckedChange = onNightModeChange,
+            modifier = Modifier.testTag("night_mode_toggle"),
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
         Spacer(modifier = Modifier.height(10.dp))
 

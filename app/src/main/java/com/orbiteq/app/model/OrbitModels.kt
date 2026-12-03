@@ -157,6 +157,10 @@ data class OrbitSettings(
     val toneTiltDbPerOct: Float = 0f,
     val deEsserMode: DeEsserMode = DeEsserMode.GENTLE,
     val loudnessMatchedBypass: Boolean = true,
+    val safeDspMode: Boolean = false,
+    val manualPreampDb: Float = 0f,
+    val vocalClarityDb: Float = 0f,
+    val nightModeEnabled: Boolean = false,
 )
 
 @Immutable
@@ -170,13 +174,15 @@ data class LiveAudioTelemetry(
     val adaptiveDeltaDb: List<Float> = List(10) { 0f },
     val preampAttenuationDb: Float = 0f,
     val loudnessBoostDb: Float = 0f,
-    val limiterCeilingDb: Float = -0.5f,
+    val limiterCeilingDb: Float = -1.0f,
     val dominantSpectralTag: String = "Balanced",
     val preEqBandCount: Int = 10,
     val activeCompensationName: String = "",
     val liveEqCurve31Db: List<Float> = List(31) { 0f },
     val bypassMatchGainDb: Float = 0f,
     val mbcBandCount: Int = 5,
+    val bluetoothProtected: Boolean = false,
+    val sleepTimerRemainingSec: Int = 0,
 )
 
 @Immutable

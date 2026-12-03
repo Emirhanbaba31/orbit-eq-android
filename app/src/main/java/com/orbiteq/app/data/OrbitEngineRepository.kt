@@ -51,6 +51,10 @@ object OrbitEngineRepository {
     private const val MAX_MACRO_DB = 8.0f
     private const val MIN_TONE_TILT_DB_PER_OCT = -1.5f
     private const val MAX_TONE_TILT_DB_PER_OCT = 1.5f
+    private const val MIN_MANUAL_PREAMP_DB = -6.0f
+    private const val MAX_MANUAL_PREAMP_DB = 0.0f
+    private const val MIN_VOCAL_CLARITY_DB = 0.0f
+    private const val MAX_VOCAL_CLARITY_DB = 4.0f
     private const val MAX_CUSTOM_HEADROOM_DB = 15.0f
     private const val SPECTRAL_TAG_STABLE_FRAMES = 5
     private const val DEFAULT_INITIAL_LOAD_TIMEOUT_MS = 1500L
@@ -91,6 +95,8 @@ object OrbitEngineRepository {
     private var stableTagCandidate: String? = null
     private var stableTagStreak: Int = 0
     private var lastSpectralTrackKey: String? = null
+    @Volatile
+    private var sleepTimerEndMs: Long? = null
 
     private val _uiState = MutableStateFlow(defaultUiState())
     val uiState: StateFlow<OrbitUiState> = _uiState.asStateFlow()
@@ -172,6 +178,7 @@ object OrbitEngineRepository {
             stableTagCandidate = null
             stableTagStreak = 0
             lastSpectralTrackKey = null
+            sleepTimerEndMs = null
             isUiVisible = false
             _nowPlayingArtwork.value = null
             _uiState.value = defaultUiState()
@@ -561,6 +568,71 @@ object OrbitEngineRepository {
 
     fun setLoudnessMatchedBypass(enabled: Boolean) {
         mutateSettings { settings -> settings.copy(loudnessMatchedBypass = enabled) }
+    }
+
+    fun setSafeDspMode(enabled: Boolean) {
+        mutateSettings { settings -> settings.copy(safeDspMode = enabled) }
+    }
+
+    fun setManualPreampDb(db: Float) {
+        val clamped = sanitizeAndClamp(db, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB)
+        val normalized = if (clamped == 0f) 0f else clamped
+        mutateSettings { settings -> settings.copy(manualPreampDb = normalized) }
+    }
+
+    fun setVocalClarityDb(db: Float) {
+        val clamped = sanitizeAndClamp(db, MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB)
+        val normalized = if (clamped == 0f) 0f else clamped
+        mutateSettings { settings -> settings.copy(vocalClarityDb = normalized) }
+    }
+
+    fun setNightModeEnabled(enabled: Boolean) {
+        mutateSettings { settings -> settings.copy(nightModeEnabled = enabled) }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int, nowMs: Long = System.currentTimeMillis()) {
+        synchronized(stateLock) {
+            if (minutes <= 0) {
+                sleepTimerEndMs = null
+                val prev = _uiState.value
+                _uiState.value = prev.copy(
+                    telemetry = prev.telemetry.copy(sleepTimerRemainingSec = 0),
+                )
+            } else {
+                val clampedMin = minutes.coerceAtMost(240)
+                sleepTimerEndMs = nowMs + clampedMin * 60_000L
+                val prev = _uiState.value
+                _uiState.value = prev.copy(
+                    telemetry = prev.telemetry.copy(sleepTimerRemainingSec = clampedMin * 60),
+                )
+            }
+        }
+    }
+
+    fun clearSleepTimer() {
+        setSleepTimerMinutes(0)
+    }
+
+    fun remainingSleepTimerSeconds(nowMs: Long = System.currentTimeMillis()): Int {
+        val endMs = sleepTimerEndMs ?: return 0
+        val remainingMs = endMs - nowMs
+        if (remainingMs <= 0L) return 0
+        return ((remainingMs + 999L) / 1000L).toInt()
+    }
+
+    fun isSleepTimerExpired(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val endMs = sleepTimerEndMs ?: return false
+        return nowMs >= endMs
+    }
+
+    fun nudgeBandTrim(bandIndex: Int, deltaDb: Float) {
+        if (bandIndex !in 0 until BAND_COUNT || !deltaDb.isFinite()) return
+        mutateSettings { settings ->
+            val updated = HistoryCodec.normalizeTrims(settings.manualTrimsDb).toMutableList()
+            val next = sanitizeAndClamp(updated[bandIndex] + deltaDb, MIN_TRIM_DB, MAX_TRIM_DB)
+            updated[bandIndex] = if (next == 0f) 0f else next
+            settings.copy(manualTrimsDb = updated)
+        }
     }
 
     fun setResponseSpeed(speed: ResponseSpeed) {

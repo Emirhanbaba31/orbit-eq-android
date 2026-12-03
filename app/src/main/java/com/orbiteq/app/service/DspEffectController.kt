@@ -4,6 +4,7 @@ import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.os.SystemClock
 import com.orbiteq.app.dsp.EqEngineFrame
 import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.model.DeEsserMode
@@ -23,6 +24,8 @@ interface DspSessionHandle {
         mbcMode: MbcMode,
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         active: Boolean,
+        nightMode: Boolean = false,
+        isRampActive: Boolean = false,
     )
     fun release()
 }
@@ -62,18 +65,23 @@ class DspEffectController(
     var isRampActive: Boolean = false
         private set
 
+    @Volatile
+    var currentSafeDspMode: Boolean = false
+        private set
+
     @Synchronized
-    fun attach(sessionId: Int): DspBackend {
+    fun attach(sessionId: Int, preferSafe10Band: Boolean = false): DspBackend {
         release()
         val requestedSession = sessionId.coerceAtLeast(0)
-        val handle = attachWithFallback(requestedSession)
-            ?: if (requestedSession > 0) attachWithFallback(0) else null
+        val handle = attachWithFallback(requestedSession, preferSafe10Band)
+            ?: if (requestedSession > 0) attachWithFallback(0, preferSafe10Band) else null
 
         activeHandle = handle
         currentBackend = handle?.backend ?: DspBackend.NONE
         currentSessionId = handle?.sessionId ?: 0
         currentPreEqBandCount = handle?.preEqBandCount ?: 0
         currentMbcBandCount = handle?.mbcBandCount ?: 0
+        currentSafeDspMode = preferSafe10Band
         smoother.reset()
         isRampActive = false
         return currentBackend
@@ -85,6 +93,7 @@ class DspEffectController(
         mbcMode: MbcMode,
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         active: Boolean,
+        nightMode: Boolean = false,
     ) {
         val handle = activeHandle ?: return
         val isMatchedBypass = !active &&
@@ -98,12 +107,15 @@ class DspEffectController(
         isRampActive = smoothed.isRampActive
         val effectiveMbcMode = if (smoothed.holdMbcOff) MbcMode.OFF else mbcMode
         val effectiveDeEsserMode = if (smoothed.holdMbcOff) DeEsserMode.OFF else deEsserMode
+        val effectiveNightMode = if (smoothed.holdMbcOff) false else nightMode
         try {
             handle.apply(
                 frame = smoothed.frame,
                 mbcMode = effectiveMbcMode,
                 deEsserMode = effectiveDeEsserMode,
                 active = smoothed.effectiveActive,
+                nightMode = effectiveNightMode,
+                isRampActive = smoothed.isRampActive,
             )
         } catch (_: RuntimeException) {
             release()
@@ -129,8 +141,9 @@ class DspEffectController(
         }
     }
 
-    private fun attachWithFallback(sessionId: Int): DspSessionHandle? {
-        for ((preEqBands, mbcBands) in DP_CANDIDATE_CONFIGS) {
+    private fun attachWithFallback(sessionId: Int, preferSafe10Band: Boolean = false): DspSessionHandle? {
+        val candidates = if (preferSafe10Band) SAFE_DP_CANDIDATE_CONFIGS else DP_CANDIDATE_CONFIGS
+        for ((preEqBands, mbcBands) in candidates) {
             try {
                 return factory.createDynamicsProcessing(sessionId, preEqBands, mbcBands)
             } catch (_: RuntimeException) {
@@ -152,6 +165,9 @@ class DspEffectController(
         internal const val BYPASS_MATCH_ACTIVATION_THRESHOLD_DB = -0.05f
         private val DP_CANDIDATE_CONFIGS = arrayOf(
             HIGH_RES_PRE_EQ_BAND_COUNT to HIGH_RES_MBC_BAND_COUNT,
+            STANDARD_PRE_EQ_BAND_COUNT to STANDARD_MBC_BAND_COUNT,
+        )
+        private val SAFE_DP_CANDIDATE_CONFIGS = arrayOf(
             STANDARD_PRE_EQ_BAND_COUNT to STANDARD_MBC_BAND_COUNT,
         )
 
@@ -390,6 +406,7 @@ internal class DspDirtyTracker(
     private var lastRightInputGainDb = Float.NaN
     private var lastMbcMode: MbcMode? = null
     private var lastDeEsserMode: DeEsserMode? = null
+    private var lastNightMode: Boolean? = null
     private var lastEnabled: Boolean? = null
 
     // Tiny IEEE-754 guard ensures exact 0.05 dB steps like 1.0f -> 1.05f do not miss the threshold.
@@ -403,6 +420,8 @@ internal class DspDirtyTracker(
         mbcMode: MbcMode,
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         active: Boolean,
+        nightMode: Boolean = false,
+        gainThresholdOverrideDb: Float? = null,
     ): DynamicsWritePlan {
         if (!active) {
             return DynamicsWritePlan(
@@ -415,16 +434,17 @@ internal class DspDirtyTracker(
                 writeMbc = false,
             )
         }
+        val threshold = gainThresholdOverrideDb?.let { (it - 1e-5f).coerceAtLeast(0f) } ?: effectiveThreshold
         return DynamicsWritePlan(
             writeEnabled = lastEnabled != true,
             targetEnabled = true,
             writeLeftInputGain = !lastLeftInputGainDb.isFinite() ||
-                abs(leftInputGainDb - lastLeftInputGainDb) >= effectiveThreshold,
+                abs(leftInputGainDb - lastLeftInputGainDb) >= threshold,
             writeRightInputGain = !lastRightInputGainDb.isFinite() ||
-                abs(rightInputGainDb - lastRightInputGainDb) >= effectiveThreshold,
-            writePreEq = !hasPreEqWritten || arrayDiffers(preEq, lastPreEq, preEqBandCount),
-            writePostEq = !hasPostEqWritten || arrayDiffers(postEq, lastPostEq, postEqBandCount),
-            writeMbc = lastMbcMode != mbcMode || lastDeEsserMode != deEsserMode,
+                abs(rightInputGainDb - lastRightInputGainDb) >= threshold,
+            writePreEq = !hasPreEqWritten || arrayDiffers(preEq, lastPreEq, preEqBandCount, effectiveThreshold),
+            writePostEq = !hasPostEqWritten || arrayDiffers(postEq, lastPostEq, postEqBandCount, threshold),
+            writeMbc = lastMbcMode != mbcMode || lastDeEsserMode != deEsserMode || lastNightMode != nightMode,
         )
     }
 
@@ -450,9 +470,14 @@ internal class DspDirtyTracker(
         hasPostEqWritten = true
     }
 
-    fun markMbcWritten(mbcMode: MbcMode, deEsserMode: DeEsserMode = DeEsserMode.OFF) {
+    fun markMbcWritten(
+        mbcMode: MbcMode,
+        deEsserMode: DeEsserMode = DeEsserMode.OFF,
+        nightMode: Boolean = false,
+    ) {
         lastMbcMode = mbcMode
         lastDeEsserMode = deEsserMode
+        lastNightMode = nightMode
     }
 
     fun markEnabledWritten(enabled: Boolean) {
@@ -467,6 +492,8 @@ internal class DspDirtyTracker(
         mbcMode: MbcMode,
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         active: Boolean,
+        nightMode: Boolean = false,
+        gainThresholdOverrideDb: Float? = null,
     ): DynamicsWritePlan {
         val plan = evaluate(
             preEq = preEq,
@@ -476,20 +503,27 @@ internal class DspDirtyTracker(
             mbcMode = mbcMode,
             deEsserMode = deEsserMode,
             active = active,
+            nightMode = nightMode,
+            gainThresholdOverrideDb = gainThresholdOverrideDb,
         )
         if (plan.writeLeftInputGain) markLeftInputGainWritten(leftInputGainDb)
         if (plan.writeRightInputGain) markRightInputGainWritten(rightInputGainDb)
         if (plan.writePreEq) markPreEqWritten(preEq)
         if (plan.writePostEq) markPostEqWritten(postEq)
-        if (plan.writeMbc) markMbcWritten(mbcMode, deEsserMode)
+        if (plan.writeMbc) markMbcWritten(mbcMode, deEsserMode, nightMode)
         if (plan.writeEnabled) markEnabledWritten(plan.targetEnabled)
         return plan
     }
 
-    private fun arrayDiffers(next: FloatArray, last: FloatArray, count: Int): Boolean {
+    private fun arrayDiffers(
+        next: FloatArray,
+        last: FloatArray,
+        count: Int,
+        threshold: Float = effectiveThreshold,
+    ): Boolean {
         for (i in 0 until count) {
             val value = sanitizeDb(next.getOrElse(i) { 0f })
-            if (abs(value - last[i]) >= effectiveThreshold) {
+            if (abs(value - last[i]) >= threshold) {
                 return true
             }
         }
@@ -650,16 +684,28 @@ object AndroidDspBackendFactory : DspBackendFactory {
     private const val MBC_NOISE_GATE_DB = -90f
     private const val MBC_EXPANDER_RATIO = 1.0f
 
-    private const val LIMITER_CEILING_DB = -0.5f
-    private const val LIMITER_RATIO = 10.0f
-    private const val LIMITER_ATTACK_MS = 1.0f
-    private const val LIMITER_RELEASE_MS = 60.0f
+    // Brickwall true-peak protection: -1.0 dB ceiling prevents Bluetooth AAC/SBC inter-sample clipping;
+    // 0.3 ms attack catches fast drum transients; 90 ms release avoids low-frequency waveform distortion.
+    internal const val LIMITER_CEILING_DB = -1.0f
+    internal const val LIMITER_RATIO = 20.0f
+    internal const val LIMITER_ATTACK_MS = 0.3f
+    internal const val LIMITER_RELEASE_MS = 90.0f
     private const val LIMITER_POST_GAIN_DB = 0.0f
+
+    private const val NIGHT_RATIO = 1.85f
+    private const val NIGHT_THRESHOLD_DB = -22f
+    private const val NIGHT_KNEE_DB = 10f
+    private const val NIGHT_ATTACK_MS = 18f
+    private const val NIGHT_RELEASE_MS = 160f
+
+    internal const val STEADY_STATE_GAIN_THRESHOLD_DB = 0.15f
+    internal const val STEADY_STATE_ADAPTIVE_WRITE_MIN_INTERVAL_MS = 120L
 
     internal fun mbcConfigFor(
         mbcMode: MbcMode,
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         mbcBandCount: Int = DspEffectController.HIGH_RES_MBC_BAND_COUNT,
+        nightMode: Boolean = false,
     ): MbcProfileConfig {
         val useFiveBands = when (mbcBandCount) {
             DspEffectController.HIGH_RES_MBC_BAND_COUNT -> true
@@ -669,7 +715,7 @@ object AndroidDspBackendFactory : DspBackendFactory {
 
         val base = when {
             useFiveBands && mbcMode == MbcMode.OFF -> MbcProfileConfig(
-                enabled = deEsserMode != DeEsserMode.OFF,
+                enabled = deEsserMode != DeEsserMode.OFF || nightMode,
                 ratios = OFF_5_RATIOS.copyOf(),
                 thresholdsDb = OFF_5_THRESHOLDS_DB.copyOf(),
                 kneesDb = OFF_5_KNEES_DB.copyOf(),
@@ -693,7 +739,7 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 releasesMs = PUNCHY_5_RELEASES_MS.copyOf(),
             )
             mbcMode == MbcMode.OFF -> MbcProfileConfig(
-                enabled = deEsserMode != DeEsserMode.OFF,
+                enabled = deEsserMode != DeEsserMode.OFF || nightMode,
                 ratios = OFF_4_RATIOS.copyOf(),
                 thresholdsDb = OFF_4_THRESHOLDS_DB.copyOf(),
                 kneesDb = OFF_4_KNEES_DB.copyOf(),
@@ -716,6 +762,16 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 attacksMs = PUNCHY_4_ATTACKS_MS.copyOf(),
                 releasesMs = PUNCHY_4_RELEASES_MS.copyOf(),
             )
+        }
+
+        if (nightMode) {
+            for (i in 0 until mbcBandCount) {
+                base.ratios[i] = maxOf(base.ratios[i], NIGHT_RATIO)
+                base.thresholdsDb[i] = minOf(base.thresholdsDb[i], NIGHT_THRESHOLD_DB)
+                base.kneesDb[i] = maxOf(base.kneesDb[i], NIGHT_KNEE_DB)
+                base.attacksMs[i] = minOf(base.attacksMs[i], NIGHT_ATTACK_MS)
+                base.releasesMs[i] = maxOf(base.releasesMs[i], NIGHT_RELEASE_MS)
+            }
         }
 
         // Override only Band 3 (3.5-9.5 kHz in 5-band mode) so Band 4 (9.5-20 kHz) air remains untouched.
@@ -930,12 +986,15 @@ object AndroidDspBackendFactory : DspBackendFactory {
             preEqBandCount = preEqBandCount,
             postEqBandCount = POST_EQ_BAND_COUNT,
         )
+        private var lastSteadyPostWriteMs: Long = 0L
 
         override fun apply(
             frame: EqEngineFrame,
             mbcMode: MbcMode,
             deEsserMode: DeEsserMode,
             active: Boolean,
+            nightMode: Boolean,
+            isRampActive: Boolean,
         ) {
             val preSource = if (preEqBandCount == DspEffectController.HIGH_RES_PRE_EQ_BAND_COUNT) {
                 frame.preEq31Db
@@ -943,6 +1002,8 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 frame.preEqDb
             }
             val (leftInputGain, rightInputGain) = DspEffectController.effectiveChannelInputGains(frame)
+            // Use wider hysteresis when settled to prevent 18 Hz Binder IPC zipper crackling during live FFT.
+            val steadyThresholdOverride = if (isRampActive) null else STEADY_STATE_GAIN_THRESHOLD_DB
             val plan = dirtyTracker.evaluate(
                 preEq = preSource,
                 postEq = frame.postEqDb,
@@ -951,6 +1012,8 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 mbcMode = mbcMode,
                 deEsserMode = deEsserMode,
                 active = active,
+                nightMode = nightMode,
+                gainThresholdOverrideDb = steadyThresholdOverride,
             )
 
             if (!active) {
@@ -961,13 +1024,29 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 return
             }
 
-            if (plan.writeLeftInputGain) {
-                dp.setInputGainbyChannel(0, leftInputGain)
-                dirtyTracker.markLeftInputGainWritten(leftInputGain)
-            }
-            if (plan.writeRightInputGain) {
-                dp.setInputGainbyChannel(1, rightInputGain)
-                dirtyTracker.markRightInputGainWritten(rightInputGain)
+            val nowMs = SystemClock.elapsedRealtime()
+            val canWriteSteadyAdaptive = isRampActive ||
+                plan.writeEnabled ||
+                plan.writePreEq ||
+                plan.writeMbc ||
+                (nowMs - lastSteadyPostWriteMs) >= STEADY_STATE_ADAPTIVE_WRITE_MIN_INTERVAL_MS
+
+            if ((plan.writeLeftInputGain || plan.writeRightInputGain) && canWriteSteadyAdaptive) {
+                if (abs(leftInputGain - rightInputGain) < 0.01f) {
+                    // Single atomic Binder IPC keeps L and R sample-aligned with zero pop.
+                    dp.setInputGainAllChannelsTo(leftInputGain)
+                    dirtyTracker.markLeftInputGainWritten(leftInputGain)
+                    dirtyTracker.markRightInputGainWritten(rightInputGain)
+                } else {
+                    if (plan.writeLeftInputGain) {
+                        dp.setInputGainbyChannel(0, leftInputGain)
+                        dirtyTracker.markLeftInputGainWritten(leftInputGain)
+                    }
+                    if (plan.writeRightInputGain) {
+                        dp.setInputGainbyChannel(1, rightInputGain)
+                        dirtyTracker.markRightInputGainWritten(rightInputGain)
+                    }
+                }
             }
 
             if (plan.writePreEq) {
@@ -979,19 +1058,20 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 dirtyTracker.markPreEqWritten(preSource)
             }
 
-            if (plan.writePostEq) {
+            if (plan.writePostEq && canWriteSteadyAdaptive) {
                 for (i in 0 until POST_EQ_BAND_COUNT) {
                     postBands[i].gain = sanitizeDb(frame.postEqDb.getOrElse(i) { 0f })
                     postEq.setBand(i, postBands[i])
                 }
                 dp.setPostEqAllChannelsTo(postEq)
                 dirtyTracker.markPostEqWritten(frame.postEqDb)
+                lastSteadyPostWriteMs = nowMs
             }
 
             if (plan.writeMbc) {
-                applyMbcMode(mbcMode, deEsserMode)
+                applyMbcMode(mbcMode, deEsserMode, nightMode)
                 dp.setMbcAllChannelsTo(mbc)
-                dirtyTracker.markMbcWritten(mbcMode, deEsserMode)
+                dirtyTracker.markMbcWritten(mbcMode, deEsserMode, nightMode)
             }
 
             if (plan.writeEnabled) {
@@ -1000,8 +1080,8 @@ object AndroidDspBackendFactory : DspBackendFactory {
             }
         }
 
-        private fun applyMbcMode(mbcMode: MbcMode, deEsserMode: DeEsserMode) {
-            val profile = mbcConfigFor(mbcMode, deEsserMode, mbcBandCount)
+        private fun applyMbcMode(mbcMode: MbcMode, deEsserMode: DeEsserMode, nightMode: Boolean) {
+            val profile = mbcConfigFor(mbcMode, deEsserMode, mbcBandCount, nightMode)
             mbc.isEnabled = profile.enabled
             if (profile.enabled) {
                 for (i in 0 until mbcBandCount) {
@@ -1055,6 +1135,8 @@ object AndroidDspBackendFactory : DspBackendFactory {
             mbcMode: MbcMode,
             deEsserMode: DeEsserMode,
             active: Boolean,
+            nightMode: Boolean,
+            isRampActive: Boolean,
         ) {
             if (!active) {
                 val plan = dirtyTracker.evaluate(targetBandsMb, active = false)

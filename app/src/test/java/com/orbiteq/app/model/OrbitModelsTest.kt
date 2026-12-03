@@ -94,6 +94,10 @@ class OrbitModelsTest {
         assertEquals(0f, settings.toneTiltDbPerOct, 0.0001f)
         assertEquals(DeEsserMode.GENTLE, settings.deEsserMode)
         assertTrue(settings.loudnessMatchedBypass)
+        assertFalse(settings.safeDspMode)
+        assertEquals(0f, settings.manualPreampDb, 0.0001f)
+        assertEquals(0f, settings.vocalClarityDb, 0.0001f)
+        assertFalse(settings.nightModeEnabled)
     }
 
     @Test
@@ -114,7 +118,9 @@ class OrbitModelsTest {
         assertEquals(0f, telemetry.preampAttenuationDb, 0.0001f)
         assertEquals(0f, telemetry.loudnessBoostDb, 0.0001f)
         assertEquals(0f, telemetry.bypassMatchGainDb, 0.0001f)
-        assertEquals(-0.5f, telemetry.limiterCeilingDb, 0.0001f)
+        assertEquals(-1.0f, telemetry.limiterCeilingDb, 0.0001f)
+        assertFalse(telemetry.bluetoothProtected)
+        assertEquals(0, telemetry.sleepTimerRemainingSec)
         assertEquals("Balanced", telemetry.dominantSpectralTag)
         assertEquals(10, telemetry.preEqBandCount)
         assertEquals(5, telemetry.mbcBandCount)

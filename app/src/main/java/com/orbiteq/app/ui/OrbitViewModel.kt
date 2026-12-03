@@ -11,6 +11,11 @@ import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.orbiteq.app.BuildConfig
 import com.orbiteq.app.R
 import com.orbiteq.app.data.DiagnosticsFormatter
@@ -54,6 +59,8 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _statusBannerMessage = MutableStateFlow<String?>(null)
     val statusBannerMessage: StateFlow<String?> = _statusBannerMessage.asStateFlow()
+
+    private var sleepTimerUiJob: Job? = null
 
     init {
         OrbitEngineRepository.init(application)
@@ -163,6 +170,54 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLoudnessMatchedBypass(enabled: Boolean) {
         OrbitEngineRepository.setLoudnessMatchedBypass(enabled)
+    }
+
+    fun setSafeDspMode(enabled: Boolean) {
+        OrbitEngineRepository.setSafeDspMode(enabled)
+    }
+
+    fun setManualPreampDb(db: Float) {
+        OrbitEngineRepository.setManualPreampDb(db)
+    }
+
+    fun setVocalClarityDb(db: Float) {
+        OrbitEngineRepository.setVocalClarityDb(db)
+    }
+
+    fun setNightModeEnabled(enabled: Boolean) {
+        OrbitEngineRepository.setNightModeEnabled(enabled)
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        OrbitEngineRepository.setSleepTimerMinutes(minutes)
+        sleepTimerUiJob?.cancel()
+        sleepTimerUiJob = null
+        if (minutes > 0) {
+            sleepTimerUiJob = viewModelScope.launch {
+                while (isActive) {
+                    delay(1000L)
+                    val remaining = OrbitEngineRepository.remainingSleepTimerSeconds()
+                    val current = uiState.value
+                    if (OrbitEngineRepository.isSleepTimerExpired()) {
+                        OrbitEngineRepository.clearSleepTimer()
+                        if (current.settings.powerEnabled) {
+                            setPowerEnabled(false)
+                        }
+                        break
+                    }
+                    if (remaining != current.telemetry.sleepTimerRemainingSec) {
+                        OrbitEngineRepository.updateTelemetry(
+                            current.telemetry.copy(sleepTimerRemainingSec = remaining),
+                        )
+                    }
+                    if (remaining <= 0) break
+                }
+            }
+        }
+    }
+
+    fun nudgeBandTrim(bandIndex: Int, deltaDb: Float) {
+        OrbitEngineRepository.nudgeBandTrim(bandIndex, deltaDb)
     }
 
     fun setResponseSpeed(speed: ResponseSpeed) {

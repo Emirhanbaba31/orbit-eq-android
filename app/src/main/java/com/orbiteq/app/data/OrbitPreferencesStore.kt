@@ -103,18 +103,30 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val TONE_TILT_DB_PER_OCT = floatPreferencesKey("tone_tilt_db_per_oct")
         val DE_ESSER_MODE = stringPreferencesKey("de_esser_mode")
         val LOUDNESS_MATCHED_BYPASS = booleanPreferencesKey("loudness_matched_bypass")
+        val SAFE_DSP_MODE = booleanPreferencesKey("safe_dsp_mode")
+        val MANUAL_PREAMP_DB = floatPreferencesKey("manual_preamp_db")
+        val VOCAL_CLARITY_DB = floatPreferencesKey("vocal_clarity_db")
+        val NIGHT_MODE_ENABLED = booleanPreferencesKey("night_mode_enabled")
     }
 
     internal companion object {
 
         private const val MIN_TONE_TILT_DB_PER_OCT = -1.5f
         private const val MAX_TONE_TILT_DB_PER_OCT = 1.5f
+        private const val MIN_MANUAL_PREAMP_DB = -6.0f
+        private const val MAX_MANUAL_PREAMP_DB = 0.0f
+        private const val MIN_VOCAL_CLARITY_DB = 0.0f
+        private const val MAX_VOCAL_CLARITY_DB = 4.0f
 
         internal fun encodeSettings(prefs: MutablePreferences, updated: OrbitSettings) {
             val resolvedMbcMode = updated.mbcMode
             val balance = finiteOrDefault(updated.channelBalance, 0f).coerceIn(-1.0f, 1.0f)
             val toneTilt = finiteOrDefault(updated.toneTiltDbPerOct, 0f)
                 .coerceIn(MIN_TONE_TILT_DB_PER_OCT, MAX_TONE_TILT_DB_PER_OCT)
+            val manualPreamp = finiteOrDefault(updated.manualPreampDb, 0f)
+                .coerceIn(MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB)
+            val vocalClarity = finiteOrDefault(updated.vocalClarityDb, 0f)
+                .coerceIn(MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB)
 
             prefs[Keys.POWER_ENABLED] = updated.powerEnabled
             prefs[Keys.BYPASSED] = updated.bypassed
@@ -147,6 +159,10 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.TONE_TILT_DB_PER_OCT] = if (toneTilt == 0f) 0f else toneTilt
             prefs[Keys.DE_ESSER_MODE] = updated.deEsserMode.name
             prefs[Keys.LOUDNESS_MATCHED_BYPASS] = updated.loudnessMatchedBypass
+            prefs[Keys.SAFE_DSP_MODE] = updated.safeDspMode
+            prefs[Keys.MANUAL_PREAMP_DB] = if (manualPreamp == 0f) 0f else manualPreamp
+            prefs[Keys.VOCAL_CLARITY_DB] = if (vocalClarity == 0f) 0f else vocalClarity
+            prefs[Keys.NIGHT_MODE_ENABLED] = updated.nightModeEnabled
         }
 
         internal fun migrateMbcMode(mbcModeRaw: String?, legacyMbcEnabled: Boolean?): MbcMode {
@@ -174,6 +190,10 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             val balance = finiteOrDefault(prefs[Keys.CHANNEL_BALANCE], 0f).coerceIn(-1.0f, 1.0f)
             val toneTilt = finiteOrDefault(prefs[Keys.TONE_TILT_DB_PER_OCT], 0f)
                 .coerceIn(MIN_TONE_TILT_DB_PER_OCT, MAX_TONE_TILT_DB_PER_OCT)
+            val manualPreamp = finiteOrDefault(prefs[Keys.MANUAL_PREAMP_DB], 0f)
+                .coerceIn(MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB)
+            val vocalClarity = finiteOrDefault(prefs[Keys.VOCAL_CLARITY_DB], 0f)
+                .coerceIn(MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB)
 
             return OrbitSettings(
                 powerEnabled = prefs[Keys.POWER_ENABLED] ?: false,
@@ -207,6 +227,10 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 toneTiltDbPerOct = if (toneTilt == 0f) 0f else toneTilt,
                 deEsserMode = parseEnumOrDefault(prefs[Keys.DE_ESSER_MODE], DeEsserMode.GENTLE),
                 loudnessMatchedBypass = prefs[Keys.LOUDNESS_MATCHED_BYPASS] ?: true,
+                safeDspMode = prefs[Keys.SAFE_DSP_MODE] ?: false,
+                manualPreampDb = if (manualPreamp == 0f) 0f else manualPreamp,
+                vocalClarityDb = if (vocalClarity == 0f) 0f else vocalClarity,
+                nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
             )
         }
 

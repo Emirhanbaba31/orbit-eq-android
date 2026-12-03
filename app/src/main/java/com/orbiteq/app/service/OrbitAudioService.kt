@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -309,6 +310,13 @@ class OrbitAudioService : Service() {
             try {
                 while (isActive && isRunning && !isStopping) {
                     val loopStartMs = SystemClock.elapsedRealtime()
+                    val nowEpochMs = System.currentTimeMillis()
+                    if (OrbitEngineRepository.isSleepTimerExpired(nowEpochMs)) {
+                        OrbitEngineRepository.clearSleepTimer()
+                        pauseMediaPlaybackSafe()
+                        shutdownEngineAndStop()
+                        break
+                    }
                     refreshMusicVolumeRatio()
                     val state = OrbitEngineRepository.uiState.value
                     val powerOn = state.settings.powerEnabled
@@ -356,12 +364,18 @@ class OrbitAudioService : Service() {
                             deEsserMode = state.settings.deEsserMode,
                             loudnessMatchedBypass = state.settings.loudnessMatchedBypass,
                             isAutoBypassed = state.autoBypassedByRule,
+                            safeDspMode = state.settings.safeDspMode,
+                            isBluetoothOutput = state.connectedDevice.isBluetooth,
+                            manualPreampDb = state.settings.manualPreampDb,
+                            vocalClarityDb = state.settings.vocalClarityDb,
+                            nightModeEnabled = state.settings.nightModeEnabled,
                         )
                         dspController.apply(
                             frame = idleFrame,
                             mbcMode = state.settings.mbcMode,
                             deEsserMode = state.settings.deEsserMode,
                             active = false,
+                            nightMode = state.settings.nightModeEnabled,
                         )
                         visualizerController.stop()
                         lastVisualizerSessionId = null
@@ -382,13 +396,29 @@ class OrbitAudioService : Service() {
                         val sessionDirty = sessionReattachPending.getAndSet(false)
                         val effectiveSessionDirty = sessionDirty &&
                             state.settings.sessionMode == SessionAttachmentMode.AUTO
+                        val safeDspChanged = dspController.currentBackend != DspBackend.NONE &&
+                            dspController.currentSafeDspMode != state.settings.safeDspMode
                         val retryDue = dspController.currentBackend == DspBackend.NONE &&
                             (loopStartMs - lastBackendAttachAttemptMs) >= BACKEND_RETRY_INTERVAL_MS
 
-                        if (routeDirty || effectiveSessionDirty || lastAttemptedSessionId != targetSessionId || retryDue) {
+                        if (
+                            DspAttachmentPlanner.shouldReattachDsp(
+                                currentBackend = dspController.currentBackend,
+                                currentSessionId = dspController.currentSessionId,
+                                lastAttemptedSessionId = lastAttemptedSessionId,
+                                targetSessionId = targetSessionId,
+                                routeChanged = routeDirty,
+                                sessionChanged = effectiveSessionDirty,
+                                safeDspModeChanged = safeDspChanged,
+                                retryDue = retryDue,
+                            )
+                        ) {
                             lastAttemptedSessionId = targetSessionId
                             lastBackendAttachAttemptMs = loopStartMs
-                            dspController.attach(targetSessionId)
+                            dspController.attach(
+                                sessionId = targetSessionId,
+                                preferSafe10Band = state.settings.safeDspMode,
+                            )
                         }
 
                         val visualizerTargetSessionId = if (dspController.currentBackend != DspBackend.NONE) {
@@ -400,10 +430,13 @@ class OrbitAudioService : Service() {
                         if (currentTier == FgsTier.TIER1_LIVE_FFT) {
                             val visRetryDue = !visualizerController.isRunning &&
                                 (loopStartMs - lastVisualizerAttachAttemptMs) >= BACKEND_RETRY_INTERVAL_MS
-                            val needsVisAttach = routeDirty ||
-                                effectiveSessionDirty ||
-                                lastVisualizerSessionId != visualizerTargetSessionId ||
-                                visRetryDue
+                            val needsVisAttach = DspAttachmentPlanner.shouldReattachVisualizer(
+                                isRunning = visualizerController.isRunning,
+                                lastVisualizerSessionId = lastVisualizerSessionId,
+                                targetSessionId = visualizerTargetSessionId,
+                                routeChanged = routeDirty,
+                                retryDue = visRetryDue,
+                            )
                             if (needsVisAttach) {
                                 lastVisualizerSessionId = visualizerTargetSessionId
                                 lastVisualizerAttachAttemptMs = loopStartMs
@@ -450,6 +483,11 @@ class OrbitAudioService : Service() {
                             deEsserMode = state.settings.deEsserMode,
                             loudnessMatchedBypass = state.settings.loudnessMatchedBypass,
                             isAutoBypassed = state.autoBypassedByRule,
+                            safeDspMode = state.settings.safeDspMode,
+                            isBluetoothOutput = state.connectedDevice.isBluetooth,
+                            manualPreampDb = state.settings.manualPreampDb,
+                            vocalClarityDb = state.settings.vocalClarityDb,
+                            nightModeEnabled = state.settings.nightModeEnabled,
                         )
 
                         dspController.apply(
@@ -457,6 +495,7 @@ class OrbitAudioService : Service() {
                             mbcMode = state.settings.mbcMode,
                             deEsserMode = state.settings.deEsserMode,
                             active = !effectiveBypass,
+                            nightMode = state.settings.nightModeEnabled,
                         )
 
                         isLiveFftActive = frame.engineStatus == EngineStatus.AUTO_FFT_LOCKED && fftCaptureAvailable
@@ -491,6 +530,8 @@ class OrbitAudioService : Service() {
                                     liveEqCurve31Db = if (effectiveBypass) ZERO_EQ_31 else frame.totalEq31Db.toList(),
                                     bypassMatchGainDb = frame.bypassMatchGainDb,
                                     mbcBandCount = dspController.currentMbcBandCount,
+                                    bluetoothProtected = state.connectedDevice.isBluetooth,
+                                    sleepTimerRemainingSec = OrbitEngineRepository.remainingSleepTimerSeconds(nowEpochMs),
                                 ),
                             )
 
@@ -530,6 +571,16 @@ class OrbitAudioService : Service() {
         }
         dspLoopJob = job
         lastLaunchedDspJob = job
+    }
+
+    private fun pauseMediaPlaybackSafe() {
+        try {
+            val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE)
+            val upEvent = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE)
+            audioManager.dispatchMediaKeyEvent(downEvent)
+            audioManager.dispatchMediaKeyEvent(upEvent)
+        } catch (_: RuntimeException) {
+        }
     }
 
     private fun shutdownEngineAndStop() {
@@ -656,7 +707,8 @@ class OrbitAudioService : Service() {
         )
         val previous = OrbitEngineRepository.uiState.value.connectedDevice
         OrbitEngineRepository.updateConnectedDevice(detected)
-        if (reattachDsp || detected != previous) {
+        val deviceActuallyChanged = detected != previous
+        if (deviceActuallyChanged || (reattachDsp && dspController.currentBackend == DspBackend.NONE)) {
             routeReattachPending.set(true)
             wakeSignal.trySend(Unit)
         }
@@ -814,7 +866,7 @@ class OrbitAudioService : Service() {
 
         private const val BACKEND_RETRY_INTERVAL_MS = 3000L
         private const val STARTUP_POWER_GRACE_MS = 2500L
-        private const val LIMITER_CEILING_DB = -0.5f
+        private const val LIMITER_CEILING_DB = AndroidDspBackendFactory.LIMITER_CEILING_DB
         private val ZERO_SPECTRUM_BINS = List(36) { 0f }
         private val ZERO_EQ_31 = List(31) { 0f }
 

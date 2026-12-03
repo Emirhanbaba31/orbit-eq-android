@@ -42,6 +42,10 @@ data class OrbitBackupPayload(
     val toneTiltDbPerOct: Float = 0f,
     val deEsserMode: DeEsserMode = DeEsserMode.GENTLE,
     val loudnessMatchedBypass: Boolean = true,
+    val safeDspMode: Boolean = false,
+    val manualPreampDb: Float = 0f,
+    val vocalClarityDb: Float = 0f,
+    val nightModeEnabled: Boolean = false,
 )
 
 sealed interface BackupImportResult {
@@ -60,6 +64,10 @@ object OrbitBackupCodec {
     private const val MAX_MACRO_DB = 8.0f
     private const val MIN_TONE_TILT_DB_PER_OCT = -1.5f
     private const val MAX_TONE_TILT_DB_PER_OCT = 1.5f
+    private const val MIN_MANUAL_PREAMP_DB = -6.0f
+    private const val MAX_MANUAL_PREAMP_DB = 0.0f
+    private const val MIN_VOCAL_CLARITY_DB = 0.0f
+    private const val MAX_VOCAL_CLARITY_DB = 4.0f
     private const val DEFAULT_INTENSITY = 78
     private const val DEFAULT_BASS_MACRO_DB = 2.0f
     private const val DEFAULT_AIR_MACRO_DB = 1.5f
@@ -104,6 +112,16 @@ object OrbitBackupCodec {
             )
             put("deEsserMode", settings.deEsserMode.name)
             put("loudnessMatchedBypass", settings.loudnessMatchedBypass)
+            put("safeDspMode", settings.safeDspMode)
+            put(
+                "manualPreampDb",
+                sanitizeFloat(settings.manualPreampDb, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB, 0f).toDouble(),
+            )
+            put(
+                "vocalClarityDb",
+                sanitizeFloat(settings.vocalClarityDb, MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB, 0f).toDouble(),
+            )
+            put("nightModeEnabled", settings.nightModeEnabled)
         }
 
         return JSONObject().apply {
@@ -210,6 +228,20 @@ object OrbitBackupCodec {
                     DeEsserMode.GENTLE,
                 ),
                 loudnessMatchedBypass = (settingsObj.opt("loudnessMatchedBypass") as? Boolean) ?: true,
+                safeDspMode = (settingsObj.opt("safeDspMode") as? Boolean) ?: false,
+                manualPreampDb = settingsObj.safeFloatInRange(
+                    "manualPreampDb",
+                    MIN_MANUAL_PREAMP_DB,
+                    MAX_MANUAL_PREAMP_DB,
+                    0f,
+                ),
+                vocalClarityDb = settingsObj.safeFloatInRange(
+                    "vocalClarityDb",
+                    MIN_VOCAL_CLARITY_DB,
+                    MAX_VOCAL_CLARITY_DB,
+                    0f,
+                ),
+                nightModeEnabled = (settingsObj.opt("nightModeEnabled") as? Boolean) ?: false,
             )
             BackupImportResult.Success(payload)
         } catch (ex: Exception) {
@@ -287,6 +319,10 @@ object OrbitBackupCodec {
             ),
             deEsserMode = payload.deEsserMode,
             loudnessMatchedBypass = payload.loudnessMatchedBypass,
+            safeDspMode = payload.safeDspMode,
+            manualPreampDb = sanitizeFloat(payload.manualPreampDb, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB, 0f),
+            vocalClarityDb = sanitizeFloat(payload.vocalClarityDb, MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB, 0f),
+            nightModeEnabled = payload.nightModeEnabled,
             // Merge collections cleanly
             customPresets = mergedPresets.values.toList(),
             customHeadphoneProfiles = mergedCustomProfiles.values.toList(),
