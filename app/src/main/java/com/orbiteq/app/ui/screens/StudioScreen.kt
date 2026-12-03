@@ -67,8 +67,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
+import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.dsp.PleasureProfiles
+import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.EngineStatus
+import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
@@ -91,6 +94,7 @@ import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val MACRO_MIN_DB = -6.0f
@@ -110,6 +114,7 @@ fun StudioScreen(
     onAirMacroChange: (Float) -> Unit,
     onDynamicLoudnessChange: (Boolean) -> Unit,
     onApplyQuickPreset: (QuickSoundPreset) -> Unit = {},
+    onAutoProfileChange: (Boolean) -> Unit = {},
     onOpenHeadphoneTest: () -> Unit = {},
     nowPlayingArtwork: Bitmap? = null,
 ) {
@@ -228,6 +233,17 @@ fun StudioScreen(
                 limiterCeilingDb = uiState.telemetry.limiterCeilingDb,
                 powerEnabled = uiState.settings.powerEnabled,
                 liveEqCurve31Db = uiState.telemetry.liveEqCurve31Db,
+            )
+        }
+
+        item(key = "auto_profile_card") {
+            RealTimeAutoProfileCard(
+                uiState = uiState,
+                effectiveBypass = effectiveBypass,
+                onToggleAutoProfile = { enabled ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAutoProfileChange(enabled)
+                },
             )
         }
 
@@ -381,6 +397,331 @@ private fun OrbitStudioHeader(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RealTimeAutoProfileCard(
+    uiState: OrbitUiState,
+    effectiveBypass: Boolean,
+    onToggleAutoProfile: (Boolean) -> Unit,
+) {
+    val colors = LocalOrbitColors.current
+    val enabled = uiState.settings.autoProfileEnabled
+    val isLive = uiState.settings.powerEnabled && !effectiveBypass &&
+        uiState.telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED
+    val detectedMode = uiState.telemetry.autoDetectedMode
+    val confidence = uiState.telemetry.autoProfileConfidence
+    val reason = uiState.telemetry.autoProfileReason
+    val manualOverrideActive = enabled && uiState.modeSource == ModeResolutionSource.MANUAL_OVERRIDE
+
+    val reasonLabel = when (reason) {
+        AutoProfileReason.ANALYZING -> stringResource(R.string.auto_profile_reason_analyzing)
+        AutoProfileReason.SUB_RHYTHMIC -> stringResource(R.string.auto_profile_reason_sub)
+        AutoProfileReason.VOCAL_SPEECH -> stringResource(R.string.auto_profile_reason_vocal)
+        AutoProfileReason.AIRY_STAGE -> stringResource(R.string.auto_profile_reason_airy)
+        AutoProfileReason.WARM_MELLOW -> stringResource(R.string.auto_profile_reason_warm)
+        AutoProfileReason.BALANCED_MIX -> stringResource(R.string.auto_profile_reason_balanced)
+    }
+
+    OrbitGlassCard(
+        highlighted = enabled && isLive,
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = enabled,
+                    role = Role.Switch,
+                    onValueChange = onToggleAutoProfile,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = OrbitIcons.SparkBolt,
+                    contentDescription = null,
+                    tint = if (enabled) colors.signalClean else colors.textSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.auto_profile_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.auto_profile_desc),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = colors.textSecondary,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.onPrimaryAccent,
+                    checkedTrackColor = colors.signalClean,
+                    checkedBorderColor = colors.signalClean,
+                    uncheckedThumbColor = colors.textSecondary,
+                    uncheckedTrackColor = colors.surface,
+                    uncheckedBorderColor = colors.borderHairline,
+                ),
+            )
+        }
+
+        AnimatedVisibility(visible = enabled) {
+            val telemetry = uiState.telemetry
+            Column(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when {
+                        !isLive -> {
+                            OrbitStatusChip(
+                                text = stringResource(R.string.auto_profile_waiting_fft),
+                                accentColor = colors.textMuted,
+                            )
+                        }
+                        detectedMode != null -> {
+                            OrbitStatusChip(
+                                text = stringResource(
+                                    R.string.auto_profile_locked_fmt,
+                                    modeDisplayName(detectedMode),
+                                    confidence,
+                                ),
+                                accentColor = colors.signalClean,
+                            )
+                            OrbitStatusChip(
+                                text = reasonLabel,
+                                accentColor = colors.ionAccent,
+                            )
+                            OrbitStatusChip(
+                                text = stringResource(R.string.auto_profile_headroom_chip),
+                                accentColor = colors.signalClean,
+                            )
+                        }
+                        else -> {
+                            OrbitStatusChip(
+                                text = stringResource(R.string.auto_profile_reason_analyzing),
+                                accentColor = colors.ionAccent,
+                            )
+                            OrbitStatusChip(
+                                text = stringResource(R.string.auto_profile_headroom_chip),
+                                accentColor = colors.signalClean,
+                            )
+                        }
+                    }
+                }
+
+                if (isLive) {
+                    val lowPct = (telemetry.autoLowEnergyRatio * 100f).roundToInt().coerceIn(5, 90)
+                    val midPct = (telemetry.autoMidEnergyRatio * 100f).roundToInt().coerceIn(5, 90)
+                    val highPct = (100 - lowPct - midPct).coerceIn(5, 90)
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.auto_profile_band_low_fmt, lowPct),
+                                style = SpaceMonoTabularStyle.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryAccent,
+                                ),
+                            )
+                            Text(
+                                text = stringResource(R.string.auto_profile_band_mid_fmt, midPct),
+                                style = SpaceMonoTabularStyle.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.signalClean,
+                                ),
+                            )
+                            Text(
+                                text = stringResource(R.string.auto_profile_band_high_fmt, highPct),
+                                style = SpaceMonoTabularStyle.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.ionAccent,
+                                ),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(colors.surface),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(lowPct.toFloat())
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(colors.primaryAccent.copy(alpha = 0.85f)),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(midPct.toFloat())
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(colors.signalClean.copy(alpha = 0.85f)),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(highPct.toFloat())
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(colors.ionAccent.copy(alpha = 0.85f)),
+                            )
+                        }
+                    }
+
+                    val deEsserLabel = when (telemetry.autoDeEsserMode) {
+                        DeEsserMode.OFF -> stringResource(R.string.deesser_mode_off)
+                        DeEsserMode.GENTLE -> stringResource(R.string.deesser_mode_gentle)
+                        DeEsserMode.STRONG -> stringResource(R.string.deesser_mode_strong)
+                    }
+                    val mbcLabel = when (telemetry.autoMbcMode) {
+                        MbcMode.OFF -> stringResource(R.string.auto_profile_mbc_pure)
+                        MbcMode.SUBTLE -> stringResource(R.string.mbc_mode_subtle)
+                        MbcMode.PUNCHY -> stringResource(R.string.mbc_mode_punchy)
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AutopilotParamPill(
+                            label = stringResource(R.string.auto_profile_param_tilt),
+                            value = String.format(Locale.US, "%+.2f", telemetry.autoToneTiltDbPerOct),
+                            active = abs(telemetry.autoToneTiltDbPerOct) >= 0.05f,
+                            accentColor = colors.ionAccent,
+                        )
+                        AutopilotParamPill(
+                            label = stringResource(R.string.auto_profile_param_vocal),
+                            value = String.format(Locale.US, "+%.1f dB", telemetry.autoVocalClarityDb),
+                            active = telemetry.autoVocalClarityDb >= 0.25f,
+                            accentColor = colors.signalClean,
+                        )
+                        AutopilotParamPill(
+                            label = stringResource(R.string.auto_profile_param_sub),
+                            value = String.format(Locale.US, "%+.1f dB", telemetry.autoBassMacroDb),
+                            active = abs(telemetry.autoBassMacroDb) >= 0.25f,
+                            accentColor = colors.primaryAccent,
+                        )
+                        AutopilotParamPill(
+                            label = stringResource(R.string.auto_profile_param_air),
+                            value = String.format(Locale.US, "%+.1f dB", telemetry.autoAirMacroDb),
+                            active = abs(telemetry.autoAirMacroDb) >= 0.25f,
+                            accentColor = colors.ionAccent,
+                        )
+                        AutopilotParamPill(
+                            label = stringResource(R.string.auto_profile_param_deess),
+                            value = deEsserLabel,
+                            active = telemetry.autoDeEsserMode != DeEsserMode.OFF,
+                            accentColor = if (telemetry.autoDeEsserMode == DeEsserMode.STRONG) {
+                                colors.danger
+                            } else {
+                                colors.ionAccent
+                            },
+                        )
+                        AutopilotParamPill(
+                            label = stringResource(R.string.auto_profile_param_mbc),
+                            value = mbcLabel,
+                            active = telemetry.autoMbcMode != MbcMode.OFF,
+                            accentColor = if (telemetry.autoMbcMode == MbcMode.OFF) {
+                                colors.signalClean
+                            } else {
+                                colors.primaryAccent
+                            },
+                        )
+                    }
+                }
+
+                if (manualOverrideActive) {
+                    Text(
+                        text = stringResource(R.string.auto_profile_manual_override_hint),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutopilotParamPill(
+    label: String,
+    value: String,
+    active: Boolean,
+    accentColor: Color,
+) {
+    val colors = LocalOrbitColors.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) accentColor.copy(alpha = 0.14f) else colors.surface.copy(alpha = 0.85f))
+            .border(
+                width = 1.dp,
+                color = if (active) accentColor.copy(alpha = 0.45f) else colors.borderHairline,
+                shape = RoundedCornerShape(10.dp),
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = label,
+            style = SpaceMonoTabularStyle.copy(
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textMuted,
+            ),
+        )
+        Text(
+            text = value,
+            style = SpaceMonoTabularStyle.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (active) accentColor else colors.textSecondary,
+            ),
+        )
     }
 }
 

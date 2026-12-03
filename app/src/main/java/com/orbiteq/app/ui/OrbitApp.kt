@@ -174,6 +174,7 @@ fun OrbitApp(
                                         onAirMacroChange = viewModel::setAirMacroDb,
                                         onDynamicLoudnessChange = viewModel::setDynamicLoudness,
                                         onApplyQuickPreset = viewModel::applyQuickSoundPreset,
+                                        onAutoProfileChange = viewModel::setAutoProfileEnabled,
                                         onOpenHeadphoneTest = { showQuickHeadphoneTest = true },
                                         nowPlayingArtwork = nowPlayingArtwork,
                                     )
@@ -561,6 +562,7 @@ internal fun modeTagline(mode: PleasureMode): String = when (mode) {
 internal fun modeSourceLabel(source: ModeResolutionSource): String = when (source) {
     ModeResolutionSource.MANUAL_OVERRIDE -> stringResource(R.string.mode_source_manual)
     ModeResolutionSource.PINNED_TRACK -> stringResource(R.string.mode_source_pinned)
+    ModeResolutionSource.AUTO_DETECTED -> stringResource(R.string.mode_source_auto_detected)
     ModeResolutionSource.APP_RULE -> stringResource(R.string.mode_source_app)
     ModeResolutionSource.DEVICE_DEFAULT -> stringResource(R.string.mode_source_device)
     ModeResolutionSource.GLOBAL_DEFAULT -> stringResource(R.string.mode_source_global)

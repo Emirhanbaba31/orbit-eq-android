@@ -88,6 +88,7 @@ object AppRuleResolver {
         appRules: Map<String, AppRule>,
         deviceDefaultMode: PleasureMode?,
         fallbackMode: PleasureMode,
+        autoDetectedMode: PleasureMode? = null,
     ): ResolvedModeDecision {
         if (manualOverride != null) {
             return ResolvedModeDecision(
@@ -112,15 +113,35 @@ object AppRuleResolver {
             }
         }
 
-        if (normalizedPkg.isNotEmpty()) {
-            val appRule = findNormalized(appRules, normalizedPkg)
-            if (appRule != null) {
-                return ResolvedModeDecision(
-                    mode = appRule.mode,
-                    autoBypassed = appRule.action == AppRuleAction.BYPASS,
-                    source = ModeResolutionSource.APP_RULE,
-                )
-            }
+        val appRule = if (normalizedPkg.isNotEmpty()) {
+            findNormalized(appRules, normalizedPkg)
+        } else {
+            null
+        }
+
+        // Bypass rules (e.g., Phone / Maps) always take precedence over live Auto-Profile.
+        if (appRule != null && appRule.action == AppRuleAction.BYPASS) {
+            return ResolvedModeDecision(
+                mode = appRule.mode,
+                autoBypassed = true,
+                source = ModeResolutionSource.APP_RULE,
+            )
+        }
+
+        if (autoDetectedMode != null) {
+            return ResolvedModeDecision(
+                mode = autoDetectedMode,
+                autoBypassed = false,
+                source = ModeResolutionSource.AUTO_DETECTED,
+            )
+        }
+
+        if (appRule != null) {
+            return ResolvedModeDecision(
+                mode = appRule.mode,
+                autoBypassed = false,
+                source = ModeResolutionSource.APP_RULE,
+            )
         }
 
         if (deviceDefaultMode != null) {

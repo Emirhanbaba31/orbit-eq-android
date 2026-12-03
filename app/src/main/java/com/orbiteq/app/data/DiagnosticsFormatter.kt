@@ -78,7 +78,8 @@ object DiagnosticsFormatter {
                 "Anti-Crackle Safe DSP: ${flagLabel(settings.safeDspMode)} | " +
                     "Manual Preamp: ${formatDb(settings.manualPreampDb)} | " +
                     "Vocal Clarity: ${formatDb(settings.vocalClarityDb)} | " +
-                    "Night Mode: ${flagLabel(settings.nightModeEnabled)}",
+                    "Night Mode: ${flagLabel(settings.nightModeEnabled)} | " +
+                    "Auto-Profile DJ: ${flagLabel(settings.autoProfileEnabled)}",
             )
             append(
                 "Permissions: RECORD_AUDIO=${permLabel(snapshot.hasRecordAudio)}, " +

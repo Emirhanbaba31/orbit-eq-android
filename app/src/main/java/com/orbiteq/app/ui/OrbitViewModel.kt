@@ -189,6 +189,11 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
         OrbitEngineRepository.setNightModeEnabled(enabled)
     }
 
+    fun setAutoProfileEnabled(enabled: Boolean) {
+        OrbitEngineRepository.setAutoProfileEnabled(enabled)
+        OrbitWidgetUpdater.requestUpdate(getApplication())
+    }
+
     fun setSleepTimerMinutes(minutes: Int) {
         OrbitEngineRepository.setSleepTimerMinutes(minutes)
         sleepTimerUiJob?.cancel()

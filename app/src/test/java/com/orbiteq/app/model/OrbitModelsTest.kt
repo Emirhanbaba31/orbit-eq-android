@@ -57,7 +57,7 @@ class OrbitModelsTest {
             AppRuleAction.entries.map { it.name },
         )
         assertEquals(
-            listOf("MANUAL_OVERRIDE", "PINNED_TRACK", "APP_RULE", "DEVICE_DEFAULT", "GLOBAL_DEFAULT"),
+            listOf("MANUAL_OVERRIDE", "PINNED_TRACK", "AUTO_DETECTED", "APP_RULE", "DEVICE_DEFAULT", "GLOBAL_DEFAULT"),
             ModeResolutionSource.entries.map { it.name },
         )
     }

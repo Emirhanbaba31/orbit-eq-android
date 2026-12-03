@@ -21,6 +21,7 @@
     <string name="save_for_app_chip">Uygulamaya Kaydet</string>
     <string name="mode_source_manual">Geçici Seçim</string>
     <string name="mode_source_pinned">Sabitlenmiş Parça</string>
+    <string name="mode_source_auto_detected">Canlı Analiz</string>
     <string name="mode_source_app">Uygulama Kuralı</string>
     <string name="mode_source_device">Cihaz Varsayılanı</string>
     <string name="mode_source_global">Genel Varsayılan</string>
@@ -245,7 +246,7 @@
     <string name="backup_import_success">Yedek başarıyla içe aktarıldı ve birleştirildi.</string>
     <string name="backup_import_error">Geçersiz veya uyumsuz yedek JSON dosyası.</string>
     <string name="diagnostics_copied_msg">Tanılama raporu panoya kopyalandı.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v3.1 Tanılama</string>
+    <string name="diagnostics_share_subject">ORBIT EQ v3.2 Tanılama</string>
     <string name="banner_dismiss_cd">Mesajı kapat</string>
 
     <!-- v3 Studio, Tonal Karakter ve Konfor, Aranabilir Katalog ve Telemetri -->
@@ -336,4 +337,28 @@
     <string name="quick_preset_deep_sub">Sıkı Bas + Net Vokal</string>
     <string name="quick_preset_night_title">Gece Keyfi</string>
     <string name="quick_preset_night_sub">Yumuşak · Yormayan</string>
+
+    <!-- Gerçek Zamanlı Akıllı Mastering Otopilot -->
+    <string name="auto_profile_title">Akıllı Mastering Otopilot</string>
+    <string name="auto_profile_desc">Canlı analizle EQ modu, Ton Eğimi, Vokal Netliği, Sub/Air, De-Esser, MBC ve 0 dB Headroom\'u anlık optimize eder</string>
+    <string name="auto_profile_locked_fmt">OTO · %1$s · %%%2$d</string>
+    <string name="auto_profile_waiting_fft">CANLI SES BEKLENİYOR</string>
+    <string name="auto_profile_reason_analyzing">PARÇA ANALİZ EDİLİYOR...</string>
+    <string name="auto_profile_reason_sub">Sub-Bass / Ritmik</string>
+    <string name="auto_profile_reason_vocal">Vokal / Konuşma</string>
+    <string name="auto_profile_reason_airy">Ferah Sahne / Akustik</string>
+    <string name="auto_profile_reason_warm">Sıcak / Sakin</string>
+    <string name="auto_profile_reason_balanced">Dengeli Miks</string>
+    <string name="auto_profile_manual_override_hint">Bu parça için manuel seçim aktif · Sonraki şarkıda oto-profil devam eder.</string>
+    <string name="auto_profile_headroom_chip">0 dB HEADROOM</string>
+    <string name="auto_profile_band_low_fmt">BAS %%%1$d</string>
+    <string name="auto_profile_band_mid_fmt">MİD %%%1$d</string>
+    <string name="auto_profile_band_high_fmt">TİZ %%%1$d</string>
+    <string name="auto_profile_param_tilt">EĞİM</string>
+    <string name="auto_profile_param_vocal">VOKAL</string>
+    <string name="auto_profile_param_sub">SUB</string>
+    <string name="auto_profile_param_air">AIR</string>
+    <string name="auto_profile_param_deess">DE-ESS</string>
+    <string name="auto_profile_param_mbc">MBC</string>
+    <string name="auto_profile_mbc_pure">SAF</string>
 </resources>

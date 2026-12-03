@@ -1,6 +1,7 @@
 package com.orbiteq.app.model
 
 import androidx.compose.runtime.Immutable
+import com.orbiteq.app.dsp.AutoProfileReason
 
 enum class PleasureMode {
     NOVA,
@@ -66,6 +67,7 @@ enum class AppRuleAction {
 enum class ModeResolutionSource {
     MANUAL_OVERRIDE,
     PINNED_TRACK,
+    AUTO_DETECTED,
     APP_RULE,
     DEVICE_DEFAULT,
     GLOBAL_DEFAULT,
@@ -168,6 +170,7 @@ data class OrbitSettings(
     val manualPreampDb: Float = 0f,
     val vocalClarityDb: Float = 0f,
     val nightModeEnabled: Boolean = false,
+    val autoProfileEnabled: Boolean = false,
 )
 
 @Immutable
@@ -190,6 +193,18 @@ data class LiveAudioTelemetry(
     val mbcBandCount: Int = 5,
     val bluetoothProtected: Boolean = false,
     val sleepTimerRemainingSec: Int = 0,
+    val autoDetectedMode: PleasureMode? = null,
+    val autoProfileConfidence: Int = 0,
+    val autoProfileReason: AutoProfileReason = AutoProfileReason.ANALYZING,
+    val autoToneTiltDbPerOct: Float = 0f,
+    val autoVocalClarityDb: Float = 0f,
+    val autoBassMacroDb: Float = 0f,
+    val autoAirMacroDb: Float = 0f,
+    val autoDeEsserMode: DeEsserMode = DeEsserMode.OFF,
+    val autoMbcMode: MbcMode = MbcMode.OFF,
+    val autoLowEnergyRatio: Float = 0.33f,
+    val autoMidEnergyRatio: Float = 0.34f,
+    val autoHighEnergyRatio: Float = 0.33f,
 )
 
 @Immutable
@@ -198,6 +213,7 @@ data class OrbitUiState(
     val activeMode: PleasureMode = PleasureMode.NOVA,
     val modeSource: ModeResolutionSource = ModeResolutionSource.GLOBAL_DEFAULT,
     val manualOverrideMode: PleasureMode? = null,
+    val autoDetectedMode: PleasureMode? = null,
     val autoBypassedByRule: Boolean = false,
     val activeHeadphoneProfile: HeadphoneProfile = HeadphoneProfile.FLAT_GENERIC,
     val nowPlaying: NowPlayingInfo = NowPlayingInfo(),

@@ -29,6 +29,7 @@ import com.orbiteq.app.R
 import com.orbiteq.app.data.OrbitEngineRepository
 import com.orbiteq.app.dsp.AdaptiveEqEngine
 import com.orbiteq.app.dsp.AppRuleResolver
+import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.DspBackend
@@ -369,7 +370,11 @@ class OrbitAudioService : Service() {
                             manualPreampDb = state.settings.manualPreampDb,
                             vocalClarityDb = state.settings.vocalClarityDb,
                             nightModeEnabled = state.settings.nightModeEnabled,
+                            autoProfileEnabled = false,
                         )
+                        if (state.autoDetectedMode != null) {
+                            OrbitEngineRepository.updateAutoDetectedMode(null)
+                        }
                         dspController.apply(
                             frame = idleFrame,
                             mbcMode = state.settings.mbcMode,
@@ -488,12 +493,34 @@ class OrbitAudioService : Service() {
                             manualPreampDb = state.settings.manualPreampDb,
                             vocalClarityDb = state.settings.vocalClarityDb,
                             nightModeEnabled = state.settings.nightModeEnabled,
+                            autoProfileEnabled = state.settings.autoProfileEnabled,
                         )
+
+                        if (state.settings.autoProfileEnabled) {
+                            OrbitEngineRepository.updateAutoDetectedMode(frame.autoProfileDecision?.lockedMode)
+                        } else if (state.autoDetectedMode != null) {
+                            OrbitEngineRepository.updateAutoDetectedMode(null)
+                        }
+
+                        val autoDecision = frame.autoProfileDecision
+                        val autopilotActive = state.settings.autoProfileEnabled &&
+                            autoDecision != null &&
+                            fftCaptureAvailable
+                        val effectiveMbcMode = if (autopilotActive) {
+                            autoDecision!!.autoMbcMode
+                        } else {
+                            state.settings.mbcMode
+                        }
+                        val effectiveDeEsserMode = if (autopilotActive) {
+                            autoDecision!!.autoDeEsserMode
+                        } else {
+                            state.settings.deEsserMode
+                        }
 
                         dspController.apply(
                             frame = frame,
-                            mbcMode = state.settings.mbcMode,
-                            deEsserMode = state.settings.deEsserMode,
+                            mbcMode = effectiveMbcMode,
+                            deEsserMode = effectiveDeEsserMode,
                             active = !effectiveBypass,
                             nightMode = state.settings.nightModeEnabled,
                         )
@@ -532,6 +559,18 @@ class OrbitAudioService : Service() {
                                     mbcBandCount = dspController.currentMbcBandCount,
                                     bluetoothProtected = state.connectedDevice.isBluetooth,
                                     sleepTimerRemainingSec = OrbitEngineRepository.remainingSleepTimerSeconds(nowEpochMs),
+                                    autoDetectedMode = autoDecision?.lockedMode,
+                                    autoProfileConfidence = autoDecision?.confidencePercent ?: 0,
+                                    autoProfileReason = autoDecision?.reason ?: AutoProfileReason.ANALYZING,
+                                    autoToneTiltDbPerOct = autoDecision?.autoToneTiltDbPerOct ?: 0f,
+                                    autoVocalClarityDb = autoDecision?.autoVocalClarityDb ?: 0f,
+                                    autoBassMacroDb = autoDecision?.autoBassMacroDb ?: 0f,
+                                    autoAirMacroDb = autoDecision?.autoAirMacroDb ?: 0f,
+                                    autoDeEsserMode = autoDecision?.autoDeEsserMode ?: state.settings.deEsserMode,
+                                    autoMbcMode = autoDecision?.autoMbcMode ?: state.settings.mbcMode,
+                                    autoLowEnergyRatio = autoDecision?.lowEnergyRatio ?: 0.33f,
+                                    autoMidEnergyRatio = autoDecision?.midEnergyRatio ?: 0.34f,
+                                    autoHighEnergyRatio = autoDecision?.highEnergyRatio ?: 0.33f,
                                 ),
                             )
 

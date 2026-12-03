@@ -21,6 +21,7 @@
     <string name="save_for_app_chip">Save for App</string>
     <string name="mode_source_manual">Session Override</string>
     <string name="mode_source_pinned">Pinned Track</string>
+    <string name="mode_source_auto_detected">Live Auto-Detect</string>
     <string name="mode_source_app">App Rule</string>
     <string name="mode_source_device">Device Default</string>
     <string name="mode_source_global">Global Default</string>
@@ -245,7 +246,7 @@
     <string name="backup_import_success">Backup imported and merged cleanly.</string>
     <string name="backup_import_error">Invalid or incompatible backup JSON file.</string>
     <string name="diagnostics_copied_msg">Diagnostics report copied to clipboard.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v3.1 Diagnostics</string>
+    <string name="diagnostics_share_subject">ORBIT EQ v3.2 Diagnostics</string>
     <string name="banner_dismiss_cd">Dismiss message</string>
 
     <!-- v3 Studio, Tone & Comfort, Searchable Catalog & Telemetry -->
@@ -336,4 +337,28 @@
     <string name="quick_preset_deep_sub">Tight Sub + Vocal</string>
     <string name="quick_preset_night_title">Night Velvet</string>
     <string name="quick_preset_night_sub">Smooth · Low Fatigue</string>
+
+    <!-- Real-Time Auto-Profile Classifier & Mastering Autopilot -->
+    <string name="auto_profile_title">Smart Mastering Autopilot</string>
+    <string name="auto_profile_desc">Continuously adapts EQ mode, Tone Tilt, Vocal Clarity, Sub/Air, De-Esser, MBC &amp; 0 dB Headroom in real time</string>
+    <string name="auto_profile_locked_fmt">AUTO · %1$s · %2$d%%</string>
+    <string name="auto_profile_waiting_fft">WAITING FOR LIVE AUDIO</string>
+    <string name="auto_profile_reason_analyzing">ANALYZING TRACK...</string>
+    <string name="auto_profile_reason_sub">Sub-Bass / Rhythmic</string>
+    <string name="auto_profile_reason_vocal">Vocal / Speech</string>
+    <string name="auto_profile_reason_airy">Airy / Wide Stage</string>
+    <string name="auto_profile_reason_warm">Warm / Mellow</string>
+    <string name="auto_profile_reason_balanced">Balanced Mix</string>
+    <string name="auto_profile_manual_override_hint">Manual mode active for this song · Auto-Profile resumes on the next track.</string>
+    <string name="auto_profile_headroom_chip">0 dB HEADROOM</string>
+    <string name="auto_profile_band_low_fmt">LOW %1$d%%</string>
+    <string name="auto_profile_band_mid_fmt">MID %1$d%%</string>
+    <string name="auto_profile_band_high_fmt">AIR %1$d%%</string>
+    <string name="auto_profile_param_tilt">TILT</string>
+    <string name="auto_profile_param_vocal">VOCAL</string>
+    <string name="auto_profile_param_sub">SUB</string>
+    <string name="auto_profile_param_air">AIR</string>
+    <string name="auto_profile_param_deess">DE-ESS</string>
+    <string name="auto_profile_param_mbc">MBC</string>
+    <string name="auto_profile_mbc_pure">PURE</string>
 </resources>

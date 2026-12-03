@@ -46,6 +46,7 @@ data class OrbitBackupPayload(
     val manualPreampDb: Float = 0f,
     val vocalClarityDb: Float = 0f,
     val nightModeEnabled: Boolean = false,
+    val autoProfileEnabled: Boolean = false,
 )
 
 sealed interface BackupImportResult {
@@ -122,6 +123,7 @@ object OrbitBackupCodec {
                 sanitizeFloat(settings.vocalClarityDb, MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB, 0f).toDouble(),
             )
             put("nightModeEnabled", settings.nightModeEnabled)
+            put("autoProfileEnabled", settings.autoProfileEnabled)
         }
 
         return JSONObject().apply {
@@ -242,6 +244,7 @@ object OrbitBackupCodec {
                     0f,
                 ),
                 nightModeEnabled = (settingsObj.opt("nightModeEnabled") as? Boolean) ?: false,
+                autoProfileEnabled = (settingsObj.opt("autoProfileEnabled") as? Boolean) ?: false,
             )
             BackupImportResult.Success(payload)
         } catch (ex: Exception) {
@@ -323,6 +326,7 @@ object OrbitBackupCodec {
             manualPreampDb = sanitizeFloat(payload.manualPreampDb, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB, 0f),
             vocalClarityDb = sanitizeFloat(payload.vocalClarityDb, MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB, 0f),
             nightModeEnabled = payload.nightModeEnabled,
+            autoProfileEnabled = payload.autoProfileEnabled,
             // Merge collections cleanly
             customPresets = mergedPresets.values.toList(),
             customHeadphoneProfiles = mergedCustomProfiles.values.toList(),

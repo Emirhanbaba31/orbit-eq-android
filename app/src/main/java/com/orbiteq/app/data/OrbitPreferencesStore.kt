@@ -107,6 +107,7 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val MANUAL_PREAMP_DB = floatPreferencesKey("manual_preamp_db")
         val VOCAL_CLARITY_DB = floatPreferencesKey("vocal_clarity_db")
         val NIGHT_MODE_ENABLED = booleanPreferencesKey("night_mode_enabled")
+        val AUTO_PROFILE_ENABLED = booleanPreferencesKey("auto_profile_enabled")
     }
 
     internal companion object {
@@ -163,6 +164,7 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.MANUAL_PREAMP_DB] = if (manualPreamp == 0f) 0f else manualPreamp
             prefs[Keys.VOCAL_CLARITY_DB] = if (vocalClarity == 0f) 0f else vocalClarity
             prefs[Keys.NIGHT_MODE_ENABLED] = updated.nightModeEnabled
+            prefs[Keys.AUTO_PROFILE_ENABLED] = updated.autoProfileEnabled
         }
 
         internal fun migrateMbcMode(mbcModeRaw: String?, legacyMbcEnabled: Boolean?): MbcMode {
@@ -231,6 +233,7 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 manualPreampDb = if (manualPreamp == 0f) 0f else manualPreamp,
                 vocalClarityDb = if (vocalClarity == 0f) 0f else vocalClarity,
                 nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
+                autoProfileEnabled = prefs[Keys.AUTO_PROFILE_ENABLED] ?: false,
             )
         }
 

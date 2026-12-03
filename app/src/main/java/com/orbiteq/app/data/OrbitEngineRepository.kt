@@ -331,16 +331,22 @@ object OrbitEngineRepository {
                 newTrackKey != null &&
                 hasNormalizedKey(prev.settings.pinnedTracks, newTrackKey)
 
-            val nextManualOverride = if (packageChanged || enteringPinnedTrack) {
+            val nextManualOverride = if (packageChanged || enteringPinnedTrack || (trackChanged && prev.settings.autoProfileEnabled)) {
                 null
             } else {
                 prev.manualOverrideMode
+            }
+            val nextAutoDetected = if (trackChanged || packageChanged || !prev.settings.autoProfileEnabled) {
+                null
+            } else {
+                prev.autoDetectedMode
             }
 
             var nextState = recomputeDerivedState(
                 prev.copy(
                     nowPlaying = info,
                     manualOverrideMode = nextManualOverride,
+                    autoDetectedMode = nextAutoDetected,
                 ),
             )
 
@@ -589,6 +595,32 @@ object OrbitEngineRepository {
 
     fun setNightModeEnabled(enabled: Boolean) {
         mutateSettings { settings -> settings.copy(nightModeEnabled = enabled) }
+    }
+
+    fun setAutoProfileEnabled(enabled: Boolean) {
+        synchronized(stateLock) {
+            val prev = _uiState.value
+            val updatedSettings = prev.settings.copy(autoProfileEnabled = enabled)
+            _uiState.value = recomputeDerivedState(
+                prev.copy(
+                    settings = updatedSettings,
+                    manualOverrideMode = if (enabled) null else prev.manualOverrideMode,
+                    autoDetectedMode = if (enabled) prev.autoDetectedMode else null,
+                ),
+            )
+            enqueueSettingsTransformLocked { current ->
+                current.copy(autoProfileEnabled = enabled)
+            }
+        }
+    }
+
+    fun updateAutoDetectedMode(mode: PleasureMode?) {
+        synchronized(stateLock) {
+            val prev = _uiState.value
+            val effectiveMode = if (prev.settings.autoProfileEnabled) mode else null
+            if (effectiveMode == prev.autoDetectedMode) return
+            _uiState.value = recomputeDerivedState(prev.copy(autoDetectedMode = effectiveMode))
+        }
     }
 
     fun setSleepTimerMinutes(minutes: Int, nowMs: Long = System.currentTimeMillis()) {
@@ -1079,6 +1111,7 @@ object OrbitEngineRepository {
             appRules = state.settings.appRules,
             deviceDefaultMode = deviceDefaultMode,
             fallbackMode = state.settings.selectedMode,
+            autoDetectedMode = if (state.settings.autoProfileEnabled) state.autoDetectedMode else null,
         )
 
         val headphoneProfile = AppRuleResolver.resolveHeadphoneProfile(

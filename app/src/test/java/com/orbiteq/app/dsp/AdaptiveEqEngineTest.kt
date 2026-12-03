@@ -9,6 +9,7 @@ import com.orbiteq.app.model.ResponseSpeed
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -1787,6 +1788,82 @@ class AdaptiveEqEngineTest {
         assertTrue("Night mode should soften 16 kHz top-end", nightFrame.preEq31Db[29] <= -1.4f)
         assertTrue("Night mode should tame 20 Hz boom", nightFrame.preEq31Db[0] <= -1.9f)
         assertEquals(0f, nightFrame.preEq31Db[17], 0.001f)
+    }
+
+    @Test
+    fun smartMasteringAutopilotAppliesContinuousDspParametersAndEnforcesTrueHeadroom() {
+        val engine = AdaptiveEqEngine()
+        val darkMuddyFft = syntheticPinkMusicFftWithBandGainDb(
+            floatArrayOf(4f, 5f, 8f, 7f, -2f, -3f, -4f, -8f, -10f, -12f),
+        )
+
+        lateinit var autoFrame: EqEngineFrame
+        repeat(30) { step ->
+            autoFrame = engine.processFrame(
+                fftBytes = darkMuddyFft,
+                nowMs = step * 80L,
+                isMediaPlaying = true,
+                powerEnabled = true,
+                bypassed = false,
+                mode = PleasureMode.NOVA,
+                intensityPercent = 78,
+                speed = ResponseSpeed.BALANCED,
+                bassMacroDb = 0f,
+                airMacroDb = 0f,
+                dynamicLoudness = false,
+                volumeRatio = 0.85f,
+                headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+                manualTrimsDb = List(10) { 0f },
+                trueHeadroomMode = false,
+                toneTiltDbPerOct = 0f,
+                vocalClarityDb = 0f,
+                autoProfileEnabled = true,
+                trackKey = "spotify|dark-muddy-mix",
+            )
+        }
+
+        val decision = autoFrame.autoProfileDecision
+        assertNotNull("Autopilot must emit live AutoProfileDecision", decision)
+        assertTrue(
+            "Autopilot should lift vocal clarity on muddy mix: ${decision!!.autoVocalClarityDb}",
+            decision.autoVocalClarityDb > 0.3f,
+        )
+        assertTrue(
+            "Autopilot should brighten tone tilt on dark mix: ${decision.autoToneTiltDbPerOct}",
+            decision.autoToneTiltDbPerOct > 0.05f,
+        )
+        // Strict 0.0 dB True Headroom must be enforced even when trueHeadroomMode = false
+        val maxPeakDb = maxOf(
+            autoFrame.preEq31Db.maxOrNull() ?: 0f,
+            autoFrame.totalEq31Db.maxOrNull() ?: 0f,
+            autoFrame.totalEqDb.maxOrNull() ?: 0f,
+            0f,
+        )
+        assertTrue(
+            "Autopilot must enforce 0.0 dB True Headroom (inputGain=${autoFrame.inputGainDb}, peak=$maxPeakDb)",
+            autoFrame.inputGainDb <= -maxPeakDb + 0.001f,
+        )
+
+        // Turning autoProfileEnabled off must cleanly disable autopilot decision
+        val manualFrame = engine.processFrame(
+            fftBytes = darkMuddyFft,
+            nowMs = 3000L,
+            isMediaPlaying = true,
+            powerEnabled = true,
+            bypassed = false,
+            mode = PleasureMode.NOVA,
+            intensityPercent = 0,
+            speed = ResponseSpeed.BALANCED,
+            bassMacroDb = 0f,
+            airMacroDb = 0f,
+            dynamicLoudness = false,
+            volumeRatio = 0.85f,
+            headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
+            manualTrimsDb = List(10) { 0f },
+            autoProfileEnabled = false,
+        )
+        assertEquals(null, manualFrame.autoProfileDecision)
+        assertEquals(0f, manualFrame.preEq31Db[20], 0.001f)
     }
 
     private fun syntheticPinkMusicFftWithBandGainDb(

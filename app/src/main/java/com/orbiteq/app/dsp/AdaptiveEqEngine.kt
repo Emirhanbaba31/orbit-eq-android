@@ -26,6 +26,7 @@ data class EqEngineFrame(
     val rightBalanceTrimDb: Float = 0f,
     val totalEq31Db: FloatArray = FloatArray(31),
     val bypassMatchGainDb: Float = 0f,
+    val autoProfileDecision: AutoProfileDecision? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -43,7 +44,8 @@ data class EqEngineFrame(
             leftBalanceTrimDb == other.leftBalanceTrimDb &&
             rightBalanceTrimDb == other.rightBalanceTrimDb &&
             totalEq31Db.contentEquals(other.totalEq31Db) &&
-            bypassMatchGainDb == other.bypassMatchGainDb
+            bypassMatchGainDb == other.bypassMatchGainDb &&
+            autoProfileDecision == other.autoProfileDecision
     }
 
     override fun hashCode(): Int {
@@ -61,6 +63,7 @@ data class EqEngineFrame(
         result = 31 * result + rightBalanceTrimDb.hashCode()
         result = 31 * result + totalEq31Db.contentHashCode()
         result = 31 * result + bypassMatchGainDb.hashCode()
+        result = 31 * result + (autoProfileDecision?.hashCode() ?: 0)
         return result
     }
 }
@@ -70,6 +73,7 @@ class AdaptiveEqEngine {
     private val smoothedDelta = FloatArray(BAND_COUNT)
     private val smoothedDisplay = FloatArray(DISPLAY_BIN_COUNT)
     private val lastAppliedTotalEqDb = FloatArray(BAND_COUNT)
+    private val profileClassifier = RealTimeProfileClassifier()
     private var lastTrackKey: String? = null
     private var silentSinceMs: Long? = null
     private var inProfileFallback: Boolean = false
@@ -107,6 +111,7 @@ class AdaptiveEqEngine {
         manualPreampDb: Float = 0f,
         vocalClarityDb: Float = 0f,
         nightModeEnabled: Boolean = false,
+        autoProfileEnabled: Boolean = false,
     ): EqEngineFrame {
         if (!powerEnabled) {
             reset()
@@ -188,6 +193,49 @@ class AdaptiveEqEngine {
             deembedEnabled = deembedEnabled,
         )
 
+        val autoProfileDecision = if (autoProfileEnabled) {
+            profileClassifier.observe(
+                bandEnergiesNorm = effectiveBandEnergies,
+                broadbandRms = spectral.broadbandRms,
+                spectralFlatness = spectral.spectralFlatness,
+                hasActiveSignal = hasActiveSignal,
+                nowMs = nowMs,
+                trackKey = trackKey,
+            )
+        } else {
+            profileClassifier.reset()
+            null
+        }
+
+        val autopilotActive = autoProfileEnabled &&
+            autoProfileDecision != null &&
+            fftCaptureAvailable
+        val effectiveDeEsserMode = if (autopilotActive) {
+            autoProfileDecision!!.autoDeEsserMode
+        } else {
+            deEsserMode
+        }
+        val effectiveToneTiltDbPerOct = if (autopilotActive) {
+            autoProfileDecision!!.autoToneTiltDbPerOct
+        } else {
+            toneTiltDbPerOct
+        }
+        val effectiveVocalClarityDb = if (autopilotActive) {
+            autoProfileDecision!!.autoVocalClarityDb
+        } else {
+            vocalClarityDb
+        }
+        val effectiveBassMacroDb = if (autopilotActive) {
+            autoProfileDecision!!.autoBassMacroDb
+        } else {
+            bassMacroDb
+        }
+        val effectiveAirMacroDb = if (autopilotActive) {
+            autoProfileDecision!!.autoAirMacroDb
+        } else {
+            airMacroDb
+        }
+
         updateAdaptiveDelta(
             hasActiveSignal = hasActiveSignal,
             isNoiseFloor = isNoiseFloor,
@@ -198,7 +246,7 @@ class AdaptiveEqEngine {
             attackAlpha = attackAlpha,
             releaseAlpha = releaseAlpha,
             isMediaPlaying = isMediaPlaying,
-            deEsserMode = deEsserMode,
+            deEsserMode = effectiveDeEsserMode,
         )
 
         val preEq31Db = buildPreEq31Db(
@@ -206,8 +254,8 @@ class AdaptiveEqEngine {
             customHeadphoneProfile = customHeadphoneProfile,
             manualTrimsDb = manualTrimsDb,
             subsonicFilterEnabled = subsonicFilterEnabled,
-            toneTiltDbPerOct = toneTiltDbPerOct,
-            vocalClarityDb = vocalClarityDb,
+            toneTiltDbPerOct = effectiveToneTiltDbPerOct,
+            vocalClarityDb = effectiveVocalClarityDb,
             nightModeEnabled = nightModeEnabled,
         )
         val sampledPre10 = PleasureProfiles.sample31To10(preEq31Db)
@@ -226,8 +274,8 @@ class AdaptiveEqEngine {
         val loudnessBoostDb = MAX_LOW_LOUDNESS_DB * loudnessScale
 
         val modeTarget = PleasureProfiles.targetCurveFor(mode)
-        val safeBass = sanitizeFinite(bassMacroDb)
-        val safeAir = sanitizeFinite(airMacroDb)
+        val safeBass = sanitizeFinite(effectiveBassMacroDb)
+        val safeAir = sanitizeFinite(effectiveAirMacroDb)
         val postEqDb = FloatArray(BAND_COUNT) { i ->
             val rawPost = modeTarget[i] * intensityScale +
                 smoothedDelta[i] +
@@ -274,7 +322,7 @@ class AdaptiveEqEngine {
         val adjacentOverlapMarginDb = computeAdjacentOverlapMarginDb(totalEqDb)
         val peakPositiveRequiredDb = max(peakPositivePreEqDb, peakPositiveCascadeDb) + adjacentOverlapMarginDb
 
-        val effectiveTrueHeadroom = trueHeadroomMode || safeDspMode
+        val effectiveTrueHeadroom = trueHeadroomMode || safeDspMode || autopilotActive
         val allowanceDb = if (effectiveTrueHeadroom) 0.0f else HEADROOM_ALLOWANCE_DB
         val extraHeadroomDb = if (customHeadphoneProfile != null) {
             sanitizeFinite(customHeadphoneProfile.extraHeadroomDb).coerceIn(0f, MAX_CUSTOM_EXTRA_HEADROOM_DB)
@@ -318,6 +366,7 @@ class AdaptiveEqEngine {
             rightBalanceTrimDb = rightBalanceTrimDb,
             totalEq31Db = totalEq31Db,
             bypassMatchGainDb = 0f,
+            autoProfileDecision = autoProfileDecision,
         )
     }
 
@@ -345,6 +394,7 @@ class AdaptiveEqEngine {
         silentSinceMs = null
         inProfileFallback = false
         lastActiveBypassMatchGainDb = 0f
+        profileClassifier.reset()
     }
 
     private fun applyTrackChangeDecayIfNeeded(trackKey: String?) {
