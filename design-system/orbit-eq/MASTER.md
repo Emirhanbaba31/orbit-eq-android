@@ -17,11 +17,13 @@
 
 | Role | Hex / Alpha | Token Name | Contrast vs Card (`#0D1322`) |
 |------|-------------|------------|------------------------------|
-| Background (OLED Void Black) | `#03050A` | `background` | — |
-| Surface (Deep Space) | `#0B0F1A` | `surface` | — |
-| Elevated Glass Card | `#0D1322` (`0.78f` alpha) | `surfaceElevated` | — |
-| Hairline Border (Default) | `#1E293B` (`1.dp`) | `borderHairline` | Non-text divider |
-| Hairline Border (Active) | `#38BDF8` (`0.55f` alpha, `1.dp`) | `borderActive` | Active focus glow |
+| Background (OLED Void Black) | `#04060D` | `background` | — |
+| Surface (Deep Space) | `#0A0F1C` | `surface` | — |
+| Elevated Glass Card | `#101728` (`0.86f` alpha) | `surfaceElevated` | — |
+| Hairline Border (Default) | `#1E2A42` (`1.dp`) | `borderHairline` | Non-text divider |
+| Top Specular Highlight | `rgba(255,255,255,0.13)` | `borderSpecular` | Top-lit glass edge |
+| Hairline Border (Active) | `#38BDF8` (`0.62f` alpha, `1.dp`) | `borderActive` | Active focus glow |
+| Clean Signal / Hi-Fi Emerald | `#10B981` | `signalClean` | >= 6.5:1 vs card |
 | Primary Text (Star White) | `#F8FAFC` | `textPrimary` | ~17.7:1 (>= 4.5:1) |
 | Secondary Text (Lunar Silver) | `#94A3B8` | `textSecondary` | ~7.2:1 (>= 4.5:1) |
 | Muted Telemetry Label | `#8093AC` | `textMuted` | ~5.9:1 (>= 4.5:1) |
@@ -72,7 +74,7 @@
 ### 7. Honest Audio Engine Telemetry
 
 - **Hero Top HUD:** Status badge (`AUTO FFT · LOCKED` / `PROFILE FALLBACK` / `A/B BYPASSED` / `ENGINE · IDLE`), `LOUD +X.X dB` / `LOUD OFF`, and active `MODE`.
-- **Hero Bottom Telemetry:** Exact `PREAMP -X.X dB` headroom attenuation bar + static `LIM -0.5 dB` True-Peak Limiter active ceiling badge. Never fabricate or estimate compressor gain reduction (GR).
+- **Hero Bottom Telemetry:** Exact `PREAMP -X.X dB` headroom attenuation bar + static `LIM -1.0 dB` True-Peak Limiter active ceiling badge. Never fabricate or estimate compressor gain reduction (GR).
 
 ---
 

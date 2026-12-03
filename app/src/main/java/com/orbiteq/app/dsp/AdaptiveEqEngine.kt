@@ -574,11 +574,11 @@ class AdaptiveEqEngine {
         if (excess == 0f) return 0f
 
         val baseSensitivity = when (bandIndex) {
-            0, 1 -> if (excess < 0f) 9.5f else 8.5f
-            2, 3 -> if (excess > 0f) 11.0f else 4.5f
-            4, 5 -> if (excess > 0f) 5.0f else 4.0f
-            6, 7 -> if (excess > 0f) 10.5f else 5.0f
-            else -> if (excess < 0f) 8.5f else 7.5f
+            0, 1 -> if (excess < 0f) 7.4f else 8.8f
+            2, 3 -> if (excess > 0f) 11.2f else 3.8f
+            4, 5 -> if (excess > 0f) 5.2f else 3.2f
+            6, 7 -> if (excess > 0f) 10.8f else 4.2f
+            else -> if (excess < 0f) 6.8f else 7.8f
         }
         // Extra harshness damping in 2-8 kHz; band 9 (16 kHz) is intentionally excluded to preserve air.
         val harshnessMultiplier = if (excess > 0f) {
@@ -654,7 +654,8 @@ class AdaptiveEqEngine {
         private const val DISPLAY_RELEASE_ALPHA = 0.25f
         private const val ZERO_SNAP_EPSILON = 1e-4f
 
-        private val BASS_MACRO_WEIGHTS = floatArrayOf(1.0f, 0.70f, 0.35f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        // Clean sub-bass macro: tighter 125 Hz weight avoids upper-bass muddiness.
+        private val BASS_MACRO_WEIGHTS = floatArrayOf(1.0f, 0.72f, 0.22f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
         private val AIR_MACRO_WEIGHTS = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.35f, 0.70f, 1.0f)
         private val LOUDNESS_WEIGHTS = floatArrayOf(4.8f, 4.4f, 2.0f, 0.6f, 0.0f, 0.0f, 0.2f, 1.0f, 2.4f, 2.2f)
         private val PINK_REFERENCE_NORM = floatArrayOf(0.42f, 0.48f, 0.48f, 0.46f, 0.46f, 0.46f, 0.44f, 0.42f, 0.38f, 0.34f)

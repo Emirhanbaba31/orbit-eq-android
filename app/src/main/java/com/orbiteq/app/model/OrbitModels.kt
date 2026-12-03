@@ -71,6 +71,13 @@ enum class ModeResolutionSource {
     GLOBAL_DEFAULT,
 }
 
+enum class QuickSoundPreset {
+    HIFI_PURE,
+    BT_CRYSTAL,
+    DEEP_CLEAN,
+    NIGHT_VELVET,
+}
+
 @Immutable
 data class AppRule(
     val packageName: String,

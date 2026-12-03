@@ -245,7 +245,7 @@
     <string name="backup_import_success">Yedek başarıyla içe aktarıldı ve birleştirildi.</string>
     <string name="backup_import_error">Geçersiz veya uyumsuz yedek JSON dosyası.</string>
     <string name="diagnostics_copied_msg">Tanılama raporu panoya kopyalandı.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v3.0 Tanılama</string>
+    <string name="diagnostics_share_subject">ORBIT EQ v3.1 Tanılama</string>
     <string name="banner_dismiss_cd">Mesajı kapat</string>
 
     <!-- v3 Studio, Tonal Karakter ve Konfor, Aranabilir Katalog ve Telemetri -->
@@ -321,4 +321,19 @@
     <string name="tool_test_section_probes">HIZLI FREKANS TONLARI</string>
     <string name="tool_test_stop">Durdur</string>
     <string name="tool_test_close">Kapat</string>
+
+    <!-- v4 Modern Studio Başlık ve Tek Dokunuş Hi-Fi Ses Profilleri -->
+    <string name="studio_header_active">TEMİZ SES MOTORU AKTİF</string>
+    <string name="studio_header_bt_clean">BT KORUMA · TEMİZ SİNYAL</string>
+    <string name="studio_header_standby">SES MOTORU BEKLEMEDE</string>
+    <string name="studio_header_test_btn">TEST</string>
+    <string name="studio_section_quick_quality">TEK DOKUNUŞ SES KALİTESİ</string>
+    <string name="quick_preset_hifi_title">Saf Hi-Fi</string>
+    <string name="quick_preset_hifi_sub">0 dB Headroom · Saf</string>
+    <string name="quick_preset_bt_title">Cızırtısız BT</string>
+    <string name="quick_preset_bt_sub">10-Bant Güvenli · -1.5 dB</string>
+    <string name="quick_preset_deep_title">Derin &amp; Temiz</string>
+    <string name="quick_preset_deep_sub">Sıkı Bas + Net Vokal</string>
+    <string name="quick_preset_night_title">Gece Keyfi</string>
+    <string name="quick_preset_night_sub">Yumuşak · Yormayan</string>
 </resources>

@@ -13,6 +13,7 @@ import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.NowPlayingInfo
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.TrackActivityEntry
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -813,6 +814,40 @@ class OrbitEngineRepositoryTest {
         assertEquals(DeEsserMode.OFF, settings.deEsserMode)
         assertTrue(settings.loudnessMatchedBypass)
         assertEquals(settings, gateway.currentSettings())
+    }
+
+    @Test
+    fun quickSoundPresetsSleepTimerAndBandNudgeOperateCleanly() = runBlocking {
+        val gateway = FakeOrbitPersistenceGateway()
+        OrbitEngineRepository.initForTesting(gateway)
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        OrbitEngineRepository.applyQuickSoundPreset(QuickSoundPreset.HIFI_PURE)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        var s = OrbitEngineRepository.uiState.value.settings
+        assertTrue(s.trueHeadroomMode)
+        assertEquals(MbcMode.OFF, s.mbcMode)
+        assertEquals(1.0f, s.vocalClarityDb, 0.001f)
+        assertEquals(-0.5f, s.manualPreampDb, 0.001f)
+
+        OrbitEngineRepository.applyQuickSoundPreset(QuickSoundPreset.BT_CRYSTAL)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        s = OrbitEngineRepository.uiState.value.settings
+        assertTrue(s.safeDspMode)
+        assertTrue(s.trueHeadroomMode)
+        assertEquals(-1.5f, s.manualPreampDb, 0.001f)
+
+        OrbitEngineRepository.nudgeBandTrim(1, -2.0f)
+        OrbitEngineRepository.nudgeBandTrim(1, -2.0f)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        assertEquals(-4.0f, OrbitEngineRepository.uiState.value.settings.manualTrimsDb[1], 0.001f)
+
+        OrbitEngineRepository.setSleepTimerMinutes(15, nowMs = 1_000_000L)
+        assertEquals(900, OrbitEngineRepository.remainingSleepTimerSeconds(nowMs = 1_000_000L))
+        assertFalse(OrbitEngineRepository.isSleepTimerExpired(nowMs = 1_000_000L + 60_000L))
+        assertTrue(OrbitEngineRepository.isSleepTimerExpired(nowMs = 1_000_000L + 900_000L))
+        OrbitEngineRepository.clearSleepTimer()
+        assertEquals(0, OrbitEngineRepository.remainingSleepTimerSeconds(nowMs = 1_000_000L))
     }
 
     @Test

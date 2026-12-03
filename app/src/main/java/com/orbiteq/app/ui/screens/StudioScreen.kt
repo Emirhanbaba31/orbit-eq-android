@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,6 +73,7 @@ import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.ui.LocalReducedMotion
 import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitStatusChip
@@ -107,6 +109,8 @@ fun StudioScreen(
     onBassMacroChange: (Float) -> Unit,
     onAirMacroChange: (Float) -> Unit,
     onDynamicLoudnessChange: (Boolean) -> Unit,
+    onApplyQuickPreset: (QuickSoundPreset) -> Unit = {},
+    onOpenHeadphoneTest: () -> Unit = {},
     nowPlayingArtwork: Bitmap? = null,
 ) {
     val colors = LocalOrbitColors.current
@@ -130,8 +134,20 @@ fun StudioScreen(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item(key = "studio_brand_header") {
+            OrbitStudioHeader(
+                powerEnabled = uiState.settings.powerEnabled,
+                isLiveActive = uiState.settings.powerEnabled && !effectiveBypass,
+                isBluetooth = uiState.connectedDevice.isBluetooth,
+                onOpenHeadphoneTest = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenHeadphoneTest()
+                },
+            )
+        }
+
         item(key = "now_playing_pill") {
             NowPlayingTelemetryPill(
                 uiState = uiState,
@@ -215,6 +231,16 @@ fun StudioScreen(
             )
         }
 
+        item(key = "quick_sound_presets") {
+            QuickSoundProfilesSection(
+                settings = uiState.settings,
+                onApplyPreset = { preset ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onApplyQuickPreset(preset)
+                },
+            )
+        }
+
         item(key = "pleasure_modes_strip") {
             PleasureModeSelectorSection(
                 activeMode = uiState.activeMode,
@@ -236,6 +262,251 @@ fun StudioScreen(
                 onAirMacroChange = onAirMacroChange,
                 onDynamicLoudnessChange = onDynamicLoudnessChange,
             )
+        }
+    }
+}
+
+@Composable
+private fun OrbitStudioHeader(
+    powerEnabled: Boolean,
+    isLiveActive: Boolean,
+    isBluetooth: Boolean,
+    onOpenHeadphoneTest: () -> Unit,
+) {
+    val colors = LocalOrbitColors.current
+    val testCd = stringResource(R.string.tools_headphone_test_title)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceElevated.copy(alpha = 0.9f))
+                    .border(
+                        width = 1.dp,
+                        color = if (isLiveActive) colors.borderActive else colors.borderHairline,
+                        shape = RoundedCornerShape(12.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = OrbitIcons.OrbitalLogo,
+                    contentDescription = null,
+                    tint = if (isLiveActive) colors.ionAccent else colors.textSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = colors.textPrimary,
+                    ),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isLiveActive -> colors.signalClean
+                                    powerEnabled -> colors.danger
+                                    else -> colors.textMuted
+                                },
+                            ),
+                    )
+                    Text(
+                        text = when {
+                            isLiveActive && isBluetooth -> stringResource(R.string.studio_header_bt_clean)
+                            isLiveActive -> stringResource(R.string.studio_header_active)
+                            powerEnabled -> stringResource(R.string.hud_status_bypassed)
+                            else -> stringResource(R.string.studio_header_standby)
+                        },
+                        style = SpaceMonoTabularStyle.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isLiveActive) colors.signalClean else colors.textMuted,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surfaceElevated.copy(alpha = 0.85f))
+                .border(1.dp, colors.borderSpecular, RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onOpenHeadphoneTest)
+                .semantics { contentDescription = testCd }
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = OrbitIcons.Headphones,
+                    contentDescription = null,
+                    tint = colors.ionAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.studio_header_test_btn),
+                    style = SpaceMonoTabularStyle.copy(
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickSoundProfilesSection(
+    settings: com.orbiteq.app.model.OrbitSettings,
+    onApplyPreset: (QuickSoundPreset) -> Unit,
+) {
+    val colors = LocalOrbitColors.current
+    val items = listOf(
+        Triple(
+            QuickSoundPreset.HIFI_PURE,
+            stringResource(R.string.quick_preset_hifi_title),
+            stringResource(R.string.quick_preset_hifi_sub),
+        ),
+        Triple(
+            QuickSoundPreset.BT_CRYSTAL,
+            stringResource(R.string.quick_preset_bt_title),
+            stringResource(R.string.quick_preset_bt_sub),
+        ),
+        Triple(
+            QuickSoundPreset.DEEP_CLEAN,
+            stringResource(R.string.quick_preset_deep_title),
+            stringResource(R.string.quick_preset_deep_sub),
+        ),
+        Triple(
+            QuickSoundPreset.NIGHT_VELVET,
+            stringResource(R.string.quick_preset_night_title),
+            stringResource(R.string.quick_preset_night_sub),
+        ),
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SectionLabelText(
+            text = stringResource(R.string.studio_section_quick_quality),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(
+                items = items,
+                key = { it.first.name },
+            ) { (preset, title, subtitle) ->
+                val isActive = when (preset) {
+                    QuickSoundPreset.HIFI_PURE -> settings.trueHeadroomMode &&
+                        !settings.safeDspMode &&
+                        settings.mbcMode == com.orbiteq.app.model.MbcMode.OFF &&
+                        !settings.nightModeEnabled
+                    QuickSoundPreset.BT_CRYSTAL -> settings.safeDspMode && settings.trueHeadroomMode
+                    QuickSoundPreset.DEEP_CLEAN -> settings.selectedMode == PleasureMode.GRAVITY &&
+                        settings.trueHeadroomMode &&
+                        settings.vocalClarityDb >= 1.0f
+                    QuickSoundPreset.NIGHT_VELVET -> settings.nightModeEnabled
+                }
+                val accent = when (preset) {
+                    QuickSoundPreset.HIFI_PURE -> colors.signalClean
+                    QuickSoundPreset.BT_CRYSTAL -> colors.ionAccent
+                    QuickSoundPreset.DEEP_CLEAN -> colors.primaryAccent
+                    QuickSoundPreset.NIGHT_VELVET -> colors.modeTint(PleasureMode.ECLIPSE)
+                }
+                val cardBrush = Brush.verticalGradient(
+                    colors = if (isActive) {
+                        listOf(
+                            accent.copy(alpha = 0.22f),
+                            colors.surfaceElevated.copy(alpha = 0.92f),
+                        )
+                    } else {
+                        listOf(
+                            colors.surfaceElevated.copy(alpha = 0.88f),
+                            colors.surface.copy(alpha = 0.88f),
+                        )
+                    },
+                )
+
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 132.dp)
+                        .heightIn(min = 66.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(cardBrush)
+                        .border(
+                            width = 1.dp,
+                            color = if (isActive) accent.copy(alpha = 0.8f) else colors.borderHairline,
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .clickable(role = Role.Button) { onApplyPreset(preset) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isActive) accent else colors.textMuted.copy(alpha = 0.5f)),
+                            )
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = subtitle,
+                            style = SpaceMonoTabularStyle.copy(
+                                fontSize = 9.5.sp,
+                                color = if (isActive) colors.textPrimary.copy(alpha = 0.85f) else colors.textSecondary,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -399,7 +670,7 @@ private fun NowPlayingTelemetryPill(
                     if (uiState.settings.safeDspMode && uiState.settings.powerEnabled && !effectiveBypass) {
                         OrbitStatusChip(
                             text = stringResource(R.string.hud_safe_dsp_badge),
-                            accentColor = colors.liveAudioPrimary,
+                            accentColor = colors.signalClean,
                         )
                     }
                     if (uiState.telemetry.sleepTimerRemainingSec > 0) {
@@ -611,16 +882,24 @@ private fun PleasureModeSelectorSection(
                     if (colors.themeMode == OrbitThemeMode.LUNAR_MONOCHROME) {
                         colors.textPrimary
                     } else {
-                        colors.ionAccent
+                        modeTint
                     }
                 } else {
                     colors.textSecondary
                 }
-                val cardBg = if (selected) {
-                    colors.surfaceElevated
-                } else {
-                    colors.surface.copy(alpha = 0.85f)
-                }
+                val cardBrush = Brush.verticalGradient(
+                    colors = if (selected) {
+                        listOf(
+                            modeTint.copy(alpha = if (colors.themeMode == OrbitThemeMode.LUNAR_MONOCHROME) 0.14f else 0.22f),
+                            colors.surfaceElevated.copy(alpha = 0.94f),
+                        )
+                    } else {
+                        listOf(
+                            colors.surfaceElevated.copy(alpha = 0.78f),
+                            colors.surface.copy(alpha = 0.86f),
+                        )
+                    },
+                )
                 val cardBorder = if (selected) {
                     if (colors.themeMode == OrbitThemeMode.LUNAR_MONOCHROME) {
                         colors.borderActive
@@ -633,11 +912,11 @@ private fun PleasureModeSelectorSection(
 
                 Box(
                     modifier = Modifier
-                        .widthIn(min = 88.dp)
-                        .heightIn(min = 76.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                        .widthIn(min = 94.dp)
+                        .heightIn(min = 82.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(cardBrush)
+                        .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
                         .selectable(
                             selected = selected,
                             role = Role.RadioButton,

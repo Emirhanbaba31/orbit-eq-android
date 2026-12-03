@@ -286,8 +286,8 @@ fun HeroSpectrumCanvas(
         EngineStatus.IDLE -> stringResource(R.string.hud_status_idle)
     }
     val statusDotColor = when (effectiveStatus) {
-        EngineStatus.AUTO_FFT_LOCKED -> colors.liveAudioPrimary
-        EngineStatus.PROFILE_FALLBACK -> colors.textSecondary
+        EngineStatus.AUTO_FFT_LOCKED -> colors.signalClean
+        EngineStatus.PROFILE_FALLBACK -> colors.ionAccent
         EngineStatus.BYPASSED -> colors.danger
         EngineStatus.IDLE -> colors.textMuted
     }
@@ -324,8 +324,24 @@ fun HeroSpectrumCanvas(
         String.format(Locale.US, "LIM %.1f dB", safeCeiling)
     }
 
-    val cardShape = RoundedCornerShape(20.dp)
-    val borderColor = if (isLiveProcessing) colors.borderActive else colors.borderHairline
+    val cardShape = RoundedCornerShape(22.dp)
+    val cardBorderBrush = remember(isLiveProcessing, colors.borderActive, colors.borderSpecular, colors.borderHairline) {
+        if (isLiveProcessing) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.borderActive,
+                    colors.borderHairline.copy(alpha = 0.60f),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.borderSpecular,
+                    colors.borderHairline.copy(alpha = 0.45f),
+                ),
+            )
+        }
+    }
     val a11yDescription = "$statusText, $loudValueText, $modeLabel $modeName, $preampLabel $preampValueText, $limiterBadgeText"
 
     val targetPath = remember { Path() }
@@ -361,14 +377,14 @@ fun HeroSpectrumCanvas(
             },
         shape = cardShape,
         color = colors.surfaceElevated.copy(alpha = colors.cardGlassAlpha),
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.dp, cardBorderBrush),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val boundedHeight = constraints.hasBoundedHeight
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 // Top HUD Telemetry FlowRow (wraps cleanly on 360dp + large fonts without truncating status)
                 FlowRow(

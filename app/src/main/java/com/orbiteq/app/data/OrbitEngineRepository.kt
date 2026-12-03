@@ -19,6 +19,7 @@ import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
 import com.orbiteq.app.model.TrackActivityEntry
@@ -632,6 +633,106 @@ object OrbitEngineRepository {
             val next = sanitizeAndClamp(updated[bandIndex] + deltaDb, MIN_TRIM_DB, MAX_TRIM_DB)
             updated[bandIndex] = if (next == 0f) 0f else next
             settings.copy(manualTrimsDb = updated)
+        }
+    }
+
+    fun applyQuickSoundPreset(preset: QuickSoundPreset) {
+        val targetMode = when (preset) {
+            QuickSoundPreset.HIFI_PURE -> PleasureMode.NOVA
+            QuickSoundPreset.BT_CRYSTAL -> PleasureMode.NOVA
+            QuickSoundPreset.DEEP_CLEAN -> PleasureMode.GRAVITY
+            QuickSoundPreset.NIGHT_VELVET -> PleasureMode.ECLIPSE
+        }
+
+        fun transform(settings: OrbitSettings): OrbitSettings = when (preset) {
+            QuickSoundPreset.HIFI_PURE -> settings.copy(
+                selectedMode = PleasureMode.NOVA,
+                intensityPercent = 55,
+                bassMacroDb = 0.5f,
+                airMacroDb = 0.5f,
+                dynamicLoudness = false,
+                mbcMode = MbcMode.OFF,
+                mbcEnabled = false,
+                deEsserMode = DeEsserMode.OFF,
+                subsonicFilterEnabled = true,
+                trueHeadroomMode = true,
+                safeDspMode = false,
+                manualPreampDb = -0.5f,
+                vocalClarityDb = 1.0f,
+                toneTiltDbPerOct = 0f,
+                nightModeEnabled = false,
+                responseSpeed = ResponseSpeed.CHILL,
+                manualTrimsDb = List(BAND_COUNT) { 0f },
+            )
+
+            QuickSoundPreset.BT_CRYSTAL -> settings.copy(
+                selectedMode = PleasureMode.NOVA,
+                intensityPercent = 65,
+                bassMacroDb = 1.0f,
+                airMacroDb = 1.0f,
+                dynamicLoudness = true,
+                mbcMode = MbcMode.SUBTLE,
+                mbcEnabled = true,
+                deEsserMode = DeEsserMode.GENTLE,
+                subsonicFilterEnabled = true,
+                trueHeadroomMode = true,
+                safeDspMode = true,
+                manualPreampDb = -1.5f,
+                vocalClarityDb = 1.0f,
+                toneTiltDbPerOct = 0f,
+                nightModeEnabled = false,
+                responseSpeed = ResponseSpeed.CHILL,
+            )
+
+            QuickSoundPreset.DEEP_CLEAN -> settings.copy(
+                selectedMode = PleasureMode.GRAVITY,
+                intensityPercent = 72,
+                bassMacroDb = 2.0f,
+                airMacroDb = 1.0f,
+                dynamicLoudness = true,
+                mbcMode = MbcMode.SUBTLE,
+                mbcEnabled = true,
+                deEsserMode = DeEsserMode.GENTLE,
+                subsonicFilterEnabled = true,
+                trueHeadroomMode = true,
+                safeDspMode = false,
+                manualPreampDb = -1.0f,
+                vocalClarityDb = 1.5f,
+                toneTiltDbPerOct = 0f,
+                nightModeEnabled = false,
+                responseSpeed = ResponseSpeed.BALANCED,
+            )
+
+            QuickSoundPreset.NIGHT_VELVET -> settings.copy(
+                selectedMode = PleasureMode.ECLIPSE,
+                intensityPercent = 60,
+                bassMacroDb = 0.5f,
+                airMacroDb = -0.5f,
+                dynamicLoudness = true,
+                mbcMode = MbcMode.SUBTLE,
+                mbcEnabled = true,
+                deEsserMode = DeEsserMode.GENTLE,
+                subsonicFilterEnabled = true,
+                trueHeadroomMode = true,
+                safeDspMode = false,
+                manualPreampDb = -0.5f,
+                vocalClarityDb = 0.5f,
+                toneTiltDbPerOct = -0.3f,
+                nightModeEnabled = true,
+                responseSpeed = ResponseSpeed.CHILL,
+            )
+        }
+
+        synchronized(stateLock) {
+            val prev = _uiState.value
+            val updatedSettings = transform(prev.settings)
+            _uiState.value = recomputeDerivedState(
+                prev.copy(
+                    settings = updatedSettings,
+                    manualOverrideMode = targetMode,
+                ),
+            )
+            enqueueSettingsTransformLocked(::transform)
         }
     }
 

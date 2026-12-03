@@ -208,7 +208,7 @@ fun ActivityScreen(
                 top = if (hasBanner) 2.dp else topPad,
                 bottom = bottomPad,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "live_engine_telemetry") {
                 LiveEngineTelemetryCard(
@@ -490,8 +490,8 @@ private fun LiveEngineTelemetryCard(
         EngineStatus.IDLE -> stringResource(R.string.hud_status_idle)
     }
     val statusAccent = when (effectiveStatus) {
-        EngineStatus.AUTO_FFT_LOCKED -> colors.liveAudioPrimary
-        EngineStatus.PROFILE_FALLBACK -> colors.textSecondary
+        EngineStatus.AUTO_FFT_LOCKED -> colors.signalClean
+        EngineStatus.PROFILE_FALLBACK -> colors.ionAccent
         EngineStatus.BYPASSED -> colors.danger
         EngineStatus.IDLE -> colors.textMuted
     }

@@ -32,6 +32,7 @@ import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
 import com.orbiteq.app.service.AudioRouteResolver
@@ -218,6 +219,11 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun nudgeBandTrim(bandIndex: Int, deltaDb: Float) {
         OrbitEngineRepository.nudgeBandTrim(bandIndex, deltaDb)
+    }
+
+    fun applyQuickSoundPreset(preset: QuickSoundPreset) {
+        OrbitEngineRepository.applyQuickSoundPreset(preset)
+        OrbitWidgetUpdater.requestUpdate(getApplication())
     }
 
     fun setResponseSpeed(speed: ResponseSpeed) {

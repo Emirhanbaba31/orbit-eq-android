@@ -187,7 +187,7 @@ fun MixerScreen(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "ten_band_fader_bank") {
             OrbitGlassCard(
@@ -468,7 +468,7 @@ private fun LimiterPreampCard(
                 if (bluetoothProtected && isLiveProcessing) {
                     OrbitStatusChip(
                         text = stringResource(R.string.hud_bt_safe_badge),
-                        accentColor = colors.liveAudioPrimary,
+                        accentColor = colors.signalClean,
                     )
                 }
                 OrbitStatusChip(
@@ -477,7 +477,7 @@ private fun LimiterPreampCard(
                     } else {
                         stringResource(R.string.dsp_limiter_standby)
                     },
-                    accentColor = if (isLiveProcessing) colors.ionAccent else colors.textMuted,
+                    accentColor = if (isLiveProcessing) colors.signalClean else colors.textMuted,
                 )
             }
         }
@@ -1483,8 +1483,12 @@ private fun <T> SegmentedOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.borderHairline, RoundedCornerShape(14.dp))
+            .padding(4.dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { (option, label) ->
             val selected = option == selectedOption
@@ -1492,15 +1496,10 @@ private fun <T> SegmentedOptionRow(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 44.dp)
                     .then(tagModifier)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) colors.primaryAccent else colors.surface)
-                    .border(
-                        width = 1.dp,
-                        color = if (selected) colors.borderActive else colors.borderHairline,
-                        shape = RoundedCornerShape(12.dp),
-                    )
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) colors.primaryAccent else Color.Transparent)
                     .selectable(
                         selected = selected,
                         role = Role.RadioButton,

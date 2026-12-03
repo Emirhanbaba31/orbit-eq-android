@@ -245,7 +245,7 @@
     <string name="backup_import_success">Backup imported and merged cleanly.</string>
     <string name="backup_import_error">Invalid or incompatible backup JSON file.</string>
     <string name="diagnostics_copied_msg">Diagnostics report copied to clipboard.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v3.0 Diagnostics</string>
+    <string name="diagnostics_share_subject">ORBIT EQ v3.1 Diagnostics</string>
     <string name="banner_dismiss_cd">Dismiss message</string>
 
     <!-- v3 Studio, Tone & Comfort, Searchable Catalog & Telemetry -->
@@ -321,4 +321,19 @@
     <string name="tool_test_section_probes">QUICK FREQUENCY PROBES</string>
     <string name="tool_test_stop">Stop</string>
     <string name="tool_test_close">Close</string>
+
+    <!-- v4 Modern Studio Header & 1-Tap Quick Audiophile Profiles -->
+    <string name="studio_header_active">CLEAN AUDIO ACTIVE</string>
+    <string name="studio_header_bt_clean">BT SAFE · CLEAN SIGNAL</string>
+    <string name="studio_header_standby">AUDIO ENGINE STANDBY</string>
+    <string name="studio_header_test_btn">TEST</string>
+    <string name="studio_section_quick_quality">1-TAP HI-FI TUNING</string>
+    <string name="quick_preset_hifi_title">Hi-Fi Pure</string>
+    <string name="quick_preset_hifi_sub">0 dB Headroom · Pure</string>
+    <string name="quick_preset_bt_title">Zero-Crackle BT</string>
+    <string name="quick_preset_bt_sub">10-Band Safe · -1.5 dB</string>
+    <string name="quick_preset_deep_title">Deep &amp; Clean</string>
+    <string name="quick_preset_deep_sub">Tight Sub + Vocal</string>
+    <string name="quick_preset_night_title">Night Velvet</string>
+    <string name="quick_preset_night_sub">Smooth · Low Fatigue</string>
 </resources>

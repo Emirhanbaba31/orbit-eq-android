@@ -139,6 +139,7 @@ data class OrbitColors(
     val surfaceElevated: Color,
     val cardGlassAlpha: Float,
     val borderHairline: Color,
+    val borderSpecular: Color,
     val borderActive: Color,
     val textPrimary: Color,
     val textSecondary: Color,
@@ -146,6 +147,7 @@ data class OrbitColors(
     val primaryAccent: Color,
     val onPrimaryAccent: Color,
     val ionAccent: Color,
+    val signalClean: Color,
     val deepAccent: Color,
     val liveAudioPrimary: Color,
     val liveAudioSecondary: Color,
@@ -159,10 +161,10 @@ data class OrbitColors(
     fun modeTint(mode: PleasureMode): Color = when (themeMode) {
         OrbitThemeMode.DEEP_SPACE_HUD -> when (mode) {
             PleasureMode.NOVA -> Color(0xFF3B82F6)
-            PleasureMode.GRAVITY -> Color(0xFF1D4ED8)
-            PleasureMode.HORIZON -> Color(0xFF38BDF8)
-            PleasureMode.ECLIPSE -> Color(0xFF2563EB)
-            PleasureMode.COMMS -> Color(0xFF60A5FA)
+            PleasureMode.GRAVITY -> Color(0xFF6366F1)
+            PleasureMode.HORIZON -> Color(0xFF06B6D4)
+            PleasureMode.ECLIPSE -> Color(0xFF8B5CF6)
+            PleasureMode.COMMS -> Color(0xFF10B981)
         }
 
         OrbitThemeMode.LUNAR_MONOCHROME -> when (mode) {
@@ -177,52 +179,56 @@ data class OrbitColors(
 
 val DeepSpaceOrbitColors = OrbitColors(
     themeMode = OrbitThemeMode.DEEP_SPACE_HUD,
-    background = Color(0xFF03050A),
-    surface = Color(0xFF0B0F1A),
-    surfaceElevated = Color(0xFF0D1322),
-    cardGlassAlpha = 0.78f,
-    borderHairline = Color(0xFF1E293B),
-    borderActive = Color(0xFF38BDF8).copy(alpha = 0.55f),
+    background = Color(0xFF04060D),
+    surface = Color(0xFF0A0F1C),
+    surfaceElevated = Color(0xFF101728),
+    cardGlassAlpha = 0.86f,
+    borderHairline = Color(0xFF1E2A42),
+    borderSpecular = Color(0xFFFFFFFF).copy(alpha = 0.13f),
+    borderActive = Color(0xFF38BDF8).copy(alpha = 0.62f),
     textPrimary = Color(0xFFF8FAFC),
-    textSecondary = Color(0xFF94A3B8),
-    textMuted = Color(0xFF8093AC),
+    textSecondary = Color(0xFF9FB0C8),
+    textMuted = Color(0xFF8295B0),
     primaryAccent = Color(0xFF3B82F6),
     onPrimaryAccent = Color(0xFF03050A),
     ionAccent = Color(0xFF38BDF8),
-    deepAccent = Color(0xFF1D4ED8),
+    signalClean = Color(0xFF10B981),
+    deepAccent = Color(0xFF1E3A8A),
     liveAudioPrimary = Color(0xFF38BDF8),
     liveAudioSecondary = Color(0xFF3B82F6),
     liveAudioDeep = Color(0xFF1D4ED8),
     danger = Color(0xFFEF4444),
     onDanger = Color(0xFF03050A),
-    gridMajor = Color(0xFF1E293B).copy(alpha = 0.85f),
-    gridMinor = Color(0xFF1E293B).copy(alpha = 0.42f),
-    scrim = Color(0xFF03050A).copy(alpha = 0.82f),
+    gridMajor = Color(0xFF24324D).copy(alpha = 0.80f),
+    gridMinor = Color(0xFF1B263B).copy(alpha = 0.45f),
+    scrim = Color(0xFF04060D).copy(alpha = 0.84f),
 )
 
 val LunarMonochromeOrbitColors = OrbitColors(
     themeMode = OrbitThemeMode.LUNAR_MONOCHROME,
     background = Color(0xFF000000),
-    surface = Color(0xFF09090B),
-    surfaceElevated = Color(0xFF121216),
-    cardGlassAlpha = 0.90f,
-    borderHairline = Color(0xFFFFFFFF).copy(alpha = 0.18f),
+    surface = Color(0xFF0A0A0D),
+    surfaceElevated = Color(0xFF131318),
+    cardGlassAlpha = 0.92f,
+    borderHairline = Color(0xFFFFFFFF).copy(alpha = 0.16f),
+    borderSpecular = Color(0xFFFFFFFF).copy(alpha = 0.24f),
     borderActive = Color(0xFFFFFFFF),
     textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFA1A1AA),
+    textSecondary = Color(0xFFA8A8B3),
     textMuted = Color(0xFF8E8E98),
     primaryAccent = Color(0xFFFFFFFF),
     onPrimaryAccent = Color(0xFF000000),
     ionAccent = Color(0xFFFFFFFF),
+    signalClean = Color(0xFF34D399),
     deepAccent = Color(0xFF27272A),
     liveAudioPrimary = Color(0xFF60A5FA),
     liveAudioSecondary = Color(0xFF2563EB),
     liveAudioDeep = Color(0xFF1E3A8A),
     danger = Color(0xFFEF4444),
     onDanger = Color(0xFF000000),
-    gridMajor = Color(0xFFFFFFFF).copy(alpha = 0.18f),
-    gridMinor = Color(0xFFFFFFFF).copy(alpha = 0.09f),
-    scrim = Color(0xFF000000).copy(alpha = 0.86f),
+    gridMajor = Color(0xFFFFFFFF).copy(alpha = 0.16f),
+    gridMinor = Color(0xFFFFFFFF).copy(alpha = 0.08f),
+    scrim = Color(0xFF000000).copy(alpha = 0.88f),
 )
 
 val LocalOrbitColors = staticCompositionLocalOf { DeepSpaceOrbitColors }
