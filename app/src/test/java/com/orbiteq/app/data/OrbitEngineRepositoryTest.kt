@@ -982,6 +982,71 @@ class OrbitEngineRepositoryTest {
         assertFalse(roundTripped.loudnessMatchedBypass)
     }
 
+    @Test
+    fun perDeviceDspBundlesAutoSwitchOnConnectedDeviceChange() = runBlocking {
+        val gateway = FakeOrbitPersistenceGateway()
+        OrbitEngineRepository.initForTesting(gateway)
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        val headphones = ConnectedOutputDevice(
+            name = "Soundcore Life Q30",
+            isBluetooth = true,
+            isSpeaker = false,
+            isSoundcoreQ30 = true,
+        )
+        val carBt = ConnectedOutputDevice(
+            name = "Car Audio",
+            isBluetooth = true,
+            isSpeaker = false,
+        )
+
+        OrbitEngineRepository.updateConnectedDevice(headphones)
+        OrbitEngineRepository.applyProtectionSettings(
+            trueHeadroomMode = true,
+            safeDspMode = true,
+            manualPreampDb = -1.5f,
+            btCodecMode = com.orbiteq.app.model.BluetoothCodecMode.AAC_SBC,
+        )
+        OrbitEngineRepository.setAutoProfileEnabled(true)
+        OrbitEngineRepository.setNightModeEnabled(false)
+        OrbitEngineRepository.saveCurrentDeviceDspBundle()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        OrbitEngineRepository.updateConnectedDevice(carBt)
+        OrbitEngineRepository.applyProtectionSettings(
+            trueHeadroomMode = false,
+            safeDspMode = false,
+            manualPreampDb = 0f,
+            btCodecMode = com.orbiteq.app.model.BluetoothCodecMode.OFF,
+        )
+        OrbitEngineRepository.setAutoProfileEnabled(false)
+        OrbitEngineRepository.setNightModeEnabled(true)
+        OrbitEngineRepository.saveCurrentDeviceDspBundle()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        // Switching back to Q30 restores its complete bundle automatically
+        OrbitEngineRepository.updateConnectedDevice(headphones)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        var s = OrbitEngineRepository.uiState.value.settings
+        assertTrue(s.safeDspMode)
+        assertTrue(s.trueHeadroomMode)
+        assertEquals(-1.5f, s.manualPreampDb, 0.001f)
+        assertEquals(com.orbiteq.app.model.BluetoothCodecMode.AAC_SBC, s.btCodecMode)
+        assertTrue(s.autoProfileEnabled)
+        assertFalse(s.nightModeEnabled)
+
+        // Switching back to Car Audio restores Car Audio's bundle
+        OrbitEngineRepository.updateConnectedDevice(carBt)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        s = OrbitEngineRepository.uiState.value.settings
+        assertFalse(s.safeDspMode)
+        assertFalse(s.trueHeadroomMode)
+        assertEquals(0f, s.manualPreampDb, 0.001f)
+        assertEquals(com.orbiteq.app.model.BluetoothCodecMode.OFF, s.btCodecMode)
+        assertFalse(s.autoProfileEnabled)
+        assertTrue(s.nightModeEnabled)
+    }
+
     private class FakeOrbitPersistenceGateway(
         initialSettings: OrbitSettings = OrbitSettings(appRules = AppRuleResolver.defaultAppRules()),
         initialHistory: List<TrackActivityEntry> = emptyList(),

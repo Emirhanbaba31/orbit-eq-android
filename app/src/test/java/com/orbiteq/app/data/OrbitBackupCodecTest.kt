@@ -1,11 +1,15 @@
 package com.orbiteq.app.data
 
 import com.orbiteq.app.dsp.AppRuleResolver
+import com.orbiteq.app.dsp.ParametricFilterType
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
+import com.orbiteq.app.model.AutopilotTaste
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DeEsserMode
+import com.orbiteq.app.model.DeviceDspBundle
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
@@ -13,6 +17,7 @@ import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.UserParametricBand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -300,7 +305,7 @@ class OrbitBackupCodecTest {
             "[1, 2, 3]",
             "{not-valid-json",
             "{}",
-            """{"schemaVersion": 4, "settings": {}}""",
+            """{"schemaVersion": 5, "settings": {}}""",
             """{"schemaVersion": 99, "settings": {}}""",
             """{"schemaVersion": 0, "settings": {}}""",
             """{"schemaVersion": -1, "settings": {}}""",
@@ -390,7 +395,7 @@ class OrbitBackupCodecTest {
 
     @Test
     fun encodeAndDecodeBackupRoundTripsV3FieldsAndStripsUtf8Bom() {
-        assertEquals(3, OrbitBackupCodec.CURRENT_SCHEMA_VERSION)
+        assertEquals(4, OrbitBackupCodec.CURRENT_SCHEMA_VERSION)
         val settings = OrbitSettings(
             powerEnabled = true,
             bypassed = true,
@@ -403,6 +408,33 @@ class OrbitBackupCodecTest {
             manualPreampDb = -2.5f,
             vocalClarityDb = 2.0f,
             nightModeEnabled = true,
+            autoProfileEnabled = true,
+            autopilotTaste = AutopilotTaste.WARM,
+            btCodecMode = BluetoothCodecMode.AAC_SBC,
+            userPeqEnabled = true,
+            userParametricBands = listOf(
+                UserParametricBand(
+                    id = "b1",
+                    enabled = true,
+                    type = ParametricFilterType.PK,
+                    freqHz = 6400f,
+                    gainDb = -3.5f,
+                    q = 4.2f,
+                ),
+            ),
+            earCalibrationEnabled = true,
+            earCalibrationGains31Db = List(31) { idx -> if (idx % 2 == 0) 1.5f else -1.0f },
+            earCalibrationThresholdsDb = listOf(-24f, -21f, -18f, -20f, -25f, -28f),
+            deviceDspBundles = mapOf(
+                "soundcore life q30" to DeviceDspBundle(
+                    safeDspMode = true,
+                    btCodecMode = BluetoothCodecMode.AAC_SBC,
+                    manualPreampDb = -1.5f,
+                    autoProfileEnabled = true,
+                    nightModeEnabled = false,
+                    trueHeadroomMode = true,
+                ),
+            ),
         )
 
         val encoded = OrbitBackupCodec.encodeBackup(settings, exportedAtMs = 1_765_000_000_000L)
@@ -415,7 +447,7 @@ class OrbitBackupCodecTest {
         val result = OrbitBackupCodec.decodeBackup(withBom)
         assertTrue(result is BackupImportResult.Success)
         val payload = (result as BackupImportResult.Success).payload
-        assertEquals(3, payload.schemaVersion)
+        assertEquals(4, payload.schemaVersion)
         assertEquals(-0.8f, payload.toneTiltDbPerOct, 0.0001f)
         assertEquals(DeEsserMode.STRONG, payload.deEsserMode)
         assertFalse(payload.loudnessMatchedBypass)
@@ -423,6 +455,26 @@ class OrbitBackupCodecTest {
         assertEquals(-2.5f, payload.manualPreampDb, 0.0001f)
         assertEquals(2.0f, payload.vocalClarityDb, 0.0001f)
         assertTrue(payload.nightModeEnabled)
+        assertTrue(payload.autoProfileEnabled)
+        assertEquals(AutopilotTaste.WARM, payload.autopilotTaste)
+        assertEquals(BluetoothCodecMode.AAC_SBC, payload.btCodecMode)
+        assertTrue(payload.userPeqEnabled)
+        assertEquals(1, payload.userParametricBands.size)
+        assertEquals(6400f, payload.userParametricBands[0].freqHz, 0.01f)
+        assertEquals(-3.5f, payload.userParametricBands[0].gainDb, 0.01f)
+        assertTrue(payload.earCalibrationEnabled)
+        assertEquals(31, payload.earCalibrationGains31Db.size)
+        assertEquals(6, payload.earCalibrationThresholdsDb.size)
+        assertEquals(1, payload.deviceDspBundles.size)
+        assertEquals(-1.5f, payload.deviceDspBundles["soundcore life q30"]?.manualPreampDb ?: 0f, 0.01f)
+
+        val merged = OrbitBackupCodec.mergeInto(OrbitSettings(), payload)
+        assertEquals(AutopilotTaste.WARM, merged.autopilotTaste)
+        assertEquals(BluetoothCodecMode.AAC_SBC, merged.btCodecMode)
+        assertEquals(1, merged.userParametricBands.size)
+        assertTrue(merged.earCalibrationEnabled)
+        assertEquals(31, merged.earCalibrationGains31Db.size)
+        assertEquals(1, merged.deviceDspBundles.size)
     }
 
     @Test

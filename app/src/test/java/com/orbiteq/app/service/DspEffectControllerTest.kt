@@ -1096,6 +1096,27 @@ class DspEffectControllerTest {
             private set
         var releaseCount: Int = 0
             private set
+        var controlGranted: Boolean = true
+        var invalidatedCount: Int = 0
+            private set
+        private var listener: ((Boolean) -> Unit)? = null
+
+        override val hasControl: Boolean
+            get() = controlGranted
+
+        override fun setControlStatusListener(listener: ((Boolean) -> Unit)?) {
+            this.listener = listener
+        }
+
+        override fun invalidateWrittenState() {
+            invalidatedCount += 1
+            dirtyTracker.reset()
+        }
+
+        fun simulateControlChange(granted: Boolean) {
+            controlGranted = granted
+            listener?.invoke(granted)
+        }
 
         override fun apply(
             frame: EqEngineFrame,
@@ -1159,5 +1180,39 @@ class DspEffectControllerTest {
         }
 
         fun activeHandlesCount(): Int = createdHandles.count { it.releaseCount == 0 }
+    }
+
+    @Test
+    fun controlLossListenerTracksStateAndInvalidatesDirtyCacheOnRegain() {
+        val factory = FakeDspBackendFactory()
+        val controller = DspEffectController(factory)
+        val events = mutableListOf<Boolean>()
+        controller.onControlStatusChanged = { granted -> events += granted }
+
+        controller.attach(sessionId = 42)
+        val handle = factory.createdHandles.single()
+        assertFalse(controller.isControlLost)
+
+        handle.simulateControlChange(false)
+        assertTrue(controller.isControlLost)
+        assertEquals(listOf(false), events)
+
+        handle.simulateControlChange(true)
+        assertFalse(controller.isControlLost)
+        assertEquals(listOf(false, true), events)
+        assertEquals(1, handle.invalidatedCount)
+
+        // Polling fallback also detects silent control loss/regain
+        handle.controlGranted = false
+        assertFalse(controller.refreshControlStatus())
+        assertTrue(controller.isControlLost)
+
+        handle.controlGranted = true
+        assertTrue(controller.refreshControlStatus())
+        assertFalse(controller.isControlLost)
+        assertEquals(2, handle.invalidatedCount)
+
+        controller.release()
+        assertFalse(controller.isControlLost)
     }
 }

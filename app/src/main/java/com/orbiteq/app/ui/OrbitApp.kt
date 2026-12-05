@@ -80,8 +80,10 @@ import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.ui.components.BlindAbTestDialog
 import com.orbiteq.app.ui.components.CosmicBackdrop
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
+import com.orbiteq.app.ui.components.WhyThisSoundDialog
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.screens.ActivityScreen
 import com.orbiteq.app.ui.screens.MixerScreen
@@ -118,8 +120,13 @@ fun OrbitApp(
     val permissionState by viewModel.permissionState.collectAsStateWithLifecycle()
     val nowPlayingArtwork by viewModel.nowPlayingArtwork.collectAsStateWithLifecycle()
     val statusBannerMessage by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
+    val onlineAutoEqEntries by viewModel.onlineAutoEqEntries.collectAsStateWithLifecycle()
+    val isRefreshingOnlineIndex by viewModel.isRefreshingOnlineIndex.collectAsStateWithLifecycle()
+    val isDownloadingOnlineProfile by viewModel.isDownloadingOnlineProfile.collectAsStateWithLifecycle()
     var activeTab by rememberSaveable { mutableStateOf(OrbitTab.STUDIO) }
     var showQuickHeadphoneTest by rememberSaveable { mutableStateOf(false) }
+    var showBlindAbTest by rememberSaveable { mutableStateOf(false) }
+    var showWhyThisSound by rememberSaveable { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotionEnabled()
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
@@ -177,6 +184,8 @@ fun OrbitApp(
                                         onAutoProfileChange = viewModel::setAutoProfileEnabled,
                                         onAutopilotTasteChange = viewModel::setAutopilotTaste,
                                         onOpenHeadphoneTest = { showQuickHeadphoneTest = true },
+                                        onOpenWhyThisSound = { showWhyThisSound = true },
+                                        onOpenBlindAbTest = { showBlindAbTest = true },
                                         nowPlayingArtwork = nowPlayingArtwork,
                                     )
 
@@ -208,6 +217,8 @@ fun OrbitApp(
                                         onSavePreset = viewModel::saveCustomPreset,
                                         onApplyPreset = viewModel::applyCustomPreset,
                                         onDeletePreset = viewModel::deleteCustomPreset,
+                                        onApplyProtectionLevel = viewModel::applyProtectionLevel,
+                                        onOpenBlindAbTest = { showBlindAbTest = true },
                                     )
 
                                     OrbitTab.ACTIVITY -> ActivityScreen(
@@ -237,6 +248,13 @@ fun OrbitApp(
                                         onImportBackupJson = onImportBackupJson,
                                         onCopyDiagnostics = onCopyDiagnostics,
                                         onShareDiagnostics = onShareDiagnostics,
+                                        onSaveCurrentDeviceBundle = viewModel::saveCurrentDeviceDspBundle,
+                                        onClearCurrentDeviceBundle = viewModel::clearCurrentDeviceDspBundle,
+                                        onlineAutoEqEntries = onlineAutoEqEntries,
+                                        isRefreshingOnlineIndex = isRefreshingOnlineIndex,
+                                        isDownloadingOnlineProfile = isDownloadingOnlineProfile,
+                                        onRefreshOnlineAutoEqIndex = viewModel::refreshOnlineAutoEqIndex,
+                                        onImportOnlineAutoEqEntry = viewModel::importOnlineAutoEqEntry,
                                     )
                                 }
                             }
@@ -248,6 +266,22 @@ fun OrbitApp(
                     HeadphoneTestDialog(
                         onTrimBand = viewModel::nudgeBandTrim,
                         onDismiss = { showQuickHeadphoneTest = false },
+                    )
+                }
+
+                if (showBlindAbTest) {
+                    BlindAbTestDialog(
+                        initialBypassed = uiState.settings.bypassed,
+                        bypassMatchGainDb = uiState.telemetry.bypassMatchGainDb,
+                        onSetBypassed = viewModel::setBypassed,
+                        onDismiss = { showBlindAbTest = false },
+                    )
+                }
+
+                if (showWhyThisSound) {
+                    WhyThisSoundDialog(
+                        uiState = uiState,
+                        onDismiss = { showWhyThisSound = false },
                     )
                 }
             }

@@ -420,4 +420,66 @@
     <string name="ear_cal_preview_label">31-BANT KİŞİSEL TELAFİ EĞRİSİ</string>
     <string name="ear_cal_save_btn">Kaydet ve Uygula</string>
     <string name="ear_cal_clear_btn">Kalibrasyonu Sıfırla</string>
+
+    <!-- v5.0 Kontrol Kaybı, Tier 2, Hızlı Düğmeler, Cihaz Paketleri, Kör A/B, Neden Bu Ses, Çevrimiçi AutoEQ -->
+    <string name="notif_state_control_lost">Kontrol Kayıp</string>
+    <string name="notif_state_autopilot_standby">Otopilot Beklemede</string>
+    <string name="notif_action_autopilot_on">Otopilot: AÇIK</string>
+    <string name="notif_action_autopilot_off">Otopilot: KAPALI</string>
+    <string name="qs_tile_autopilot_label">ORBIT Otopilot</string>
+    <string name="qs_tile_safedsp_label">ORBIT Güvenli DSP</string>
+    <string name="qs_tile_state_on">Aktif</string>
+    <string name="qs_tile_state_off">Kapalı</string>
+
+    <string name="dsp_control_lost_title">Başka bir ses efekti kontrolü devraldı</string>
+    <string name="dsp_control_lost_desc">Sistemin Dolby/ses efekti veya başka bir EQ uygulaması şu an ses oturumunu yönetiyor. Kontrol geri geldiğinde ORBIT ayarları otomatik yeniden uygular.</string>
+    <string name="autopilot_standby_banner">Arka planda canlı FFT beklemede · 0 sn Şarkı Hafızası aktif. Canlı analiz için uygulamayı açık tutun.</string>
+
+    <string name="why_sound_btn">Neden bu ses?</string>
+    <string name="why_sound_title">Neden Bu Ses?</string>
+    <string name="why_sound_close">Kapat</string>
+
+    <string name="blind_ab_btn">Kör A/B Testi</string>
+    <string name="blind_ab_title">Kör A/B Dinleme Testi</string>
+    <string name="blind_ab_desc">Eşit ses seviyesinde A ve B\'yi karşılaştır. Hangisinin ORBIT EQ olduğunu tüm turlar bitince açıklıyoruz.</string>
+    <string name="blind_ab_round_fmt">TUR %1$d / %2$d</string>
+    <string name="blind_ab_slot_a">A\'yı Dinle</string>
+    <string name="blind_ab_slot_b">B\'yi Dinle</string>
+    <string name="blind_ab_pick_a">A Daha İyi</string>
+    <string name="blind_ab_pick_b">B Daha İyi</string>
+    <string name="blind_ab_result_orbit_fmt">%2$d turun %1$d tanesinde ORBIT EQ seçildi</string>
+    <string name="blind_ab_result_bypass_fmt">%2$d turun %1$d tanesinde Bypass seçildi</string>
+    <string name="blind_ab_result_tie_fmt">Eşit tercih (%1$d ORBIT · %2$d Bypass)</string>
+    <string name="blind_ab_restart">Tekrar Dene</string>
+    <string name="blind_ab_done">Tamam</string>
+
+    <string name="protection_level_title">SES KORUMA SEVİYESİ</string>
+    <string name="protection_level_standard">Standart</string>
+    <string name="protection_level_safe">Güvenli</string>
+    <string name="protection_level_maximum">Maksimum</string>
+    <string name="protection_level_custom">Özel</string>
+    <string name="protection_level_desc_standard">Tam 31-bant headroom, otomatik BT codec kalkanı, 0 dB preamp</string>
+    <string name="protection_level_desc_safe">Güvenli 10-bant DSP, Gerçek Headroom, -1.0 dB preamp, otomatik BT kalkanı</string>
+    <string name="protection_level_desc_maximum">Güvenli 10-bant DSP, Gerçek Headroom, -2.0 dB preamp, zorunlu AAC/SBC kalkanı</string>
+    <string name="protection_level_desc_custom">Headroom, Güvenli DSP, preamp ve BT codec için özel kombinasyon</string>
+    <string name="protection_advanced_show">İnce koruma ayarları</string>
+    <string name="protection_advanced_hide">İnce ayarları gizle</string>
+
+    <string name="device_bundle_title">Cihaz Başına Tam DSP Paketi</string>
+    <string name="device_bundle_desc_saved">%1$s için kayıtlı paket aktif · Güvenli DSP, BT Codec, Preamp, Otopilot ve Gece Modu otomatik geçer</string>
+    <string name="device_bundle_desc_unsaved">Mevcut Güvenli DSP, BT Codec, Preamp, Otopilot ve Gece Modu ayarlarını %1$s için kaydet</string>
+    <string name="device_bundle_save_btn">Paketi Kaydet</string>
+    <string name="device_bundle_clear_btn">Temizle</string>
+    <string name="device_bundle_saved_banner_fmt">%1$s için tam DSP paketi kaydedildi</string>
+    <string name="device_bundle_cleared_banner_fmt">%1$s için DSP paketi temizlendi</string>
+
+    <string name="autoeq_tab_curated">Seçkin</string>
+    <string name="autoeq_tab_online_fmt">Çevrimiçi (%1$d)</string>
+    <string name="autoeq_online_refresh_btn">4.000+ İndeksi Güncelle</string>
+    <string name="autoeq_online_refreshing">AutoEQ indeksi indiriliyor...</string>
+    <string name="autoeq_online_empty">Açık kaynak 4.000+ AutoEQ kulaklık indeksini çevrimdışı aramak için Güncelle\'ye dokun.</string>
+    <string name="autoeq_online_loading_profile">Profil indiriliyor...</string>
+    <string name="autoeq_online_sync_ok_fmt">AutoEQ indeksi güncellendi: %1$d kulaklık çevrimdışı önbelleğe alındı</string>
+    <string name="autoeq_online_sync_err">AutoEQ indeksine ulaşılamadı. Bağlantını kontrol edip tekrar dene.</string>
+    <string name="autoeq_online_fetch_err">Bu kulaklık eğrisi indirilemedi. Tekrar dene.</string>
 </resources>

@@ -103,7 +103,7 @@ object OrbitEngineRepository {
     @Volatile
     private var sleepTimerEndMs: Long? = null
 
-    private var trackAcousticCache: MutableMap<String, TrackAcousticSignature> = LinkedHashMap()
+    private val trackMemoryStore = OrbitTrackMemoryStore()
 
     private val _uiState = MutableStateFlow(defaultUiState())
     val uiState: StateFlow<OrbitUiState> = _uiState.asStateFlow()
@@ -186,7 +186,7 @@ object OrbitEngineRepository {
             stableTagStreak = 0
             lastSpectralTrackKey = null
             sleepTimerEndMs = null
-            trackAcousticCache.clear()
+            trackMemoryStore.clear()
             isUiVisible = false
             _nowPlayingArtwork.value = null
             _uiState.value = defaultUiState()
@@ -251,11 +251,7 @@ object OrbitEngineRepository {
         activeSession.scope.launch {
             activeSession.gateway.trackAcousticCacheFlow.collect { persistedCache ->
                 synchronized(stateLock) {
-                    for ((k, v) in persistedCache) {
-                        if (!trackAcousticCache.containsKey(k)) {
-                            trackAcousticCache[k] = v
-                        }
-                    }
+                    trackMemoryStore.mergePersisted(persistedCache)
                 }
             }
         }
@@ -409,7 +405,87 @@ object OrbitEngineRepository {
         synchronized(stateLock) {
             val prev = _uiState.value
             if (device == prev.connectedDevice) return
-            _uiState.value = recomputeDerivedState(prev.copy(connectedDevice = device))
+            val prevKey = currentDeviceKey(prev.connectedDevice)
+            val newKey = currentDeviceKey(device)
+            val deviceChanged = prevKey != newKey
+            val matchingBundle = if (deviceChanged) {
+                OrbitDeviceBundleCoordinator.findBundleForDevice(prev.settings, device)
+            } else {
+                null
+            }
+            if (matchingBundle != null) {
+                val updatedSettings = OrbitDeviceBundleCoordinator.applyBundleToSettings(
+                    prev.settings,
+                    matchingBundle,
+                )
+                _uiState.value = recomputeDerivedState(
+                    prev.copy(
+                        connectedDevice = device,
+                        settings = updatedSettings,
+                        autoDetectedMode = if (updatedSettings.autoProfileEnabled) prev.autoDetectedMode else null,
+                    ),
+                )
+                enqueueSettingsTransformLocked { current ->
+                    val latestBundle = OrbitDeviceBundleCoordinator.findBundleForDevice(current, device)
+                    if (latestBundle != null) {
+                        OrbitDeviceBundleCoordinator.applyBundleToSettings(current, latestBundle)
+                    } else {
+                        current
+                    }
+                }
+            } else {
+                _uiState.value = recomputeDerivedState(prev.copy(connectedDevice = device))
+            }
+        }
+    }
+
+    fun saveCurrentDeviceDspBundle() {
+        synchronized(stateLock) {
+            val prev = _uiState.value
+            val key = currentDeviceKey(prev.connectedDevice)
+            val bundle = OrbitDeviceBundleCoordinator.captureBundleFrom(prev.settings)
+            val nextBundles = removeNormalizedKey(prev.settings.deviceDspBundles, key) + (key to bundle)
+            _uiState.value = recomputeDerivedState(
+                prev.copy(settings = prev.settings.copy(deviceDspBundles = nextBundles)),
+            )
+            enqueueSettingsTransformLocked { current ->
+                val currentBundle = OrbitDeviceBundleCoordinator.captureBundleFrom(current)
+                current.copy(
+                    deviceDspBundles = removeNormalizedKey(current.deviceDspBundles, key) + (key to currentBundle),
+                )
+            }
+        }
+    }
+
+    fun clearCurrentDeviceDspBundle() {
+        synchronized(stateLock) {
+            val prev = _uiState.value
+            val key = currentDeviceKey(prev.connectedDevice)
+            val nextBundles = removeNormalizedKey(prev.settings.deviceDspBundles, key)
+            _uiState.value = recomputeDerivedState(
+                prev.copy(settings = prev.settings.copy(deviceDspBundles = nextBundles)),
+            )
+            enqueueSettingsTransformLocked { current ->
+                current.copy(deviceDspBundles = removeNormalizedKey(current.deviceDspBundles, key))
+            }
+        }
+    }
+
+    fun applyProtectionSettings(
+        trueHeadroomMode: Boolean,
+        safeDspMode: Boolean,
+        manualPreampDb: Float,
+        btCodecMode: BluetoothCodecMode,
+    ) {
+        val clampedPreamp = sanitizeAndClamp(manualPreampDb, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB)
+        val normalizedPreamp = if (clampedPreamp == 0f) 0f else clampedPreamp
+        mutateSettings { settings ->
+            settings.copy(
+                trueHeadroomMode = trueHeadroomMode,
+                safeDspMode = safeDspMode,
+                manualPreampDb = normalizedPreamp,
+                btCodecMode = btCodecMode,
+            )
         }
     }
 
@@ -696,29 +772,13 @@ object OrbitEngineRepository {
         }
     }
 
-    fun getTrackAcousticSignature(trackKey: String): TrackAcousticSignature? {
-        val trimmed = trackKey.trim()
-        if (trimmed.isEmpty()) return null
-        return synchronized(stateLock) { trackAcousticCache[trimmed] }
-    }
+    fun getTrackAcousticSignature(trackKey: String): TrackAcousticSignature? =
+        synchronized(stateLock) { trackMemoryStore.get(trackKey) }
 
     fun saveTrackAcousticSignature(signature: TrackAcousticSignature) {
-        val key = signature.trackKey.trim()
-        if (key.isEmpty()) return
-        val snapshotToSave: Map<String, TrackAcousticSignature>
-        synchronized(stateLock) {
-            trackAcousticCache[key] = signature.copy(trackKey = key)
-            if (trackAcousticCache.size > HistoryCodec.MAX_TRACK_ACOUSTIC_CACHE) {
-                val pruned = trackAcousticCache.values
-                    .sortedByDescending { it.updatedAtMs }
-                    .take(HistoryCodec.MAX_TRACK_ACOUSTIC_CACHE)
-                trackAcousticCache.clear()
-                for (item in pruned) {
-                    trackAcousticCache[item.trackKey] = item
-                }
-            }
-            snapshotToSave = LinkedHashMap(trackAcousticCache)
-        }
+        val snapshotToSave = synchronized(stateLock) {
+            trackMemoryStore.saveAndSnapshot(signature)
+        } ?: return
         val activeSession = session ?: return
         activeSession.scope.launch {
             try {
@@ -730,7 +790,7 @@ object OrbitEngineRepository {
 
     fun clearTrackAcousticCache() {
         synchronized(stateLock) {
-            trackAcousticCache.clear()
+            trackMemoryStore.clear()
         }
         val activeSession = session ?: return
         activeSession.scope.launch {
@@ -787,102 +847,19 @@ object OrbitEngineRepository {
     }
 
     fun applyQuickSoundPreset(preset: QuickSoundPreset) {
-        val targetMode = when (preset) {
-            QuickSoundPreset.HIFI_PURE -> PleasureMode.NOVA
-            QuickSoundPreset.BT_CRYSTAL -> PleasureMode.NOVA
-            QuickSoundPreset.DEEP_CLEAN -> PleasureMode.GRAVITY
-            QuickSoundPreset.NIGHT_VELVET -> PleasureMode.ECLIPSE
-        }
-
-        fun transform(settings: OrbitSettings): OrbitSettings = when (preset) {
-            QuickSoundPreset.HIFI_PURE -> settings.copy(
-                selectedMode = PleasureMode.NOVA,
-                intensityPercent = 55,
-                bassMacroDb = 0.5f,
-                airMacroDb = 0.5f,
-                dynamicLoudness = false,
-                mbcMode = MbcMode.OFF,
-                mbcEnabled = false,
-                deEsserMode = DeEsserMode.OFF,
-                subsonicFilterEnabled = true,
-                trueHeadroomMode = true,
-                safeDspMode = false,
-                manualPreampDb = -0.5f,
-                vocalClarityDb = 1.0f,
-                toneTiltDbPerOct = 0f,
-                nightModeEnabled = false,
-                responseSpeed = ResponseSpeed.CHILL,
-                manualTrimsDb = List(BAND_COUNT) { 0f },
-            )
-
-            QuickSoundPreset.BT_CRYSTAL -> settings.copy(
-                selectedMode = PleasureMode.NOVA,
-                intensityPercent = 65,
-                bassMacroDb = 1.0f,
-                airMacroDb = 1.0f,
-                dynamicLoudness = true,
-                mbcMode = MbcMode.SUBTLE,
-                mbcEnabled = true,
-                deEsserMode = DeEsserMode.GENTLE,
-                subsonicFilterEnabled = true,
-                trueHeadroomMode = true,
-                safeDspMode = true,
-                manualPreampDb = -1.5f,
-                vocalClarityDb = 1.0f,
-                toneTiltDbPerOct = 0f,
-                nightModeEnabled = false,
-                responseSpeed = ResponseSpeed.CHILL,
-            )
-
-            QuickSoundPreset.DEEP_CLEAN -> settings.copy(
-                selectedMode = PleasureMode.GRAVITY,
-                intensityPercent = 72,
-                bassMacroDb = 2.0f,
-                airMacroDb = 1.0f,
-                dynamicLoudness = true,
-                mbcMode = MbcMode.SUBTLE,
-                mbcEnabled = true,
-                deEsserMode = DeEsserMode.GENTLE,
-                subsonicFilterEnabled = true,
-                trueHeadroomMode = true,
-                safeDspMode = false,
-                manualPreampDb = -1.0f,
-                vocalClarityDb = 1.5f,
-                toneTiltDbPerOct = 0f,
-                nightModeEnabled = false,
-                responseSpeed = ResponseSpeed.BALANCED,
-            )
-
-            QuickSoundPreset.NIGHT_VELVET -> settings.copy(
-                selectedMode = PleasureMode.ECLIPSE,
-                intensityPercent = 60,
-                bassMacroDb = 0.5f,
-                airMacroDb = -0.5f,
-                dynamicLoudness = true,
-                mbcMode = MbcMode.SUBTLE,
-                mbcEnabled = true,
-                deEsserMode = DeEsserMode.GENTLE,
-                subsonicFilterEnabled = true,
-                trueHeadroomMode = true,
-                safeDspMode = false,
-                manualPreampDb = -0.5f,
-                vocalClarityDb = 0.5f,
-                toneTiltDbPerOct = -0.3f,
-                nightModeEnabled = true,
-                responseSpeed = ResponseSpeed.CHILL,
-            )
-        }
-
+        val targetMode = OrbitQuickPresetApplier.targetModeFor(preset)
         synchronized(stateLock) {
             val prev = _uiState.value
-            val updatedSettings = transform(prev.settings)
+            val updatedSettings = OrbitQuickPresetApplier.apply(prev.settings, preset)
             _uiState.value = recomputeDerivedState(
                 prev.copy(
                     settings = updatedSettings,
                     manualOverrideMode = targetMode,
                 ),
             )
-            enqueueSettingsTransformLocked(::transform)
+            enqueueSettingsTransformLocked { current ->
+                OrbitQuickPresetApplier.apply(current, preset)
+            }
         }
     }
 
@@ -1212,56 +1189,11 @@ object OrbitEngineRepository {
             ),
         )
 
-    private fun recomputeDerivedState(state: OrbitUiState): OrbitUiState {
-        val deviceNameForProfile = if (state.connectedDevice.name.isBlank() && state.connectedDevice.isSoundcoreQ30) {
-            "Soundcore Life Q30"
-        } else {
-            state.connectedDevice.name
-        }
-        val deviceKey = AppRuleResolver.deviceKey(deviceNameForProfile, state.connectedDevice.isSpeaker)
-        val deviceDefaultMode = findNormalizedValue(state.settings.deviceDefaultModes, deviceKey)
+    private fun recomputeDerivedState(state: OrbitUiState): OrbitUiState =
+        OrbitDeviceBundleCoordinator.recomputeDerivedState(state)
 
-        val decision = AppRuleResolver.resolvePleasureMode(
-            packageName = state.nowPlaying.packageName,
-            trackTitle = state.nowPlaying.trackTitle,
-            manualOverride = state.manualOverrideMode,
-            pinnedTracks = state.settings.pinnedTracks,
-            appRules = state.settings.appRules,
-            deviceDefaultMode = deviceDefaultMode,
-            fallbackMode = state.settings.selectedMode,
-            autoDetectedMode = if (state.settings.autoProfileEnabled) state.autoDetectedMode else null,
-        )
-
-        val headphoneProfile = AppRuleResolver.resolveHeadphoneProfile(
-            deviceName = deviceNameForProfile,
-            isSpeaker = state.connectedDevice.isSpeaker,
-            savedDeviceProfiles = state.settings.deviceProfiles,
-        )
-
-        val activeCustomProfileId = findNormalizedValue(state.settings.deviceCustomProfileIds, deviceKey)
-        val activeCustomProfile = if (activeCustomProfileId != null) {
-            state.settings.customHeadphoneProfiles.firstOrNull { it.id == activeCustomProfileId }
-        } else {
-            null
-        }
-
-        return state.copy(
-            activeMode = decision.mode,
-            modeSource = decision.source,
-            autoBypassedByRule = decision.autoBypassed,
-            activeHeadphoneProfile = headphoneProfile,
-            activeCustomHeadphoneProfile = activeCustomProfile,
-        )
-    }
-
-    private fun currentDeviceKey(device: ConnectedOutputDevice): String {
-        val effectiveName = if (device.name.isBlank() && device.isSoundcoreQ30) {
-            "Soundcore Life Q30"
-        } else {
-            device.name
-        }
-        return AppRuleResolver.deviceKey(effectiveName, device.isSpeaker)
-    }
+    private fun currentDeviceKey(device: ConnectedOutputDevice): String =
+        OrbitDeviceBundleCoordinator.currentDeviceKey(device)
 
     private fun togglePinnedMap(
         map: Map<String, PleasureMode>,
@@ -1285,17 +1217,13 @@ object OrbitEngineRepository {
     }
 
     private fun <V> hasNormalizedKey(map: Map<String, V>, normalizedKey: String): Boolean =
-        findNormalizedValue(map, normalizedKey) != null
+        OrbitDeviceBundleCoordinator.hasNormalizedKey(map, normalizedKey)
 
-    private fun <V> findNormalizedValue(map: Map<String, V>, normalizedKey: String): V? {
-        map[normalizedKey]?.let { return it }
-        return map.entries.firstOrNull { (k, _) ->
-            k.trim().lowercase(Locale.ROOT) == normalizedKey
-        }?.value
-    }
+    private fun <V> findNormalizedValue(map: Map<String, V>, normalizedKey: String): V? =
+        OrbitDeviceBundleCoordinator.findNormalizedValue(map, normalizedKey)
 
     private fun <V> removeNormalizedKey(map: Map<String, V>, normalizedKey: String): Map<String, V> =
-        map.filterKeys { k -> k.trim().lowercase(Locale.ROOT) != normalizedKey }
+        OrbitDeviceBundleCoordinator.removeNormalizedKey(map, normalizedKey)
 
     private fun sanitizeAndClamp(value: Float, min: Float, max: Float): Float =
         if (value.isFinite()) value.coerceIn(min, max) else 0f

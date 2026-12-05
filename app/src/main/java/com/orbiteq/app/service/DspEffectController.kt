@@ -19,6 +19,9 @@ interface DspSessionHandle {
     val sessionId: Int
     val preEqBandCount: Int
     val mbcBandCount: Int
+    val hasControl: Boolean get() = true
+    fun setControlStatusListener(listener: ((Boolean) -> Unit)?) {}
+    fun invalidateWrittenState() {}
     fun apply(
         frame: EqEngineFrame,
         mbcMode: MbcMode,
@@ -69,6 +72,13 @@ class DspEffectController(
     var currentSafeDspMode: Boolean = false
         private set
 
+    @Volatile
+    var isControlLost: Boolean = false
+        private set
+
+    @Volatile
+    var onControlStatusChanged: ((Boolean) -> Unit)? = null
+
     @Synchronized
     fun attach(sessionId: Int, preferSafe10Band: Boolean = false): DspBackend {
         release()
@@ -82,9 +92,43 @@ class DspEffectController(
         currentPreEqBandCount = handle?.preEqBandCount ?: 0
         currentMbcBandCount = handle?.mbcBandCount ?: 0
         currentSafeDspMode = preferSafe10Band
+        isControlLost = handle != null && !handle.hasControl
+        handle?.setControlStatusListener { granted ->
+            val lost = !granted
+            val changed = isControlLost != lost
+            isControlLost = lost
+            if (granted) {
+                handle.invalidateWrittenState()
+            }
+            if (changed) {
+                onControlStatusChanged?.invoke(granted)
+            }
+        }
         smoother.reset()
         isRampActive = false
         return currentBackend
+    }
+
+    @Synchronized
+    fun refreshControlStatus(): Boolean {
+        val handle = activeHandle ?: run {
+            isControlLost = false
+            return true
+        }
+        val granted = try {
+            handle.hasControl
+        } catch (_: RuntimeException) {
+            !isControlLost
+        }
+        val lost = !granted
+        if (isControlLost != lost) {
+            isControlLost = lost
+            if (granted) {
+                handle.invalidateWrittenState()
+            }
+            onControlStatusChanged?.invoke(granted)
+        }
+        return granted
     }
 
     @Synchronized
@@ -130,9 +174,14 @@ class DspEffectController(
         currentSessionId = 0
         currentPreEqBandCount = 0
         currentMbcBandCount = 0
+        isControlLost = false
         smoother.reset()
         isRampActive = false
         if (existing != null) {
+            try {
+                existing.setControlStatusListener(null)
+            } catch (_: RuntimeException) {
+            }
             try {
                 existing.release()
             } catch (_: RuntimeException) {
@@ -484,6 +533,17 @@ internal class DspDirtyTracker(
         lastEnabled = enabled
     }
 
+    fun reset() {
+        hasPreEqWritten = false
+        hasPostEqWritten = false
+        lastLeftInputGainDb = Float.NaN
+        lastRightInputGainDb = Float.NaN
+        lastMbcMode = null
+        lastDeEsserMode = null
+        lastNightMode = null
+        lastEnabled = null
+    }
+
     fun evaluateAndCommit(
         preEq: FloatArray,
         postEq: FloatArray,
@@ -575,6 +635,11 @@ internal class LegacyDirtyTracker(
 
     fun markEnabledWritten(enabled: Boolean) {
         lastEnabled = enabled
+    }
+
+    fun reset() {
+        lastBandsMb.fill(Int.MIN_VALUE)
+        lastEnabled = null
     }
 
     fun evaluateAndCommit(targetBandsMb: IntArray, active: Boolean): LegacyWritePlan {
@@ -987,6 +1052,54 @@ object AndroidDspBackendFactory : DspBackendFactory {
             postEqBandCount = POST_EQ_BAND_COUNT,
         )
         private var lastSteadyPostWriteMs: Long = 0L
+        @Volatile
+        private var controlGranted: Boolean = true
+        @Volatile
+        private var controlStatusCallback: ((Boolean) -> Unit)? = null
+
+        init {
+            try {
+                controlGranted = dp.hasControl()
+            } catch (_: RuntimeException) {
+                controlGranted = true
+            }
+            try {
+                dp.setControlStatusListener { _, control ->
+                    val regained = control && !controlGranted
+                    controlGranted = control
+                    if (regained) {
+                        dirtyTracker.reset()
+                    }
+                    controlStatusCallback?.invoke(control)
+                }
+            } catch (_: RuntimeException) {
+            }
+        }
+
+        override val hasControl: Boolean
+            get() {
+                val live = try {
+                    dp.hasControl()
+                } catch (_: RuntimeException) {
+                    controlGranted
+                }
+                if (live && !controlGranted) {
+                    controlGranted = true
+                    dirtyTracker.reset()
+                } else if (!live && controlGranted) {
+                    controlGranted = false
+                }
+                return live
+            }
+
+        override fun setControlStatusListener(listener: ((Boolean) -> Unit)?) {
+            controlStatusCallback = listener
+        }
+
+        override fun invalidateWrittenState() {
+            dirtyTracker.reset()
+            lastSteadyPostWriteMs = 0L
+        }
 
         override fun apply(
             frame: EqEngineFrame,
@@ -1105,6 +1218,11 @@ object AndroidDspBackendFactory : DspBackendFactory {
         }
 
         override fun release() {
+            controlStatusCallback = null
+            try {
+                dp.setControlStatusListener(null)
+            } catch (_: RuntimeException) {
+            }
             try {
                 dp.enabled = false
             } catch (_: RuntimeException) {
@@ -1129,6 +1247,53 @@ object AndroidDspBackendFactory : DspBackendFactory {
         private val dirtyTracker = LegacyDirtyTracker(bandCount = bandCenterHz.size)
         private val targetBandsMb = IntArray(bandCenterHz.size)
         private var loudnessNeutralized = loudnessEnhancer == null
+        @Volatile
+        private var controlGranted: Boolean = true
+        @Volatile
+        private var controlStatusCallback: ((Boolean) -> Unit)? = null
+
+        init {
+            try {
+                controlGranted = equalizer.hasControl()
+            } catch (_: RuntimeException) {
+                controlGranted = true
+            }
+            try {
+                equalizer.setControlStatusListener { _, control ->
+                    val regained = control && !controlGranted
+                    controlGranted = control
+                    if (regained) {
+                        dirtyTracker.reset()
+                    }
+                    controlStatusCallback?.invoke(control)
+                }
+            } catch (_: RuntimeException) {
+            }
+        }
+
+        override val hasControl: Boolean
+            get() {
+                val live = try {
+                    equalizer.hasControl()
+                } catch (_: RuntimeException) {
+                    controlGranted
+                }
+                if (live && !controlGranted) {
+                    controlGranted = true
+                    dirtyTracker.reset()
+                } else if (!live && controlGranted) {
+                    controlGranted = false
+                }
+                return live
+            }
+
+        override fun setControlStatusListener(listener: ((Boolean) -> Unit)?) {
+            controlStatusCallback = listener
+        }
+
+        override fun invalidateWrittenState() {
+            dirtyTracker.reset()
+        }
 
         override fun apply(
             frame: EqEngineFrame,
@@ -1186,6 +1351,11 @@ object AndroidDspBackendFactory : DspBackendFactory {
         }
 
         override fun release() {
+            controlStatusCallback = null
+            try {
+                equalizer.setControlStatusListener(null)
+            } catch (_: RuntimeException) {
+            }
             try {
                 loudnessEnhancer?.enabled = false
             } catch (_: RuntimeException) {

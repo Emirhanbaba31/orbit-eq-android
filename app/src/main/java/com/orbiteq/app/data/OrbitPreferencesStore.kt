@@ -133,6 +133,7 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val EAR_CALIBRATION_ENABLED = booleanPreferencesKey("ear_calibration_enabled")
         val EAR_CALIBRATION_GAINS_JSON = stringPreferencesKey("ear_calibration_gains_json")
         val EAR_CALIBRATION_THRESHOLDS_JSON = stringPreferencesKey("ear_calibration_thresholds_json")
+        val DEVICE_DSP_BUNDLES_JSON = stringPreferencesKey("device_dsp_bundles_json")
         val TRACK_ACOUSTIC_CACHE_JSON = stringPreferencesKey("track_acoustic_cache_json")
     }
 
@@ -198,6 +199,7 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.EAR_CALIBRATION_ENABLED] = updated.earCalibrationEnabled
             prefs[Keys.EAR_CALIBRATION_GAINS_JSON] = HistoryCodec.encodeFloatList(updated.earCalibrationGains31Db)
             prefs[Keys.EAR_CALIBRATION_THRESHOLDS_JSON] = HistoryCodec.encodeFloatList(updated.earCalibrationThresholdsDb)
+            prefs[Keys.DEVICE_DSP_BUNDLES_JSON] = HistoryCodec.encodeDeviceDspBundles(updated.deviceDspBundles)
         }
 
         internal fun migrateMbcMode(mbcModeRaw: String?, legacyMbcEnabled: Boolean?): MbcMode {
@@ -281,6 +283,9 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                     prefs[Keys.EAR_CALIBRATION_THRESHOLDS_JSON],
                     minValue = -48f,
                     maxValue = 0f,
+                ),
+                deviceDspBundles = HistoryCodec.decodeDeviceDspBundles(
+                    prefs[Keys.DEVICE_DSP_BUNDLES_JSON],
                 ),
             )
         }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Allow-list only user DataStore preferences; offline AutoEQ index cache is excluded automatically -->
+    <include domain="file" path="datastore/orbit_eq_preferences.preferences_pb" />
+</full-backup-content>

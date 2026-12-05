@@ -420,4 +420,66 @@
     <string name="ear_cal_preview_label">31-BAND EAR COMPENSATION</string>
     <string name="ear_cal_save_btn">Save &amp; Apply</string>
     <string name="ear_cal_clear_btn">Reset Ear Calibration</string>
+
+    <!-- v5.0 Control Loss, Tier 2, Quick Controls, Device Bundles, Blind A/B, Why This Sound, AutoEQ Online -->
+    <string name="notif_state_control_lost">Control Lost</string>
+    <string name="notif_state_autopilot_standby">Autopilot Standby</string>
+    <string name="notif_action_autopilot_on">Autopilot: ON</string>
+    <string name="notif_action_autopilot_off">Autopilot: OFF</string>
+    <string name="qs_tile_autopilot_label">ORBIT Autopilot</string>
+    <string name="qs_tile_safedsp_label">ORBIT Safe DSP</string>
+    <string name="qs_tile_state_on">Active</string>
+    <string name="qs_tile_state_off">Off</string>
+
+    <string name="dsp_control_lost_title">Another audio effect took control</string>
+    <string name="dsp_control_lost_desc">System Dolby or another EQ app currently owns the audio effect session. ORBIT will automatically re-apply once control returns.</string>
+    <string name="autopilot_standby_banner">Live FFT paused in background mode · 0s Track Memory stays active. Keep app open to resume live mastering.</string>
+
+    <string name="why_sound_btn">Why this sound?</string>
+    <string name="why_sound_title">Why This Sound?</string>
+    <string name="why_sound_close">Close</string>
+
+    <string name="blind_ab_btn">Blind A/B Test</string>
+    <string name="blind_ab_title">Blind A/B Listening Test</string>
+    <string name="blind_ab_desc">Compare Slot A and Slot B at matched loudness. We hide which one is ORBIT EQ until all rounds finish.</string>
+    <string name="blind_ab_round_fmt">ROUND %1$d / %2$d</string>
+    <string name="blind_ab_slot_a">Listen A</string>
+    <string name="blind_ab_slot_b">Listen B</string>
+    <string name="blind_ab_pick_a">Prefer A</string>
+    <string name="blind_ab_pick_b">Prefer B</string>
+    <string name="blind_ab_result_orbit_fmt">You preferred ORBIT EQ in %1$d of %2$d rounds</string>
+    <string name="blind_ab_result_bypass_fmt">You preferred Bypass in %1$d of %2$d rounds</string>
+    <string name="blind_ab_result_tie_fmt">Split preference (%1$d ORBIT · %2$d Bypass)</string>
+    <string name="blind_ab_restart">Run Again</string>
+    <string name="blind_ab_done">Done</string>
+
+    <string name="protection_level_title">AUDIO PROTECTION LEVEL</string>
+    <string name="protection_level_standard">Standard</string>
+    <string name="protection_level_safe">Safe</string>
+    <string name="protection_level_maximum">Maximum</string>
+    <string name="protection_level_custom">Custom</string>
+    <string name="protection_level_desc_standard">Full 31-band headroom, auto BT codec guard, 0 dB preamp</string>
+    <string name="protection_level_desc_safe">Safe 10-band DSP, True Headroom, -1.0 dB preamp, auto BT guard</string>
+    <string name="protection_level_desc_maximum">Safe 10-band DSP, True Headroom, -2.0 dB preamp, forced AAC/SBC shield</string>
+    <string name="protection_level_desc_custom">Custom combination of headroom, Safe DSP, preamp and BT codec</string>
+    <string name="protection_advanced_show">Fine-tune protection</string>
+    <string name="protection_advanced_hide">Hide fine-tune</string>
+
+    <string name="device_bundle_title">Per-Device Complete DSP Bundle</string>
+    <string name="device_bundle_desc_saved">Saved bundle active for %1$s · auto-switches Safe DSP, BT Codec, Preamp, Autopilot &amp; Night Mode</string>
+    <string name="device_bundle_desc_unsaved">Save current Safe DSP, BT Codec, Preamp, Autopilot &amp; Night Mode for %1$s</string>
+    <string name="device_bundle_save_btn">Save Bundle</string>
+    <string name="device_bundle_clear_btn">Clear</string>
+    <string name="device_bundle_saved_banner_fmt">Saved complete DSP bundle for %1$s</string>
+    <string name="device_bundle_cleared_banner_fmt">Cleared DSP bundle for %1$s</string>
+
+    <string name="autoeq_tab_curated">Curated</string>
+    <string name="autoeq_tab_online_fmt">Online (%1$d)</string>
+    <string name="autoeq_online_refresh_btn">Refresh 4,000+ Index</string>
+    <string name="autoeq_online_refreshing">Syncing AutoEQ index...</string>
+    <string name="autoeq_online_empty">Tap Refresh to download the open-source 4,000+ AutoEQ headphone index for instant offline search.</string>
+    <string name="autoeq_online_loading_profile">Downloading profile...</string>
+    <string name="autoeq_online_sync_ok_fmt">AutoEQ index updated: %1$d headphones cached offline</string>
+    <string name="autoeq_online_sync_err">Could not reach AutoEQ index. Check your connection and try again.</string>
+    <string name="autoeq_online_fetch_err">Could not download this headphone curve. Try again.</string>
 </resources>

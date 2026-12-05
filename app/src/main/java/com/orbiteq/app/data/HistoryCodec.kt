@@ -5,9 +5,11 @@ import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.dsp.ParametricFilterType
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DeEsserMode
+import com.orbiteq.app.model.DeviceDspBundle
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.PleasureMode
@@ -404,6 +406,51 @@ object HistoryCodec {
                     deEsserMode = deEsser,
                     mbcMode = mbc,
                     updatedAtMs = obj.optLong("updatedAtMs", 0L),
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun encodeDeviceDspBundles(bundles: Map<String, DeviceDspBundle>): String {
+        val root = JSONObject()
+        for ((key, bundle) in bundles) {
+            val trimmed = key.trim()
+            if (trimmed.isEmpty()) continue
+            val obj = JSONObject().apply {
+                put("safeDspMode", bundle.safeDspMode)
+                put("btCodecMode", bundle.btCodecMode.name)
+                put("manualPreampDb", sanitizeClampedFinite(bundle.manualPreampDb, -6f, 0f).toDouble())
+                put("autoProfileEnabled", bundle.autoProfileEnabled)
+                put("nightModeEnabled", bundle.nightModeEnabled)
+                put("trueHeadroomMode", bundle.trueHeadroomMode)
+            }
+            root.put(trimmed, obj)
+        }
+        return root.toString()
+    }
+
+    fun decodeDeviceDspBundles(json: String?): Map<String, DeviceDspBundle> {
+        val trimmed = json?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyMap()
+        return try {
+            val root = JSONObject(trimmed)
+            val result = LinkedHashMap<String, DeviceDspBundle>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (key.isBlank()) continue
+                val obj = root.optJSONObject(key) ?: continue
+                val codecMode = parseEnum<BluetoothCodecMode>(obj.safeString("btCodecMode"))
+                    ?: BluetoothCodecMode.AUTO
+                result[key.trim()] = DeviceDspBundle(
+                    safeDspMode = (obj.opt("safeDspMode") as? Boolean) ?: false,
+                    btCodecMode = codecMode,
+                    manualPreampDb = sanitizeClampedFinite(obj.safeFloat("manualPreampDb", 0f), -6f, 0f),
+                    autoProfileEnabled = (obj.opt("autoProfileEnabled") as? Boolean) ?: false,
+                    nightModeEnabled = (obj.opt("nightModeEnabled") as? Boolean) ?: false,
+                    trueHeadroomMode = (obj.opt("trueHeadroomMode") as? Boolean) ?: false,
                 )
             }
             result

@@ -1,9 +1,12 @@
 package com.orbiteq.app.data
 
 import com.orbiteq.app.model.AppRule
+import com.orbiteq.app.model.AutopilotTaste
+import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DeEsserMode
+import com.orbiteq.app.model.DeviceDspBundle
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
@@ -11,6 +14,7 @@ import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.UserParametricBand
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -47,6 +51,14 @@ data class OrbitBackupPayload(
     val vocalClarityDb: Float = 0f,
     val nightModeEnabled: Boolean = false,
     val autoProfileEnabled: Boolean = false,
+    val autopilotTaste: AutopilotTaste = AutopilotTaste.REFERENCE,
+    val btCodecMode: BluetoothCodecMode = BluetoothCodecMode.AUTO,
+    val userPeqEnabled: Boolean = true,
+    val userParametricBands: List<UserParametricBand> = emptyList(),
+    val earCalibrationEnabled: Boolean = false,
+    val earCalibrationGains31Db: List<Float> = emptyList(),
+    val earCalibrationThresholdsDb: List<Float> = emptyList(),
+    val deviceDspBundles: Map<String, DeviceDspBundle> = emptyMap(),
 )
 
 sealed interface BackupImportResult {
@@ -56,7 +68,7 @@ sealed interface BackupImportResult {
 
 object OrbitBackupCodec {
 
-    const val CURRENT_SCHEMA_VERSION = 3
+    const val CURRENT_SCHEMA_VERSION = 4
 
     private const val BAND_COUNT = 10
     private const val MIN_TRIM_DB = -8.0f
@@ -124,6 +136,26 @@ object OrbitBackupCodec {
             )
             put("nightModeEnabled", settings.nightModeEnabled)
             put("autoProfileEnabled", settings.autoProfileEnabled)
+            put("autopilotTaste", settings.autopilotTaste.name)
+            put("btCodecMode", settings.btCodecMode.name)
+            put("userPeqEnabled", settings.userPeqEnabled)
+            put(
+                "userParametricBands",
+                JSONArray(HistoryCodec.encodeUserParametricBands(settings.userParametricBands)),
+            )
+            put("earCalibrationEnabled", settings.earCalibrationEnabled)
+            put(
+                "earCalibrationGains31Db",
+                JSONArray(HistoryCodec.encodeFloatList(settings.earCalibrationGains31Db)),
+            )
+            put(
+                "earCalibrationThresholdsDb",
+                JSONArray(HistoryCodec.encodeFloatList(settings.earCalibrationThresholdsDb)),
+            )
+            put(
+                "deviceDspBundles",
+                JSONObject(HistoryCodec.encodeDeviceDspBundles(settings.deviceDspBundles)),
+            )
         }
 
         return JSONObject().apply {
@@ -245,6 +277,34 @@ object OrbitBackupCodec {
                 ),
                 nightModeEnabled = (settingsObj.opt("nightModeEnabled") as? Boolean) ?: false,
                 autoProfileEnabled = (settingsObj.opt("autoProfileEnabled") as? Boolean) ?: false,
+                autopilotTaste = parseEnumOrDefault(
+                    settingsObj.opt("autopilotTaste") as? String,
+                    AutopilotTaste.REFERENCE,
+                ),
+                btCodecMode = parseEnumOrDefault(
+                    settingsObj.opt("btCodecMode") as? String,
+                    BluetoothCodecMode.AUTO,
+                ),
+                userPeqEnabled = (settingsObj.opt("userPeqEnabled") as? Boolean) ?: true,
+                userParametricBands = HistoryCodec.decodeUserParametricBands(
+                    settingsObj.optJSONArray("userParametricBands")?.toString(),
+                ),
+                earCalibrationEnabled = (settingsObj.opt("earCalibrationEnabled") as? Boolean) ?: false,
+                earCalibrationGains31Db = HistoryCodec.decodeFloatList(
+                    settingsObj.optJSONArray("earCalibrationGains31Db")?.toString(),
+                    minValue = -4.5f,
+                    maxValue = 4.5f,
+                ),
+                earCalibrationThresholdsDb = HistoryCodec.decodeFloatList(
+                    settingsObj.optJSONArray("earCalibrationThresholdsDb")?.toString(),
+                    minValue = -48f,
+                    maxValue = 0f,
+                ),
+                deviceDspBundles = normalizeMapKeys(
+                    HistoryCodec.decodeDeviceDspBundles(
+                        settingsObj.optJSONObject("deviceDspBundles")?.toString(),
+                    ),
+                ),
             )
             BackupImportResult.Success(payload)
         } catch (ex: Exception) {
@@ -327,12 +387,36 @@ object OrbitBackupCodec {
             vocalClarityDb = sanitizeFloat(payload.vocalClarityDb, MIN_VOCAL_CLARITY_DB, MAX_VOCAL_CLARITY_DB, 0f),
             nightModeEnabled = payload.nightModeEnabled,
             autoProfileEnabled = payload.autoProfileEnabled,
+            autopilotTaste = if (payload.schemaVersion >= 4) payload.autopilotTaste else current.autopilotTaste,
+            btCodecMode = if (payload.schemaVersion >= 4) payload.btCodecMode else current.btCodecMode,
+            userPeqEnabled = if (payload.schemaVersion >= 4) payload.userPeqEnabled else current.userPeqEnabled,
+            userParametricBands = if (payload.schemaVersion >= 4) {
+                payload.userParametricBands.take(HistoryCodec.MAX_USER_PEQ_BANDS)
+            } else {
+                current.userParametricBands
+            },
+            earCalibrationEnabled = if (payload.schemaVersion >= 4) {
+                payload.earCalibrationEnabled && payload.earCalibrationGains31Db.size == HistoryCodec.PRE_EQ_BAND_COUNT
+            } else {
+                current.earCalibrationEnabled
+            },
+            earCalibrationGains31Db = if (payload.schemaVersion >= 4) {
+                payload.earCalibrationGains31Db
+            } else {
+                current.earCalibrationGains31Db
+            },
+            earCalibrationThresholdsDb = if (payload.schemaVersion >= 4) {
+                payload.earCalibrationThresholdsDb
+            } else {
+                current.earCalibrationThresholdsDb
+            },
             // Merge collections cleanly
             customPresets = mergedPresets.values.toList(),
             customHeadphoneProfiles = mergedCustomProfiles.values.toList(),
             deviceProfiles = mergeNormalizedMaps(current.deviceProfiles, payload.deviceProfiles),
             deviceCustomProfileIds = mergedCustomProfileBindings,
             deviceDefaultModes = mergeNormalizedMaps(current.deviceDefaultModes, payload.deviceDefaultModes),
+            deviceDspBundles = mergeNormalizedMaps(current.deviceDspBundles, payload.deviceDspBundles),
             appRules = mergedAppRules,
             pinnedTracks = mergeNormalizedMaps(current.pinnedTracks, payload.pinnedTracks),
         )

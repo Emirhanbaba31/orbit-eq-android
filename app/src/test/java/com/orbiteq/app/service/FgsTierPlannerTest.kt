@@ -106,4 +106,22 @@ class FgsTierPlannerTest {
             TileActionPlanner.decideAction(powerEnabled = true, manuallyBypassed = false),
         )
     }
+
+    @Test
+    fun quickToggleActionsAreBackgroundSafeAndDoNotRePromote() {
+        assertFalse(FgsTierPlanner.isForegroundEligibleAction(FgsTierPlanner.ACTION_TOGGLE_AUTOPILOT))
+        assertFalse(FgsTierPlanner.isForegroundEligibleAction(FgsTierPlanner.ACTION_TOGGLE_SAFE_DSP))
+        assertFalse(
+            FgsTierPlanner.shouldPromoteForeground(
+                isForegroundPromoted = true,
+                action = FgsTierPlanner.ACTION_TOGGLE_AUTOPILOT,
+            ),
+        )
+        assertFalse(
+            FgsTierPlanner.shouldPromoteForeground(
+                isForegroundPromoted = true,
+                action = FgsTierPlanner.ACTION_TOGGLE_SAFE_DSP,
+            ),
+        )
+    }
 }

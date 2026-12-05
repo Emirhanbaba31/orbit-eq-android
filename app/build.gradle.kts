@@ -51,9 +51,9 @@ android {
     defaultConfig {
         applicationId = "com.orbiteq.app"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 6
-        versionName = "4.0.0"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "5.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

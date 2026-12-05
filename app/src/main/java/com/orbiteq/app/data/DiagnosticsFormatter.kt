@@ -51,10 +51,12 @@ object DiagnosticsFormatter {
             )
             appendLine(
                 "DSP Backend: ${telemetry.dspBackend.name} ($dspBandsSummary) | " +
-                    "Session: #${telemetry.activeSessionId} (${settings.sessionMode.name})",
+                    "Session: #${telemetry.activeSessionId} (${settings.sessionMode.name}) | " +
+                    "Control: ${if (telemetry.dspControlLost) "LOST" else "OK"}",
             )
             appendLine(
                 "Sample Rate: ${telemetry.sampleRateHz} Hz | FFT Status: ${telemetry.engineStatus.name} | " +
+                    "Tier: ${if (telemetry.profileOnlyTier) "TIER2_PROFILE_ONLY" else "TIER1_LIVE_FFT"} | " +
                     "Spectral: ${telemetry.dominantSpectralTag.ifBlank { "Balanced" }}",
             )
             appendLine("Output: $deviceName | Compensation: $compensationName")

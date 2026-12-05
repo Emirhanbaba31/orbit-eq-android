@@ -111,6 +111,12 @@ class OrbitAudioService : Service() {
         audioManager = getSystemService(AudioManager::class.java)
         notificationManager = getSystemService(NotificationManager::class.java)
         ensureNotificationChannel()
+        dspController.onControlStatusChanged = { granted ->
+            if (granted) {
+                routeReattachPending.set(false)
+            }
+            wakeSignal.trySend(Unit)
+        }
         refreshMusicVolumeRatio()
         registerAudioDeviceMonitor()
         registerDynamicAudioReceiver()
@@ -182,6 +188,16 @@ class OrbitAudioService : Service() {
 
             ACTION_NEXT_MODE -> {
                 OrbitEngineRepository.cycleNextMode()
+            }
+
+            ACTION_TOGGLE_AUTOPILOT -> {
+                val enabled = OrbitEngineRepository.uiState.value.settings.autoProfileEnabled
+                OrbitEngineRepository.setAutoProfileEnabled(!enabled)
+            }
+
+            ACTION_TOGGLE_SAFE_DSP -> {
+                val enabled = OrbitEngineRepository.uiState.value.settings.safeDspMode
+                OrbitEngineRepository.setSafeDspMode(!enabled)
             }
 
             ACTION_START_BACKGROUND_SAFE,
@@ -563,6 +579,7 @@ class OrbitAudioService : Service() {
                             state.settings.deEsserMode
                         }
 
+                        dspController.refreshControlStatus()
                         dspController.apply(
                             frame = frame,
                             mbcMode = effectiveMbcMode,
@@ -620,6 +637,8 @@ class OrbitAudioService : Service() {
                                     autoFromTrackCache = autoDecision?.fromCache ?: false,
                                     activeBtCodec = effectiveBtCodec,
                                     btCodecTrebleGuardActive = lossyBtGuard,
+                                    dspControlLost = dspController.isControlLost,
+                                    profileOnlyTier = currentTier == FgsTier.TIER2_PROFILE_ONLY,
                                 ),
                             )
 
@@ -834,6 +853,9 @@ class OrbitAudioService : Service() {
             append('|').append(state.nowPlaying.artist)
             append('|').append(state.connectedDevice.name)
             append('|').append(state.settings.bypassed || state.autoBypassedByRule)
+            append('|').append(state.settings.autoProfileEnabled)
+            append('|').append(state.settings.safeDspMode)
+            append('|').append(dspController.isControlLost)
         }
         if (signature == lastNotificationSignature) return
         lastNotificationSignature = signature
@@ -851,7 +873,10 @@ class OrbitAudioService : Service() {
     ): Notification {
         val effectiveBypass = state.settings.bypassed || state.autoBypassedByRule
         val stateLabel = when {
+            dspController.isControlLost -> getString(R.string.notif_state_control_lost)
             status == EngineStatus.BYPASSED || effectiveBypass -> getString(R.string.notif_state_bypassed)
+            state.settings.autoProfileEnabled && tier == FgsTier.TIER2_PROFILE_ONLY ->
+                getString(R.string.notif_state_autopilot_standby)
             status == EngineStatus.AUTO_FFT_LOCKED -> getString(R.string.notif_state_live)
             status == EngineStatus.PROFILE_FALLBACK -> getString(R.string.notif_state_fallback)
             tier == FgsTier.TIER1_LIVE_FFT -> getString(R.string.notif_state_live)
@@ -889,12 +914,19 @@ class OrbitAudioService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val nextModeIntent = Intent(this, OrbitAudioService::class.java).setAction(ACTION_NEXT_MODE)
-        val nextModePendingIntent = PendingIntent.getService(
+        val autopilotIntent = Intent(this, OrbitAudioService::class.java).setAction(ACTION_TOGGLE_AUTOPILOT)
+        val autopilotPendingIntent = PendingIntent.getService(
             this,
-            REQ_NEXT_MODE,
-            nextModeIntent,
+            REQ_TOGGLE_AUTOPILOT,
+            autopilotIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val autopilotActionLabel = getString(
+            if (state.settings.autoProfileEnabled) {
+                R.string.notif_action_autopilot_on
+            } else {
+                R.string.notif_action_autopilot_off
+            },
         )
 
         val stopIntent = Intent(this, OrbitAudioService::class.java).setAction(ACTION_STOP_ENGINE)
@@ -917,7 +949,7 @@ class OrbitAudioService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, getString(R.string.notif_action_bypass), bypassPendingIntent)
-            .addAction(0, getString(R.string.notif_action_next_mode), nextModePendingIntent)
+            .addAction(0, autopilotActionLabel, autopilotPendingIntent)
             .addAction(0, getString(R.string.notif_action_stop), stopPendingIntent)
 
         state.connectedDevice.name.takeIf { it.isNotBlank() }?.let { deviceName ->
@@ -936,6 +968,8 @@ class OrbitAudioService : Service() {
         const val ACTION_PROMOTE_TO_FULL = FgsTierPlanner.ACTION_PROMOTE_TO_FULL
         const val ACTION_TOGGLE_BYPASS = FgsTierPlanner.ACTION_TOGGLE_BYPASS
         const val ACTION_NEXT_MODE = FgsTierPlanner.ACTION_NEXT_MODE
+        const val ACTION_TOGGLE_AUTOPILOT = FgsTierPlanner.ACTION_TOGGLE_AUTOPILOT
+        const val ACTION_TOGGLE_SAFE_DSP = FgsTierPlanner.ACTION_TOGGLE_SAFE_DSP
         const val ACTION_STOP_ENGINE = FgsTierPlanner.ACTION_STOP_ENGINE
         const val ACTION_UPDATE_SESSION = FgsTierPlanner.ACTION_UPDATE_SESSION
 
@@ -950,7 +984,7 @@ class OrbitAudioService : Service() {
         private const val REQ_OPEN_APP = 100
         private const val REQ_TOGGLE_BYPASS = 101
         private const val REQ_STOP_ENGINE = 102
-        private const val REQ_NEXT_MODE = 103
+        private const val REQ_TOGGLE_AUTOPILOT = 104
 
         private const val BACKEND_RETRY_INTERVAL_MS = 3000L
         private const val STARTUP_POWER_GRACE_MS = 2500L

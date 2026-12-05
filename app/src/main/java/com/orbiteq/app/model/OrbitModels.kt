@@ -103,6 +103,16 @@ enum class DetectedBluetoothCodec {
 }
 
 @Immutable
+data class DeviceDspBundle(
+    val safeDspMode: Boolean = false,
+    val btCodecMode: BluetoothCodecMode = BluetoothCodecMode.AUTO,
+    val manualPreampDb: Float = 0f,
+    val autoProfileEnabled: Boolean = false,
+    val nightModeEnabled: Boolean = false,
+    val trueHeadroomMode: Boolean = false,
+)
+
+@Immutable
 data class UserParametricBand(
     val id: String,
     val enabled: Boolean = true,
@@ -225,6 +235,7 @@ data class OrbitSettings(
     val earCalibrationEnabled: Boolean = false,
     val earCalibrationGains31Db: List<Float> = emptyList(),
     val earCalibrationThresholdsDb: List<Float> = emptyList(),
+    val deviceDspBundles: Map<String, DeviceDspBundle> = emptyMap(),
 )
 
 @Immutable
@@ -262,6 +273,8 @@ data class LiveAudioTelemetry(
     val autoFromTrackCache: Boolean = false,
     val activeBtCodec: DetectedBluetoothCodec = DetectedBluetoothCodec.NONE,
     val btCodecTrebleGuardActive: Boolean = false,
+    val dspControlLost: Boolean = false,
+    val profileOnlyTier: Boolean = false,
 )
 
 @Immutable

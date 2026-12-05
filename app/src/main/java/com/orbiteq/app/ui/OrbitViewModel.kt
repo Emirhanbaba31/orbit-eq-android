@@ -21,10 +21,19 @@ import com.orbiteq.app.R
 import com.orbiteq.app.data.DiagnosticsFormatter
 import com.orbiteq.app.data.DiagnosticsSnapshot
 import com.orbiteq.app.data.OrbitEngineRepository
+import com.orbiteq.app.dsp.AudioProtectionLevel
 import com.orbiteq.app.dsp.AutoEqCatalog
+import com.orbiteq.app.dsp.AutoEqOnlineIndex
 import com.orbiteq.app.dsp.AutoEqParseResult
 import com.orbiteq.app.dsp.AutoEqParser
 import com.orbiteq.app.dsp.CatalogHeadphoneEntry
+import com.orbiteq.app.dsp.OnlineAutoEqEntry
+import com.orbiteq.app.dsp.OnlineIndexRefreshResult
+import com.orbiteq.app.dsp.OnlineProfileFetchResult
+import com.orbiteq.app.dsp.ProtectionLevelMapper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
@@ -64,11 +73,28 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusBannerMessage = MutableStateFlow<String?>(null)
     val statusBannerMessage: StateFlow<String?> = _statusBannerMessage.asStateFlow()
 
+    private val _onlineAutoEqEntries = MutableStateFlow<List<OnlineAutoEqEntry>>(emptyList())
+    val onlineAutoEqEntries: StateFlow<List<OnlineAutoEqEntry>> = _onlineAutoEqEntries.asStateFlow()
+
+    private val _isRefreshingOnlineIndex = MutableStateFlow(false)
+    val isRefreshingOnlineIndex: StateFlow<Boolean> = _isRefreshingOnlineIndex.asStateFlow()
+
+    private val _isDownloadingOnlineProfile = MutableStateFlow(false)
+    val isDownloadingOnlineProfile: StateFlow<Boolean> = _isDownloadingOnlineProfile.asStateFlow()
+
+    private val onlineIndexCacheFile: File = File(application.filesDir, "autoeq_index_cache.tsv")
+
     private var sleepTimerUiJob: Job? = null
 
     init {
         OrbitEngineRepository.init(application)
         refreshSystemState()
+        viewModelScope.launch(Dispatchers.IO) {
+            val cached = AutoEqOnlineIndex.loadCachedEntries(onlineIndexCacheFile)
+            if (cached.isNotEmpty()) {
+                _onlineAutoEqEntries.value = cached
+            }
+        }
     }
 
     fun onAppResumed() {
@@ -203,6 +229,103 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBtCodecMode(mode: BluetoothCodecMode) {
         OrbitEngineRepository.setBtCodecMode(mode)
+    }
+
+    fun applyProtectionLevel(level: AudioProtectionLevel) {
+        val config = ProtectionLevelMapper.configFor(level)
+        OrbitEngineRepository.applyProtectionSettings(
+            trueHeadroomMode = config.trueHeadroomMode,
+            safeDspMode = config.safeDspMode,
+            manualPreampDb = config.manualPreampDb,
+            btCodecMode = config.btCodecMode,
+        )
+    }
+
+    fun saveCurrentDeviceDspBundle() {
+        OrbitEngineRepository.saveCurrentDeviceDspBundle()
+        val deviceName = uiState.value.connectedDevice.name.ifBlank {
+            getApplication<Application>().getString(R.string.device_speaker_default)
+        }
+        postStatusBanner(
+            getApplication<Application>().getString(R.string.device_bundle_saved_banner_fmt, deviceName),
+        )
+    }
+
+    fun clearCurrentDeviceDspBundle() {
+        OrbitEngineRepository.clearCurrentDeviceDspBundle()
+        val deviceName = uiState.value.connectedDevice.name.ifBlank {
+            getApplication<Application>().getString(R.string.device_speaker_default)
+        }
+        postStatusBanner(
+            getApplication<Application>().getString(R.string.device_bundle_cleared_banner_fmt, deviceName),
+        )
+    }
+
+    fun refreshOnlineAutoEqIndex() {
+        if (_isRefreshingOnlineIndex.value) return
+        _isRefreshingOnlineIndex.value = true
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AutoEqOnlineIndex.refreshIndexFromNetwork(onlineIndexCacheFile)
+            }
+            _isRefreshingOnlineIndex.value = false
+            when (result) {
+                is OnlineIndexRefreshResult.Success -> {
+                    _onlineAutoEqEntries.value = result.entries
+                    postStatusBanner(
+                        app.getString(R.string.autoeq_online_sync_ok_fmt, result.entries.size),
+                    )
+                }
+
+                is OnlineIndexRefreshResult.Error -> {
+                    postStatusBanner(app.getString(R.string.autoeq_online_sync_err))
+                }
+            }
+        }
+    }
+
+    fun importOnlineAutoEqEntry(entry: OnlineAutoEqEntry, onDone: (Boolean) -> Unit = {}) {
+        if (_isDownloadingOnlineProfile.value) return
+        val existing = uiState.value.settings.customHeadphoneProfiles.firstOrNull { it.id == entry.id }
+        if (existing != null) {
+            OrbitEngineRepository.selectCustomHeadphoneProfileForCurrentDevice(existing.id)
+            OrbitWidgetUpdater.requestUpdate(getApplication())
+            postStatusBanner(
+                getApplication<Application>().getString(R.string.autoeq_import_success_fmt, existing.name),
+            )
+            onDone(true)
+            return
+        }
+        _isDownloadingOnlineProfile.value = true
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AutoEqOnlineIndex.fetchProfileFromNetwork(entry)
+            }
+            _isDownloadingOnlineProfile.value = false
+            when (result) {
+                is OnlineProfileFetchResult.Success -> {
+                    val p = result.profile
+                    OrbitEngineRepository.importCustomHeadphoneProfile(
+                        name = p.name,
+                        gains31Db = p.gains31Db,
+                        extraHeadroomDb = p.extraHeadroomDb,
+                        sourceLabel = p.sourceLabel,
+                        assignToCurrentDevice = true,
+                        preferredId = p.id,
+                    )
+                    OrbitWidgetUpdater.requestUpdate(app)
+                    postStatusBanner(app.getString(R.string.autoeq_import_success_fmt, p.name))
+                    onDone(true)
+                }
+
+                is OnlineProfileFetchResult.Error -> {
+                    postStatusBanner(app.getString(R.string.autoeq_online_fetch_err))
+                    onDone(false)
+                }
+            }
+        }
     }
 
     fun setUserPeqEnabled(enabled: Boolean) {

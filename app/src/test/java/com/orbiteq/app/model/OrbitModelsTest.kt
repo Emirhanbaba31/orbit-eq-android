@@ -155,6 +155,9 @@ class OrbitModelsTest {
     @Test
     fun allModelDataClassesHaveFinalFieldsAndCopyImmutability() {
         val modelClasses = listOf(
+            DeviceDspBundle::class.java,
+            UserParametricBand::class.java,
+            TrackAcousticSignature::class.java,
             AppRule::class.java,
             TrackActivityEntry::class.java,
             CustomPreset::class.java,
