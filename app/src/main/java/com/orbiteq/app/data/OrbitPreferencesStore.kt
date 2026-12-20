@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.orbiteq.app.dsp.AppRuleResolver
@@ -134,6 +135,9 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val EAR_CALIBRATION_GAINS_JSON = stringPreferencesKey("ear_calibration_gains_json")
         val EAR_CALIBRATION_THRESHOLDS_JSON = stringPreferencesKey("ear_calibration_thresholds_json")
         val DEVICE_DSP_BUNDLES_JSON = stringPreferencesKey("device_dsp_bundles_json")
+        val DEVICE_BUNDLE_BASELINE_JSON = stringPreferencesKey("device_bundle_baseline_json")
+        val ACTIVE_BUNDLED_DEVICE_KEY = stringPreferencesKey("active_bundled_device_key")
+        val SLEEP_TIMER_END_MS = longPreferencesKey("sleep_timer_end_ms")
         val TRACK_ACOUSTIC_CACHE_JSON = stringPreferencesKey("track_acoustic_cache_json")
     }
 
@@ -200,6 +204,19 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.EAR_CALIBRATION_GAINS_JSON] = HistoryCodec.encodeFloatList(updated.earCalibrationGains31Db)
             prefs[Keys.EAR_CALIBRATION_THRESHOLDS_JSON] = HistoryCodec.encodeFloatList(updated.earCalibrationThresholdsDb)
             prefs[Keys.DEVICE_DSP_BUNDLES_JSON] = HistoryCodec.encodeDeviceDspBundles(updated.deviceDspBundles)
+            val baseline = updated.deviceBundleBaseline
+            if (baseline != null) {
+                prefs[Keys.DEVICE_BUNDLE_BASELINE_JSON] = HistoryCodec.encodeDeviceDspBundle(baseline)
+            } else {
+                prefs.remove(Keys.DEVICE_BUNDLE_BASELINE_JSON)
+            }
+            val activeBundleKey = updated.activeBundledDeviceKey?.trim()?.takeIf { it.isNotEmpty() }
+            if (activeBundleKey != null) {
+                prefs[Keys.ACTIVE_BUNDLED_DEVICE_KEY] = activeBundleKey
+            } else {
+                prefs.remove(Keys.ACTIVE_BUNDLED_DEVICE_KEY)
+            }
+            prefs[Keys.SLEEP_TIMER_END_MS] = updated.sleepTimerEndMs.coerceAtLeast(0L)
         }
 
         internal fun migrateMbcMode(mbcModeRaw: String?, legacyMbcEnabled: Boolean?): MbcMode {
@@ -287,6 +304,11 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 deviceDspBundles = HistoryCodec.decodeDeviceDspBundles(
                     prefs[Keys.DEVICE_DSP_BUNDLES_JSON],
                 ),
+                deviceBundleBaseline = HistoryCodec.decodeDeviceDspBundle(
+                    prefs[Keys.DEVICE_BUNDLE_BASELINE_JSON],
+                ),
+                activeBundledDeviceKey = prefs[Keys.ACTIVE_BUNDLED_DEVICE_KEY]?.trim()?.takeIf { it.isNotEmpty() },
+                sleepTimerEndMs = (prefs[Keys.SLEEP_TIMER_END_MS] ?: 0L).coerceAtLeast(0L),
             )
         }
 

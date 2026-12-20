@@ -1047,6 +1047,232 @@ class OrbitEngineRepositoryTest {
         assertTrue(s.nightModeEnabled)
     }
 
+    @Test
+    fun sleepTimerPersistsEndMsAndClearsPastTimestampOnLoad() = runBlocking {
+        // Past sleepTimerEndMs at load must be cleared immediately and never expire unexpectedly.
+        val pastGateway = FakeOrbitPersistenceGateway(
+            initialSettings = OrbitSettings(
+                powerEnabled = true,
+                sleepTimerEndMs = 1_000_000L,
+                appRules = AppRuleResolver.defaultAppRules(),
+            ),
+        )
+        OrbitEngineRepository.initForTesting(pastGateway, clockMs = { 2_000_000L })
+        OrbitEngineRepository.awaitInitialSettingsLoaded()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        assertFalse(OrbitEngineRepository.isSleepTimerExpired(2_000_000L))
+        assertEquals(0, OrbitEngineRepository.remainingSleepTimerSeconds(2_000_000L))
+        assertEquals(0L, OrbitEngineRepository.uiState.value.settings.sleepTimerEndMs)
+        assertEquals(0L, pastGateway.currentSettings().sleepTimerEndMs)
+        assertEquals(0, OrbitEngineRepository.telemetry.value.sleepTimerRemainingSec)
+
+        // Setting timer persists sleepTimerEndMs so process death keeps it.
+        OrbitEngineRepository.setSleepTimerMinutes(10, nowMs = 2_000_000L)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        assertEquals(2_600_000L, pastGateway.currentSettings().sleepTimerEndMs)
+        assertEquals(600, OrbitEngineRepository.telemetry.value.sleepTimerRemainingSec)
+
+        // Simulate process restart while timer is still in the future.
+        val restartedGateway = FakeOrbitPersistenceGateway(initialSettings = pastGateway.currentSettings())
+        OrbitEngineRepository.resetForTesting()
+        OrbitEngineRepository.initForTesting(restartedGateway, clockMs = { 2_300_000L })
+        OrbitEngineRepository.awaitInitialSettingsLoaded()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        assertEquals(2_600_000L, OrbitEngineRepository.uiState.value.settings.sleepTimerEndMs)
+        assertEquals(300, OrbitEngineRepository.remainingSleepTimerSeconds(2_300_000L))
+        assertEquals(300, OrbitEngineRepository.telemetry.value.sleepTimerRemainingSec)
+        assertFalse(OrbitEngineRepository.isSleepTimerExpired(2_300_000L))
+        assertTrue(OrbitEngineRepository.isSleepTimerExpired(2_600_000L))
+
+        // DataStore round-trip clamps negative values to 0L.
+        val mutablePrefs = mutablePreferencesOf()
+        OrbitPreferencesStore.encodeSettings(mutablePrefs, OrbitSettings(sleepTimerEndMs = -500L))
+        assertEquals(0L, OrbitPreferencesStore.decodeSettings(mutablePrefs).sleepTimerEndMs)
+    }
+
+    @Test
+    fun deviceBundleColdStartAppliesOnceRestoresBaselineAndPersistsUserEdits() = runBlocking {
+        val q30 = ConnectedOutputDevice(
+            name = "Soundcore Life Q30",
+            isBluetooth = true,
+            isSpeaker = false,
+            isSoundcoreQ30 = true,
+        )
+        val speaker = ConnectedOutputDevice(
+            name = "Phone Speaker",
+            isBluetooth = false,
+            isSpeaker = true,
+        )
+        val q30Bundle = com.orbiteq.app.model.DeviceDspBundle(
+            safeDspMode = true,
+            btCodecMode = com.orbiteq.app.model.BluetoothCodecMode.AAC_SBC,
+            manualPreampDb = -2.0f,
+            autoProfileEnabled = true,
+            nightModeEnabled = true,
+            trueHeadroomMode = true,
+        )
+        val settingsGate = CompletableDeferred<Unit>()
+        val gateway = FakeOrbitPersistenceGateway(
+            initialSettings = OrbitSettings(
+                safeDspMode = false,
+                btCodecMode = com.orbiteq.app.model.BluetoothCodecMode.OFF,
+                manualPreampDb = -0.5f,
+                autoProfileEnabled = false,
+                nightModeEnabled = false,
+                trueHeadroomMode = false,
+                deviceDspBundles = mapOf("soundcore life q30" to q30Bundle),
+                appRules = AppRuleResolver.defaultAppRules(),
+            ),
+            settingsEmissionGate = settingsGate,
+        )
+
+        OrbitEngineRepository.initForTesting(gateway)
+        // Cold start: device connected BEFORE DataStore emits initial settings.
+        OrbitEngineRepository.updateConnectedDevice(q30)
+        assertFalse(OrbitEngineRepository.uiState.value.settings.safeDspMode)
+
+        // Release initial settings load — Q30 bundle must apply once and baseline captured.
+        settingsGate.complete(Unit)
+        OrbitEngineRepository.awaitInitialSettingsLoaded()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        var s = OrbitEngineRepository.uiState.value.settings
+        assertTrue(s.safeDspMode)
+        assertEquals(-2.0f, s.manualPreampDb, 0.001f)
+        assertEquals(com.orbiteq.app.model.BluetoothCodecMode.AAC_SBC, s.btCodecMode)
+        assertTrue(s.autoProfileEnabled)
+        assertTrue(s.nightModeEnabled)
+        assertTrue(s.trueHeadroomMode)
+        assertEquals("soundcore life q30", s.activeBundledDeviceKey)
+        assertEquals(-0.5f, s.deviceBundleBaseline!!.manualPreampDb, 0.001f)
+
+        // User edits while on bundled device update Q30's saved bundle in place without altering baseline.
+        OrbitEngineRepository.setManualPreampDb(-3.0f)
+        OrbitEngineRepository.setNightModeEnabled(false)
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        // Leaving bundled device for unbundled speaker restores original baseline settings.
+        OrbitEngineRepository.updateConnectedDevice(speaker)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        s = OrbitEngineRepository.uiState.value.settings
+        assertFalse(s.safeDspMode)
+        assertEquals(-0.5f, s.manualPreampDb, 0.001f)
+        assertEquals(com.orbiteq.app.model.BluetoothCodecMode.OFF, s.btCodecMode)
+        assertFalse(s.autoProfileEnabled)
+        assertFalse(s.nightModeEnabled)
+        assertFalse(s.trueHeadroomMode)
+        assertNull(s.deviceBundleBaseline)
+        assertNull(s.activeBundledDeviceKey)
+
+        // Reconnecting Q30 restores the user's edited bundle values (-3.0 dB, night=false).
+        OrbitEngineRepository.updateConnectedDevice(q30)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        s = OrbitEngineRepository.uiState.value.settings
+        assertEquals(-3.0f, s.manualPreampDb, 0.001f)
+        assertFalse(s.nightModeEnabled)
+        assertTrue(s.safeDspMode)
+
+        // Simulate restart directly onto unbundled speaker while Q30 baseline is persisted.
+        val restartGate = CompletableDeferred<Unit>()
+        val restartGateway = FakeOrbitPersistenceGateway(
+            initialSettings = gateway.currentSettings(),
+            settingsEmissionGate = restartGate,
+        )
+        OrbitEngineRepository.resetForTesting()
+        OrbitEngineRepository.initForTesting(restartGateway)
+        OrbitEngineRepository.updateConnectedDevice(speaker)
+        restartGate.complete(Unit)
+        OrbitEngineRepository.awaitInitialSettingsLoaded()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        val afterRestart = OrbitEngineRepository.uiState.value.settings
+        assertEquals(-0.5f, afterRestart.manualPreampDb, 0.001f)
+        assertFalse(afterRestart.safeDspMode)
+        assertNull(afterRestart.deviceBundleBaseline)
+        assertNull(afterRestart.activeBundledDeviceKey)
+
+        // Verify baseline & active key survive DataStore encode/decode.
+        val mutablePrefs = mutablePreferencesOf()
+        OrbitPreferencesStore.encodeSettings(mutablePrefs, gateway.currentSettings())
+        val decoded = OrbitPreferencesStore.decodeSettings(mutablePrefs)
+        assertEquals(gateway.currentSettings().deviceBundleBaseline, decoded.deviceBundleBaseline)
+        assertEquals(gateway.currentSettings().activeBundledDeviceKey, decoded.activeBundledDeviceKey)
+    }
+
+    @Test
+    fun ephemeralBypassOverrideNeverPersistsAndRespectsBlindAbAndEarCalibrationRules() = runBlocking {
+        val gateway = FakeOrbitPersistenceGateway(
+            initialSettings = OrbitSettings(
+                powerEnabled = true,
+                bypassed = false,
+                loudnessMatchedBypass = true,
+                appRules = AppRuleResolver.defaultAppRules(),
+            ),
+        )
+        OrbitEngineRepository.initForTesting(gateway)
+        OrbitEngineRepository.awaitInitialSettingsLoaded()
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        // Blind A/B enables bypass temporarily and hides bypass indicators without persisting.
+        OrbitEngineRepository.setBypassOverride(
+            source = com.orbiteq.app.model.BypassOverrideSource.BLIND_AB,
+            bypassed = true,
+            disableLoudnessMatch = false,
+            hideBypassIndicators = true,
+        )
+        OrbitEngineRepository.flushPersistenceForTesting()
+        assertFalse(OrbitEngineRepository.uiState.value.settings.bypassed)
+        assertFalse(gateway.currentSettings().bypassed)
+        assertTrue(OrbitEngineRepository.effectiveBypass(settingsBypassed = false, autoBypassedByRule = false))
+        assertTrue(OrbitEngineRepository.isBypassIndicatorsHidden())
+        assertFalse(OrbitEngineRepository.isLoudnessMatchSuppressed())
+
+        // Ear calibration forces bypass without loudness match and takes precedence over Blind A/B.
+        OrbitEngineRepository.setBypassOverride(
+            source = com.orbiteq.app.model.BypassOverrideSource.EAR_CALIBRATION,
+            bypassed = true,
+            disableLoudnessMatch = true,
+            hideBypassIndicators = false,
+        )
+        assertTrue(OrbitEngineRepository.effectiveBypass(settingsBypassed = false, autoBypassedByRule = false))
+        assertFalse(OrbitEngineRepository.isBypassIndicatorsHidden())
+        assertTrue(OrbitEngineRepository.isLoudnessMatchSuppressed())
+        assertFalse(gateway.currentSettings().bypassed)
+
+        // Clearing Ear Calibration falls back to active Blind A/B override.
+        OrbitEngineRepository.clearBypassOverride(com.orbiteq.app.model.BypassOverrideSource.EAR_CALIBRATION)
+        assertTrue(OrbitEngineRepository.isBypassIndicatorsHidden())
+        assertFalse(OrbitEngineRepository.isLoudnessMatchSuppressed())
+
+        // Clearing Blind A/B restores exact prior persisted bypass state (false).
+        OrbitEngineRepository.clearBypassOverride(com.orbiteq.app.model.BypassOverrideSource.BLIND_AB)
+        assertNull(OrbitEngineRepository.bypassOverride.value)
+        assertFalse(OrbitEngineRepository.effectiveBypass(settingsBypassed = false, autoBypassedByRule = false))
+        assertFalse(OrbitEngineRepository.isBypassIndicatorsHidden())
+        assertFalse(OrbitEngineRepository.isLoudnessMatchSuppressed())
+        assertFalse(gateway.currentSettings().bypassed)
+    }
+
+    @Test
+    fun updateTelemetryEmitsDedicatedFlowWithoutMutatingUiState() = runBlocking {
+        val gateway = FakeOrbitPersistenceGateway()
+        OrbitEngineRepository.initForTesting(gateway)
+        OrbitEngineRepository.flushPersistenceForTesting()
+
+        val uiStateBefore = OrbitEngineRepository.uiState.value
+        val sample = LiveAudioTelemetry(
+            engineStatus = EngineStatus.AUTO_FFT_LOCKED,
+            preampAttenuationDb = -2.4f,
+            dominantSpectralTag = "Vocal",
+        )
+        OrbitEngineRepository.updateTelemetry(sample)
+
+        assertEquals(sample, OrbitEngineRepository.telemetry.value)
+        assertEquals(uiStateBefore, OrbitEngineRepository.uiState.value)
+    }
+
     private class FakeOrbitPersistenceGateway(
         initialSettings: OrbitSettings = OrbitSettings(appRules = AppRuleResolver.defaultAppRules()),
         initialHistory: List<TrackActivityEntry> = emptyList(),

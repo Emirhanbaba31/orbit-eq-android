@@ -1,36 +1,25 @@
 package com.orbiteq.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -48,7 +38,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AudioTestMode
@@ -56,9 +45,8 @@ import com.orbiteq.app.dsp.AudioTestWaveforms
 import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.service.HeadphoneAudioTestPlayer
 import com.orbiteq.app.ui.OrbitStatusChip
-import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.theme.LocalOrbitColors
-import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
+import com.orbiteq.app.ui.theme.ReadoutStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -113,41 +101,28 @@ fun HeadphoneTestDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = RoundedCornerShape(20.dp),
+        shape = PlaneShape,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Text(
+                    text = stringResource(R.string.tool_test_dialog_title),
                     modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = OrbitIcons.Headphones,
-                        contentDescription = null,
-                        tint = colors.ionAccent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.tool_test_dialog_title),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 OrbitStatusChip(
                     text = if (testState.isPlaying) {
                         stringResource(R.string.tool_test_playing_badge)
                     } else {
                         stringResource(R.string.tool_test_idle_badge)
                     },
-                    accentColor = if (testState.isPlaying) colors.liveAudioPrimary else colors.textMuted,
+                    accentColor = if (testState.isPlaying) colors.primaryAccent else colors.textMuted,
                 )
             }
         },
@@ -160,130 +135,93 @@ fun HeadphoneTestDialog(
             ) {
                 Text(
                     text = stringResource(R.string.tool_test_dialog_desc),
-                    style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
                 )
 
-                // Live Frequency & Sweep Monitor
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (testState.isPlaying) colors.borderActive else colors.borderHairline,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                HorizontalDivider(color = colors.borderHairline)
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = freqReadout,
-                                style = SpaceMonoTabularStyle.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (testState.isPlaying) colors.ionAccent else colors.textSecondary,
-                                ),
-                            )
-                            if (showTrimAction) {
-                                Text(
-                                    text = stringResource(R.string.tool_test_nearest_band_fmt, nearestBandLabel),
-                                    style = SpaceMonoTabularStyle.copy(
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textMuted,
-                                    ),
-                                )
-                            }
-                        }
-
-                        if (isSweepMode && testState.isPlaying) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(colors.gridMinor),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(testState.sweepProgress.coerceIn(0.02f, 1f))
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(colors.ionAccent),
-                                )
-                            }
-                        }
-
+                        Text(
+                            text = freqReadout,
+                            style = ReadoutStyle.copy(
+                                fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = if (testState.isPlaying) colors.primaryAccent else colors.textSecondary,
+                        )
                         if (showTrimAction) {
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onTrimBand(nearestBandIdx, -2.0f)
-                                    lastTrimmedBandLabel = nearestBandLabel
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 42.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, colors.borderActive),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.tool_test_trim_band_fmt, nearestBandLabel),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 12.sp,
-                                        color = colors.ionAccent,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        lastTrimmedBandLabel?.let { band ->
                             Text(
-                                text = stringResource(R.string.tool_test_trimmed_feedback_fmt, band),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 11.sp,
-                                    color = colors.liveAudioPrimary,
-                                ),
+                                text = stringResource(R.string.tool_test_nearest_band_fmt, nearestBandLabel),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
                             )
                         }
                     }
+
+                    if (isSweepMode && testState.isPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(colors.gridMajor),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(testState.sweepProgress.coerceIn(0.02f, 1f))
+                                    .background(colors.primaryAccent),
+                            )
+                        }
+                    }
+
+                    if (showTrimAction) {
+                        WordButton(
+                            text = stringResource(R.string.tool_test_trim_band_fmt, nearestBandLabel),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTrimBand(nearestBandIdx, -2.0f)
+                                lastTrimmedBandLabel = nearestBandLabel
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    lastTrimmedBandLabel?.let { band ->
+                        Text(
+                            text = stringResource(R.string.tool_test_trimmed_feedback_fmt, band),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.primaryAccent,
+                        )
+                    }
                 }
 
-                // Channel Balance Test (L / Stereo / R)
+                HorizontalDivider(color = colors.borderHairline)
+
                 Text(
                     text = stringResource(R.string.tool_test_section_channels),
-                    style = SpaceMonoTabularStyle.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMuted,
-                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TestModeChip(
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    TestModeWord(
                         label = stringResource(R.string.tool_test_left),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.LEFT_CHANNEL,
                         onClick = { toggleTest(AudioTestMode.LEFT_CHANNEL, 440f) },
                         modifier = Modifier.weight(1f),
                     )
-                    TestModeChip(
+                    TestModeWord(
                         label = stringResource(R.string.tool_test_stereo),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.STEREO_TONE,
                         onClick = { toggleTest(AudioTestMode.STEREO_TONE, selectedProbeHz) },
                         modifier = Modifier.weight(1f),
                     )
-                    TestModeChip(
+                    TestModeWord(
                         label = stringResource(R.string.tool_test_right),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.RIGHT_CHANNEL,
                         onClick = { toggleTest(AudioTestMode.RIGHT_CHANNEL, 440f) },
@@ -291,54 +229,43 @@ fun HeadphoneTestDialog(
                     )
                 }
 
-                // Crackle / Rattle Sweeps & Pink Noise
                 Text(
                     text = stringResource(R.string.tool_test_section_sweeps),
-                    style = SpaceMonoTabularStyle.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMuted,
-                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TestModeChip(
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    TestModeWord(
                         label = stringResource(R.string.tool_test_bass_sweep),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.BASS_SWEEP,
                         onClick = { toggleTest(AudioTestMode.BASS_SWEEP) },
                         modifier = Modifier.weight(1f),
                     )
-                    TestModeChip(
+                    TestModeWord(
                         label = stringResource(R.string.tool_test_full_sweep),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.FULL_SWEEP,
                         onClick = { toggleTest(AudioTestMode.FULL_SWEEP) },
                         modifier = Modifier.weight(1f),
                     )
                 }
-                TestModeChip(
+                TestModeWord(
                     label = stringResource(R.string.tool_test_pink_noise),
                     active = testState.isPlaying && testState.activeMode == AudioTestMode.PINK_NOISE,
                     onClick = { toggleTest(AudioTestMode.PINK_NOISE) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+                HorizontalDivider(color = colors.borderHairline)
 
-                // Quick Frequency Probes
                 Text(
                     text = stringResource(R.string.tool_test_section_probes),
-                    style = SpaceMonoTabularStyle.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMuted,
-                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     AudioTestWaveforms.QUICK_PROBE_FREQUENCIES_HZ.forEach { hz ->
                         val hzFloat = hz.toFloat()
@@ -346,32 +273,14 @@ fun HeadphoneTestDialog(
                         val active = testState.isPlaying &&
                             testState.activeMode == AudioTestMode.STEREO_TONE &&
                             testState.fixedFreqHz.roundToInt() == hz
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) colors.primaryAccent else colors.surface)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (active) colors.borderActive else colors.borderHairline,
-                                    shape = RoundedCornerShape(10.dp),
-                                )
-                                .clickable(role = Role.Button) {
-                                    selectedProbeHz = hzFloat
-                                    toggleTest(AudioTestMode.STEREO_TONE, hzFloat)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                style = SpaceMonoTabularStyle.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (active) colors.onPrimaryAccent else colors.textSecondary,
-                                ),
-                            )
-                        }
+                        TestModeWord(
+                            label = label,
+                            active = active,
+                            onClick = {
+                                selectedProbeHz = hzFloat
+                                toggleTest(AudioTestMode.STEREO_TONE, hzFloat)
+                            },
+                        )
                     }
                 }
             }
@@ -384,6 +293,7 @@ fun HeadphoneTestDialog(
                         player.stop()
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
+                    shape = PlaneShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.danger,
                         contentColor = colors.onPrimaryAccent,
@@ -394,24 +304,20 @@ fun HeadphoneTestDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            WordButton(
+                text = stringResource(R.string.tool_test_close),
                 onClick = {
                     player.stop()
                     onDismiss()
                 },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.tool_test_close),
-                    color = colors.textSecondary,
-                )
-            }
+                color = colors.textSecondary,
+            )
         },
     )
 }
 
 @Composable
-private fun TestModeChip(
+private fun TestModeWord(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
@@ -420,25 +326,26 @@ private fun TestModeChip(
     val colors = LocalOrbitColors.current
     Box(
         modifier = modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) colors.primaryAccent else colors.surface)
-            .border(
-                width = 1.dp,
-                color = if (active) colors.borderActive else colors.borderHairline,
-                shape = RoundedCornerShape(12.dp),
-            )
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .drawBehind {
+                drawLine(
+                    color = if (active) colors.primaryAccent else colors.gridMajor,
+                    start = Offset(0f, size.height - 2.dp.toPx()),
+                    end = Offset(size.width, size.height - 2.dp.toPx()),
+                    strokeWidth = if (active) 3.dp.toPx() else 1.dp.toPx(),
+                )
+            }
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = SpaceMonoTabularStyle.copy(
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (active) colors.onPrimaryAccent else colors.textPrimary,
+            style = ReadoutStyle.copy(
+                fontSize = MaterialTheme.typography.labelMedium.fontSize,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
             ),
+            color = if (active) colors.primaryAccent else colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

@@ -1,48 +1,30 @@
 package com.orbiteq.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -53,8 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -65,31 +45,36 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AudioProtectionLevel
-import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.EngineStatus
+import com.orbiteq.app.model.EphemeralBypassOverride
+import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.UserParametricBand
-import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
+import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.EarCalibrationDialog
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
-import com.orbiteq.app.ui.components.HybridBandFader
 import com.orbiteq.app.ui.components.ParametricEqEditorDialog
+import com.orbiteq.app.ui.components.PlaneShape
+import com.orbiteq.app.ui.components.TelBank
+import com.orbiteq.app.ui.components.TelSlider
+import com.orbiteq.app.ui.components.TiniSection
+import com.orbiteq.app.ui.components.WordButton
+import com.orbiteq.app.ui.components.WordChoiceRow
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.modeDisplayName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
-import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
+import com.orbiteq.app.ui.theme.ReadoutStyle
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -123,6 +108,7 @@ fun MixerScreen(
     onTrueHeadroomChange: (Boolean) -> Unit,
     onSafeDspModeChange: (Boolean) -> Unit = {},
     onManualPreampChange: (Float) -> Unit = {},
+    onReportCrackle: () -> Unit = {},
     onToneTiltChange: (Float) -> Unit = {},
     onVocalClarityChange: (Float) -> Unit = {},
     onNightModeChange: (Boolean) -> Unit = {},
@@ -143,8 +129,11 @@ fun MixerScreen(
     onDeletePreset: (String) -> Unit,
     onApplyProtectionLevel: (AudioProtectionLevel) -> Unit = {},
     onOpenBlindAbTest: () -> Unit = {},
+    telemetryFlow: StateFlow<LiveAudioTelemetry>? = null,
+    bypassOverride: EphemeralBypassOverride? = null,
+    onEnterCalibrationBypass: () -> Unit = {},
+    onExitCalibrationBypass: () -> Unit = {},
 ) {
-    val colors = LocalOrbitColors.current
     val haptic = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
@@ -155,11 +144,12 @@ fun MixerScreen(
     val hasAnyTrim = remember(uiState.settings.manualTrimsDb) {
         uiState.settings.manualTrimsDb.any { abs(it) > 0.05f }
     }
-    val effectiveBypass = uiState.settings.bypassed || uiState.autoBypassedByRule
-    val isLiveProcessing = uiState.settings.powerEnabled &&
-        !effectiveBypass &&
-        uiState.telemetry.engineStatus != EngineStatus.IDLE &&
-        uiState.telemetry.engineStatus != EngineStatus.BYPASSED
+    val hideBypassIndicators = bypassOverride?.hideBypassIndicators == true
+    val effectiveBypass = if (hideBypassIndicators) {
+        false
+    } else {
+        bypassOverride?.bypassed ?: (uiState.settings.bypassed || uiState.autoBypassedByRule)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -167,22 +157,23 @@ fun MixerScreen(
             .widthIn(max = 720.dp)
             .testTag("mixer_list"),
         contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            start = contentPadding.calculateStartPadding(layoutDirection) + 20.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 20.dp,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         item(key = "ten_band_fader_bank") {
-            OrbitGlassCard(
-                highlighted = isLiveProcessing,
-                cornerRadius = 18.dp,
-                contentPadding = PaddingValues(14.dp),
-            ) {
+            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
+            val isLiveProcessing = uiState.settings.powerEnabled &&
+                !effectiveBypass &&
+                telemetry.engineStatus != EngineStatus.IDLE &&
+                (hideBypassIndicators || telemetry.engineStatus != EngineStatus.BYPASSED)
+            TiniSection(highlighted = isLiveProcessing) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
@@ -192,82 +183,42 @@ fun MixerScreen(
                         SectionLabelText(text = stringResource(R.string.mixer_section_faders))
                         Text(
                             text = stringResource(R.string.mixer_fader_hint),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = colors.textSecondary,
-                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalOrbitColors.current.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    OutlinedButton(
+                    SectionActionText(
+                        text = stringResource(R.string.mixer_reset_trims),
+                        enabled = hasAnyTrim,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onResetTrims()
                         },
-                        enabled = hasAnyTrim,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (hasAnyTrim) colors.borderActive else colors.borderHairline,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = OrbitIcons.Reset,
-                            contentDescription = null,
-                            tint = if (hasAnyTrim) colors.ionAccent else colors.textMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.mixer_reset_trims),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 12.sp,
-                                color = if (hasAnyTrim) colors.textPrimary else colors.textMuted,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val faderWidth = ((maxWidth - 20.dp) / 10f).coerceAtLeast(48.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        PleasureProfiles.ISO_LABELS.forEachIndexed { index, label ->
-                            val liveDb = if (isLiveProcessing) {
-                                uiState.telemetry.liveEqCurveDb.getOrElse(index) { 0f }
-                            } else {
-                                0f
-                            }
-                            val trimDb = uiState.settings.manualTrimsDb.getOrElse(index) { 0f }
-                            HybridBandFader(
-                                freqLabel = label,
-                                liveTotalDb = liveDb,
-                                manualTrimDb = trimDb,
-                                onTrimChange = { nextDb -> onBandTrimChange(index, nextDb) },
-                                enabled = true,
-                                modifier = Modifier
-                                    .width(faderWidth)
-                                    .height(236.dp),
-                            )
-                        }
-                    }
-                }
+                TelBank(
+                    spectrumBins36 = telemetry.spectrumBins36,
+                    liveCurveDb = telemetry.liveEqCurveDb,
+                    trimsDb = uiState.settings.manualTrimsDb,
+                    sounding = isLiveProcessing,
+                    onTrimChange = onBandTrimChange,
+                    modifier = Modifier.padding(top = 12.dp),
+                    rowHeight = 48.dp,
+                )
             }
         }
 
         item(key = "limiter_preamp_card") {
+            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
+            val isLiveProcessing = uiState.settings.powerEnabled &&
+                !effectiveBypass &&
+                telemetry.engineStatus != EngineStatus.IDLE &&
+                (hideBypassIndicators || telemetry.engineStatus != EngineStatus.BYPASSED)
             LimiterPreampCard(
-                preampAttenuationDb = uiState.telemetry.preampAttenuationDb,
+                preampAttenuationDb = telemetry.preampAttenuationDb,
                 isLiveProcessing = isLiveProcessing,
                 bluetoothProtected = uiState.connectedDevice.isBluetooth,
                 trueHeadroomMode = uiState.settings.trueHeadroomMode,
@@ -280,10 +231,12 @@ fun MixerScreen(
                 onSubsonicFilterChange = onSubsonicFilterChange,
                 onSafeDspModeChange = onSafeDspModeChange,
                 onManualPreampChange = onManualPreampChange,
+                onReportCrackle = onReportCrackle,
             )
         }
 
         item(key = "clarity_psychoacoustics_card") {
+            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
             ClarityPsychoacousticsCard(
                 userPeqEnabled = uiState.settings.userPeqEnabled,
                 peqBandCount = uiState.settings.userParametricBands.count { it.enabled },
@@ -291,8 +244,8 @@ fun MixerScreen(
                 hasSavedEarCalibration = uiState.settings.earCalibrationGains31Db.size == 31,
                 btCodecMode = uiState.settings.btCodecMode,
                 isBluetoothConnected = uiState.connectedDevice.isBluetooth,
-                btCodecTrebleGuardActive = uiState.telemetry.btCodecTrebleGuardActive,
-                activeBtCodec = uiState.telemetry.activeBtCodec,
+                btCodecTrebleGuardActive = telemetry.btCodecTrebleGuardActive,
+                activeBtCodec = telemetry.activeBtCodec,
                 onOpenPeqEditor = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showPeqDialog = true
@@ -311,8 +264,9 @@ fun MixerScreen(
         }
 
         item(key = "audio_tools_card") {
+            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
             AudioToolsCard(
-                sleepTimerRemainingSec = uiState.telemetry.sleepTimerRemainingSec,
+                sleepTimerRemainingSec = telemetry.sleepTimerRemainingSec,
                 onOpenHeadphoneTest = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showHeadphoneTestDialog = true
@@ -423,6 +377,32 @@ fun MixerScreen(
             onSaveCalibration = onSaveEarCalibration,
             onClearCalibration = onClearEarCalibration,
             onDismiss = { showEarCalibrationDialog = false },
+            onEnterCalibrationBypass = onEnterCalibrationBypass,
+            onExitCalibrationBypass = onExitCalibrationBypass,
+        )
+    }
+}
+
+@Composable
+internal fun SectionActionText(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalOrbitColors.current
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) colors.primaryAccent else colors.textMuted,
+            maxLines = 1,
         )
     }
 }
@@ -445,51 +425,36 @@ private fun MbcPunchCard(
         MbcMode.PUNCHY to stringResource(R.string.mbc_mode_punchy),
     )
 
-    OrbitGlassCard(highlighted = isActive) {
+    TiniSection(highlighted = isActive) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = OrbitIcons.SparkBolt,
-                contentDescription = null,
-                tint = if (isActive) colors.ionAccent else colors.textMuted,
-                modifier = Modifier.size(22.dp),
-            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.dsp_mbc_title),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = colors.textPrimary,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                SectionLabelText(text = stringResource(R.string.dsp_mbc_title))
                 Text(
                     text = stringResource(R.string.dsp_mbc_desc),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = colors.textSecondary,
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             OrbitStatusChip(
                 text = statusChipText,
-                accentColor = if (isActive) colors.ionAccent else colors.textMuted,
+                accentColor = if (isActive) colors.primaryAccent else colors.textMuted,
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        SegmentedOptionRow(
+        WordChoiceRow(
             options = options,
             selectedOption = mbcMode,
             onSelect = onMbcModeChange,
+            modifier = Modifier.padding(top = 10.dp),
             optionTestTag = { mode -> "mbc_mode_${mode.name.lowercase(Locale.ROOT)}" },
         )
     }
@@ -520,10 +485,10 @@ private fun ChannelBalanceCard(
     }
     val balanceTitle = stringResource(R.string.dsp_balance_title)
 
-    OrbitGlassCard(highlighted = !isCentered) {
+    TiniSection(highlighted = !isCentered) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
@@ -533,83 +498,59 @@ private fun ChannelBalanceCard(
                 SectionLabelText(text = balanceTitle)
                 Text(
                     text = stringResource(R.string.dsp_balance_desc),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = colors.textSecondary,
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            OutlinedButton(
+            SectionActionText(
+                text = stringResource(R.string.dsp_balance_reset),
+                enabled = !isCentered,
                 onClick = {
                     dragBalance = null
                     lastEmittedBalance = 0f
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onChannelBalanceChange(0f)
                 },
-                enabled = !isCentered,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (!isCentered) colors.borderActive else colors.borderHairline,
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = OrbitIcons.Reset,
-                    contentDescription = null,
-                    tint = if (!isCentered) colors.ionAccent else colors.textMuted,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.dsp_balance_reset),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.sp,
-                        color = if (!isCentered) colors.textPrimary else colors.textMuted,
-                    ),
-                    maxLines = 1,
-                )
-            }
+            )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "L",
-                style = SpaceMonoTabularStyle.copy(
-                    fontSize = 11.sp,
+                style = ReadoutStyle.copy(
+                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     fontWeight = FontWeight.Bold,
-                    color = if (displayBalance < 0f) colors.ionAccent else colors.textMuted,
                 ),
+                color = if (displayBalance < 0f) colors.primaryAccent else colors.textMuted,
             )
             Text(
                 text = readoutText,
-                style = SpaceMonoTabularStyle.copy(
-                    fontSize = 12.sp,
+                style = ReadoutStyle.copy(
+                    fontSize = MaterialTheme.typography.titleSmall.fontSize,
                     fontWeight = FontWeight.Bold,
-                    color = if (!isCentered) colors.ionAccent else colors.textSecondary,
                 ),
+                color = if (!isCentered) colors.primaryAccent else colors.textSecondary,
                 maxLines = 1,
             )
             Text(
                 text = "R",
-                style = SpaceMonoTabularStyle.copy(
-                    fontSize = 11.sp,
+                style = ReadoutStyle.copy(
+                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     fontWeight = FontWeight.Bold,
-                    color = if (displayBalance > 0f) colors.ionAccent else colors.textMuted,
                 ),
+                color = if (displayBalance > 0f) colors.primaryAccent else colors.textMuted,
             )
         }
 
-        Slider(
+        TelSlider(
             value = displayBalance,
             onValueChange = { raw ->
                 val snapped = snapAndQuantizeChannelBalance(raw)
@@ -622,23 +563,12 @@ private fun ChannelBalanceCard(
                     onChannelBalanceChange(snapped)
                 }
             },
-            onValueChangeFinished = {
-                dragBalance = null
-            },
+            onValueChangeFinished = { dragBalance = null },
             valueRange = -1.0f..1.0f,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .semantics {
-                    contentDescription = "$balanceTitle $readoutText"
-                },
-            colors = SliderDefaults.colors(
-                thumbColor = colors.textPrimary,
-                activeTrackColor = colors.primaryAccent,
-                inactiveTrackColor = colors.gridMajor,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-            ),
+                .semantics { contentDescription = "$balanceTitle $readoutText" },
         )
     }
 }
@@ -648,89 +578,37 @@ private fun ResponseSpeedCard(
     selectedSpeed: ResponseSpeed,
     onSelectSpeed: (ResponseSpeed) -> Unit,
 ) {
-    val colors = LocalOrbitColors.current
     val options = listOf(
         ResponseSpeed.CHILL to stringResource(R.string.speed_chill),
         ResponseSpeed.BALANCED to stringResource(R.string.speed_balanced),
         ResponseSpeed.REACTIVE to stringResource(R.string.speed_reactive),
     )
 
-    OrbitGlassCard {
+    TiniSection {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SectionLabelText(text = stringResource(R.string.dsp_speed_title))
+            SectionLabelText(
+                text = stringResource(R.string.dsp_speed_title),
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 text = stringResource(R.string.dsp_speed_hint),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = colors.textSecondary,
-                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalOrbitColors.current.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        SegmentedOptionRow(
+        WordChoiceRow(
             options = options,
             selectedOption = selectedSpeed,
             onSelect = onSelectSpeed,
+            modifier = Modifier.padding(top = 10.dp),
         )
-    }
-}
-
-@Composable
-internal fun <T> SegmentedOptionRow(
-    options: List<Pair<T, String>>,
-    selectedOption: T,
-    onSelect: (T) -> Unit,
-    optionTestTag: ((T) -> String)? = null,
-    minHeight: Dp = 48.dp,
-) {
-    val colors = LocalOrbitColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.borderHairline, RoundedCornerShape(14.dp))
-            .padding(4.dp)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEach { (option, label) ->
-            val selected = option == selectedOption
-            val tagModifier = optionTestTag?.let { Modifier.testTag(it(option)) } ?: Modifier
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = minHeight)
-                    .then(tagModifier)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) colors.primaryAccent else Color.Transparent)
-                    .selectable(
-                        selected = selected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(option) },
-                    )
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = SpaceMonoTabularStyle.copy(
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (selected) colors.onPrimaryAccent else colors.textSecondary,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -744,10 +622,10 @@ private fun CustomPresetsCard(
     val colors = LocalOrbitColors.current
     val deleteCd = stringResource(R.string.preset_delete_cd)
 
-    OrbitGlassCard {
+    TiniSection {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionLabelText(
@@ -755,107 +633,65 @@ private fun CustomPresetsCard(
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
             )
-            Button(
+            WordButton(
+                text = stringResource(R.string.preset_save_btn),
                 onClick = onOpenSaveDialog,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryAccent,
-                    contentColor = colors.onPrimaryAccent,
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = OrbitIcons.Save,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.preset_save_btn),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.sp,
-                    ),
-                    maxLines = 1,
-                )
-            }
+            )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         if (presets.isEmpty()) {
             Text(
                 text = stringResource(R.string.preset_empty),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = colors.textSecondary,
-                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(top = 6.dp),
             )
         } else {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    items = presets,
-                    key = { it.id },
-                ) { preset ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, colors.borderHairline),
+            Column(modifier = Modifier.padding(top = 6.dp)) {
+                presets.forEachIndexed { index, preset ->
+                    if (index > 0) HorizontalDivider(color = colors.borderHairline)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(role = Role.Button, onClick = { onApplyPreset(preset) })
+                                .padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClick = { onApplyPreset(preset) },
-                                    )
-                                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = preset.name,
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textPrimary,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${modeDisplayName(preset.mode)} · ${preset.intensity}%",
-                                    style = SpaceMonoTabularStyle.copy(
-                                        fontSize = 10.sp,
-                                        color = colors.ionAccent,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClick = { onDeletePreset(preset) },
-                                    )
-                                    .semantics {
-                                        contentDescription = "$deleteCd ${preset.name}"
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = OrbitIcons.Delete,
-                                    contentDescription = null,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            Text(
+                                text = preset.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${modeDisplayName(preset.mode)} · ${preset.intensity}%",
+                                style = ReadoutStyle.copy(
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                ),
+                                color = colors.primaryAccent,
+                                maxLines = 1,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clickable(role = Role.Button, onClick = { onDeletePreset(preset) })
+                                .semantics { contentDescription = "$deleteCd ${preset.name}" },
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Icon(
+                                imageVector = OrbitIcons.Delete,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
@@ -878,13 +714,12 @@ private fun SavePresetDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = RoundedCornerShape(20.dp),
+        shape = PlaneShape,
         title = {
             Text(
                 text = stringResource(R.string.preset_dialog_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = colors.textPrimary,
-                ),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary,
             )
         },
         text = {
@@ -902,9 +737,9 @@ private fun SavePresetDialog(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.textPrimary,
                     unfocusedTextColor = colors.textPrimary,
-                    focusedBorderColor = colors.ionAccent,
+                    focusedBorderColor = colors.primaryAccent,
                     unfocusedBorderColor = colors.borderHairline,
-                    cursorColor = colors.ionAccent,
+                    cursorColor = colors.primaryAccent,
                 ),
             )
         },
@@ -913,6 +748,7 @@ private fun SavePresetDialog(
                 onClick = { onSave(nameInput.trim()) },
                 enabled = canSave,
                 modifier = Modifier.heightIn(min = 48.dp),
+                shape = PlaneShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
                     contentColor = colors.onPrimaryAccent,
@@ -922,15 +758,11 @@ private fun SavePresetDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            WordButton(
+                text = stringResource(R.string.preset_dialog_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.preset_dialog_cancel),
-                    color = colors.textSecondary,
-                )
-            }
+                color = colors.textSecondary,
+            )
         },
     )
 }

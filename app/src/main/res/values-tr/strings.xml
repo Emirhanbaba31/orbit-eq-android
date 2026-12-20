@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ORBIT EQ</string>
+    <string name="app_name">Tını</string>
 
-    <!-- Bottom Navigation -->
-    <string name="nav_studio">Studio</string>
-    <string name="nav_mixer">10-Bant</string>
-    <string name="nav_activity">Aktivite</string>
+    <string name="nav_studio">Çal</string>
+    <string name="nav_mixer">Akort</string>
+    <string name="nav_activity">Ayar</string>
 
-    <!-- Now Playing Pill & Controls -->
     <string name="now_playing_idle_title">Ses akışı bekleniyor</string>
     <string name="now_playing_idle_sub">Spotify, YouTube Music veya bir medya açın</string>
     <string name="device_speaker_default">Telefon Hoparlörü</string>
@@ -15,9 +13,9 @@
     <string name="device_wired_default">Kablolu / USB Ses</string>
     <string name="ab_bypass_label">A/B</string>
     <string name="ab_bypass_cd">A/B önce-sonra karşılaştırmasını aç veya kapat</string>
-    <string name="ab_bypass_auto_label">AUTO</string>
+    <string name="ab_bypass_auto_label">Oto</string>
     <string name="ab_bypass_auto_cd">Uygulama kuralı nedeniyle otomatik bypass aktif</string>
-    <string name="power_toggle_cd">ORBIT EQ motor gücünü aç veya kapat</string>
+    <string name="power_toggle_cd">Tını\'yı aç veya kapat</string>
     <string name="save_for_app_chip">Uygulamaya Kaydet</string>
     <string name="mode_source_manual">Geçici Seçim</string>
     <string name="mode_source_pinned">Sabitlenmiş Parça</string>
@@ -26,52 +24,41 @@
     <string name="mode_source_device">Cihaz Varsayılanı</string>
     <string name="mode_source_global">Genel Varsayılan</string>
 
-    <!-- Hero Canvas HUD -->
-    <string name="hud_status_idle">MOTOR · BEKLEMEDE</string>
-    <string name="hud_status_fft_locked">AUTO FFT · LOCKED</string>
-    <string name="hud_status_profile_fallback">PROFILE FALLBACK</string>
-    <string name="hud_status_bypassed">A/B BYPASS</string>
-    <string name="hud_loud_label">LOUD</string>
-    <string name="hud_loud_off">KAPALI</string>
-    <string name="hud_mode_label">MOD</string>
-    <string name="hud_preamp_label">PREAMP</string>
-    <string name="hud_limiter_badge">LIM -1.0 dB</string>
+    <string name="hud_status_idle">Beklemede</string>
+    <string name="hud_status_fft_locked">Canlı dinliyor</string>
+    <string name="hud_status_profile_fallback">Sabit profil</string>
+    <string name="hud_status_bypassed">Ham ses</string>
+    <string name="hud_preamp_label">Ön kazanç</string>
 
-    <!-- Studio & Pleasure Modes -->
-    <string name="studio_section_modes">HAZ MODLARI</string>
-    <string name="mode_nova_name">NOVA</string>
+    <string name="mode_nova_name">Canlı</string>
     <string name="mode_nova_tagline">Geniş, canlı ve temiz denge</string>
-    <string name="mode_gravity_name">GRAVITY</string>
-    <string name="mode_gravity_tagline">Derin sub-bass + sıkı vuruş</string>
-    <string name="mode_horizon_name">HORIZON</string>
-    <string name="mode_horizon_tagline">Ferah sahne &amp; kristal tiz detayı</string>
-    <string name="mode_eclipse_name">ECLIPSE</string>
-    <string name="mode_eclipse_tagline">Sıcak, kadifemsi gece dinlemesi</string>
-    <string name="mode_comms_name">COMMS</string>
-    <string name="mode_comms_tagline">Net vokal &amp; podcast berraklığı</string>
-    <string name="dial_sub_label">AUTO GAIN</string>
-    <string name="dial_caption">Uyum Yoğunluğu</string>
-    <string name="macro_sub_impact">Sub Impact</string>
-    <string name="macro_starlight_air">Starlight Air</string>
-    <string name="toggle_dynamic_loudness">Dinamik Loudness</string>
-    <string name="toggle_dynamic_loudness_sub">Kısık seste dolgunluk</string>
+    <string name="mode_gravity_name">Gövde</string>
+    <string name="mode_gravity_tagline">Derin bas, sıkı vuruş</string>
+    <string name="mode_horizon_name">Hava</string>
+    <string name="mode_horizon_tagline">Ferah sahne, açık tizler</string>
+    <string name="mode_eclipse_name">Keçe</string>
+    <string name="mode_eclipse_tagline">Sıcak ve yumuşak, gece dinlemesi</string>
+    <string name="mode_comms_name">Söz</string>
+    <string name="mode_comms_tagline">Öne çıkan vokal, podcast netliği</string>
+    <string name="dial_caption">Etki</string>
+    <string name="macro_sub_impact">Bas</string>
+    <string name="macro_starlight_air">Tiz hava</string>
+    <string name="toggle_dynamic_loudness">Kısık ses dengesi</string>
+    <string name="toggle_dynamic_loudness_sub">Ses kısıkken bas ve tizi dolgunlaştırır</string>
 
-    <!-- 10-Band Mixer & DSP Rack -->
-    <string name="mixer_section_faders">10-BANT CANLI + MANUEL İNCE AYAR</string>
+    <string name="mixer_section_faders">On tel</string>
     <string name="mixer_reset_trims">Sıfırla</string>
-    <string name="dsp_limiter_title">True-Peak Limiter</string>
-    <string name="dsp_limiter_desc">Patlama/cızırtı engelleme</string>
-    <string name="dsp_limiter_ceiling">CEILING -1.0 dB</string>
+    <string name="dsp_limiter_title">Ön kazanç</string>
+    <string name="dsp_limiter_desc">Telleri gerdikçe sesi önceden kısar, böylece tepe noktaları bozulmaz</string>
     <string name="dsp_mbc_title">Multi-Band Punch</string>
     <string name="dsp_mbc_desc">Dinamik bas-tiz sıkılaştırma</string>
-    <string name="dsp_mbc_active">MBC · AKTİF</string>
-    <string name="dsp_mbc_off">MBC · KAPALI</string>
-    <string name="dsp_speed_title">MOTOR TEPKİ HIZI</string>
+    <string name="dsp_mbc_off">MBC · kapalı</string>
+    <string name="dsp_speed_title">Motor tepki hızı</string>
     <string name="dsp_speed_hint">Yumuşak geçiş</string>
-    <string name="speed_chill">CHILL</string>
-    <string name="speed_balanced">BALANCED</string>
-    <string name="speed_reactive">REACTIVE</string>
-    <string name="presets_section_title">ÖZEL ÖN AYARLAR</string>
+    <string name="speed_chill">Chıll</string>
+    <string name="speed_balanced">Balanced</string>
+    <string name="speed_reactive">Reactıve</string>
+    <string name="presets_section_title">Özel ön ayarlar</string>
     <string name="preset_save_btn">Mevcudu Kaydet</string>
     <string name="preset_name_hint">Ön ayar adı</string>
     <string name="preset_dialog_title">Özel Ön Ayar Kaydet</string>
@@ -79,12 +66,11 @@
     <string name="preset_dialog_cancel">İptal</string>
     <string name="preset_empty">Henüz kayıtlı özel ön ayar yok</string>
 
-    <!-- Activity, Q30 Synergy, Permissions & Rules -->
-    <string name="activity_telemetry_title">CANLI SES MOTORU TELEMETRİSİ</string>
-    <string name="telemetry_session_fmt">OTURUM #%d</string>
-    <string name="telemetry_session_global">GLOBAL MİKS (#0)</string>
+    <string name="activity_telemetry_title">Ses motoru</string>
+    <string name="telemetry_session_fmt">Oturum #%d</string>
+    <string name="telemetry_session_global">Genel miks (#0)</string>
     <string name="telemetry_backend_dp">DynamicsProcessing · 10-Bant</string>
-    <string name="telemetry_backend_dp_sub">PreEQ + MBC + PostEQ + True-Peak Limiter</string>
+    <string name="telemetry_backend_dp_sub">Ön EQ, çok bantlı sıkıştırma, son EQ</string>
     <string name="telemetry_backend_legacy">Legacy Equalizer · Yedek Mod</string>
     <string name="telemetry_backend_legacy_sub">Sistem Ekolayzırı + LoudnessEnhancer</string>
     <string name="telemetry_backend_none">DSP Motoru Beklemede</string>
@@ -96,7 +82,7 @@
     <string name="session_mode_auto">Otomatik (Akıllı)</string>
     <string name="session_mode_global">Global Miks</string>
 
-    <string name="headphone_profile_title">KULAKLIK AKUSTİK TELAFİSİ</string>
+    <string name="headphone_profile_title">Kulaklık akustik telafisi</string>
     <string name="profile_q30_clean_base">Q30 Clean Base</string>
     <string name="profile_q30_clean_base_desc">Soundcore uygulaması Flat / Acoustic iken önerilir</string>
     <string name="profile_q30_safe_stack">Q30 Safe Stack</string>
@@ -107,115 +93,106 @@
     <string name="profile_phone_speaker_desc">Hoparlörü sub-bass bozulmasından korur</string>
 
     <string name="q30_tip_title">Soundcore Life Q30 Uyumu</string>
-    <string name="q30_tip_body">Soundcore uygulaması EQ ayarını doğrudan Q30 kulaklığın çipine BLE ile yazar; bu yüzden ORBIT EQ ile çakışmaz. En temiz sahne için Soundcore uygulamasını Acoustic/Flat seçip Q30 Clean Base kullanın; kendi Soundcore ayarınızı koruyacaksanız Q30 Safe Stack seçin.</string>
+    <string name="q30_tip_body">Soundcore uygulaması EQ ayarını doğrudan Q30 kulaklığın çipine BLE ile yazar; bu yüzden Tını ile çakışmaz. En temiz sahne için Soundcore uygulamasını Acoustic/Flat seçip Q30 Clean Base kullanın; kendi Soundcore ayarınızı koruyacaksanız Q30 Safe Stack seçin.</string>
     <string name="q30_tip_dismiss">Anladım</string>
 
-    <string name="setup_section_title">MOTOR KURULUMU VE İZİNLER</string>
+    <string name="setup_section_title">Motor kurulumu ve izinler</string>
     <string name="setup_fft_title">Ses Spektrum Analizi (FFT)</string>
-    <string name="setup_fft_desc">Android Visualizer ile çalan sesin spektrumunu okumak için gereklidir. ORBIT EQ asla sesinizi veya mikrofonu kaydetmez. Not: Canlı FFT etkinken Android durum çubuğunda sistem yeşil noktasını gösterir.</string>
+    <string name="setup_fft_desc">Android Visualizer ile çalan sesin spektrumunu okumak için gereklidir. Tını asla sesinizi veya mikrofonu kaydetmez. Not: Canlı FFT etkinken Android durum çubuğunda sistem yeşil noktasını gösterir.</string>
     <string name="setup_notif_listener_title">Müzik Aktivitesi Erişimi</string>
     <string name="setup_notif_listener_desc">Uygulama kuralları ve şarkı sabitleme için aktif medya uygulamasını ve parça bilgisini okur.</string>
     <string name="setup_notifications_title">Motor Durum Bildirimi</string>
     <string name="setup_notifications_desc">Gerçek zamanlı EQ motorunun arka planda kesintisiz çalışmasını ve bildirimden A/B kontrolünü sağlar.</string>
     <string name="setup_battery_title">Arka Plan Pil Kısıtlamasını Kaldır</string>
-    <string name="setup_battery_desc">Ekran kapandığında Android\'in ORBIT EQ servisini durdurmasını önler.</string>
-    <string name="status_granted">VERİLDİ</string>
-    <string name="status_required">GEREKLİ</string>
-    <string name="status_exempt">KISITSIZ</string>
+    <string name="setup_battery_desc">Ekran kapandığında Android\'in Tını servisini durdurmasını önler.</string>
+    <string name="status_granted">Verildi</string>
+    <string name="status_required">Gerekli</string>
+    <string name="status_exempt">Kısıtsız</string>
     <string name="action_grant">İzin Ver</string>
     <string name="action_open_settings">Ayarları Aç</string>
 
-    <string name="rules_section_title">UYGULAMA VE CİHAZ KURALLARI</string>
-    <string name="rule_action_bypass">HARİÇ TUT</string>
-    <string name="pinned_tracks_title">SABİTLENMİŞ PARÇALAR</string>
+    <string name="rules_section_title">Uygulama ve cihaz kuralları</string>
+    <string name="rule_action_bypass">Hariç tut</string>
+    <string name="pinned_tracks_title">Sabitlenmiş parçalar</string>
     <string name="pinned_unpin_cd">Parça sabitlemesini kaldır</string>
-    <string name="activity_recent_title">SON MÜZİK ETKİNLİĞİ</string>
+    <string name="activity_recent_title">Son müzik etkinliği</string>
     <string name="activity_empty">Canlı spektral etiketleri ve hızlı sabitlemeyi görmek için bir parça oynatın.</string>
     <string name="pin_track_cd">Bu parçaya mevcut modu sabitle</string>
 
-    <string name="appearance_section_title">GÖRÜNÜM TEMASI</string>
-    <string name="theme_deep_space">Deep Space HUD</string>
-    <string name="theme_deep_space_desc">Derin uzay siyahı, yıldız alanı ve iyon mavisi</string>
-    <string name="theme_lunar_mono">Lunar Monochrome</string>
-    <string name="theme_lunar_mono_desc">Saf OLED siyah-beyaz, yalnızca canlı eğride kobalt mavi</string>
+    <string name="appearance_section_title">Görünüm</string>
+    <string name="theme_deep_space">Tel renkleri</string>
+    <string name="theme_deep_space_desc">Her karakter kendi telinin rengini taşır: bakır, çelik, pirinç, bağırsak, kamış</string>
+    <string name="theme_lunar_mono">Tek renk</string>
+    <string name="theme_lunar_mono_desc">Yalnız siyah ve beyaz</string>
 
-    <!-- Foreground Service Notification -->
-    <string name="notif_channel_name">ORBIT EQ Ses Motoru</string>
+    <string name="notif_channel_name">Tını ses motoru</string>
     <string name="notif_channel_desc">Müzik çalarken gerçek zamanlı Auto-EQ motorunu aktif tutar</string>
     <string name="notif_action_bypass">A/B Bypass</string>
     <string name="notif_action_stop">Durdur</string>
     <string name="notif_title_fmt">%1$s · %2$s</string>
-    <string name="notif_state_live">AUTO FFT</string>
-    <string name="notif_state_fallback">PROFILE FALLBACK</string>
-    <string name="notif_state_bypassed">BYPASS</string>
+    <string name="notif_state_live">canlı</string>
+    <string name="notif_state_fallback">sabit profil</string>
+    <string name="notif_state_bypassed">Bypass</string>
 
-    <!-- Spectral Tags -->
     <string name="spectral_balanced">Dengeli</string>
     <string name="spectral_sub_heavy">Sub-Bass Yoğun</string>
     <string name="spectral_wide_stage">Geniş Sahne</string>
     <string name="spectral_vocal">Vokal</string>
     <string name="spectral_warm">Sıcak</string>
 
-    <!-- Extended UI Labels -->
     <string name="studio_auto_bypass_notice">Uygulama kuralı nedeniyle bypass aktif. Geçersiz kılmak için bir mod seçin.</string>
-    <string name="mixer_fader_hint">İnce ayar için kaydır · Sıfırlamak için çift dokun</string>
-    <string name="dsp_limiter_active">LIM · AKTİF</string>
-    <string name="dsp_limiter_standby">LIM · BEKLEMEDE</string>
+    <string name="mixer_fader_hint">Mandalı yana sürükle. Sıfırlamak için çift dokun. Renkli çentik, o an uygulanan kazanç.</string>
+    <string name="dsp_limiter_active">Çalışıyor</string>
+    <string name="dsp_limiter_standby">Beklemede</string>
     <string name="preset_delete_cd">Ön ayarı sil</string>
     <string name="telemetry_sample_rate_label">Örnekleme Hızı</string>
     <string name="telemetry_output_label">Çıkış Yolu</string>
-    <string name="q30_detected_badge">Q30 ALGILANDI</string>
+    <string name="q30_detected_badge">Q30 algılandı</string>
     <string name="rules_add_active_app_fmt">%1$s için kural ekle</string>
     <string name="rules_edit_title_fmt">Kural · %1$s</string>
     <string name="rules_remove_action">Kuralı kaldır</string>
     <string name="rules_mode_cd_fmt">%1$s kuralını düzenle</string>
 
-    <!-- v2 Bildirim, Hızlı Ayarlar Karesi ve Ana Ekran Widget -->
-    <string name="notif_action_next_mode">Sonraki Mod</string>
-    <string name="qs_tile_label">ORBIT EQ</string>
+    <string name="qs_tile_label">Tını</string>
     <string name="qs_tile_sub_active_fmt">%1$s · Aktif</string>
     <string name="qs_tile_sub_bypass">A/B Bypass</string>
     <string name="qs_tile_sub_auto_bypass">Oto Bypass</string>
     <string name="qs_tile_sub_off">Kapalı</string>
-    <string name="widget_label">ORBIT EQ Kontrol</string>
-    <string name="widget_description">ORBIT EQ için hızlı güç, A/B bypass ve mod değiştirme</string>
-    <string name="widget_status_standby">BEKLEMEDE</string>
-    <string name="widget_status_live_fft">AUTO FFT</string>
-    <string name="widget_status_fallback">FALLBACK</string>
-    <string name="widget_status_bypassed">BYPASS</string>
-    <string name="widget_status_active">AKTİF</string>
-    <string name="widget_btn_power_on">GÜÇ AÇIK</string>
-    <string name="widget_btn_power_off">KAPALI</string>
+    <string name="widget_label">Tını Kontrol</string>
+    <string name="widget_description">Açma, A/B ve karakter değiştirme</string>
+    <string name="widget_status_standby">Beklemede</string>
+    <string name="widget_status_live_fft">Canlı</string>
+    <string name="widget_status_fallback">Sabit</string>
+    <string name="widget_status_bypassed">Bypass</string>
+    <string name="widget_status_active">Aktif</string>
+    <string name="widget_btn_power_on">Açık</string>
+    <string name="widget_btn_power_off">Kapalı</string>
     <string name="widget_btn_ab">A/B</string>
-    <string name="widget_btn_ab_auto">AUTO</string>
-    <string name="widget_btn_next_mode">MOD +</string>
-    <string name="widget_cd_power">ORBIT EQ gücünü aç veya kapat</string>
+    <string name="widget_btn_ab_auto">Oto</string>
+    <string name="widget_btn_next_mode">Karakter</string>
+    <string name="widget_cd_power">Tını\'yı aç veya kapat</string>
     <string name="widget_cd_bypass">A/B bypass aç veya kapat</string>
     <string name="widget_cd_next_mode">Sonraki Haz Moduna geç</string>
 
-    <!-- v2 Studio ve Mikser DSP Kontrolleri -->
-    <string name="hud_hires_31band_badge">31-BANT</string>
     <string name="telemetry_backend_dp_31">DynamicsProcessing · 31-Bant PreEQ</string>
-    <string name="dsp_true_headroom_title">True Headroom (0.0 dB)</string>
-    <string name="dsp_true_headroom_desc">1.5 dB tolerans olmadan sıfır kırpma koruması</string>
+    <string name="dsp_true_headroom_title">Ek tepe payı (1 dB)</string>
+    <string name="dsp_true_headroom_desc">Çok yüksek kaydedilmiş parçalarda cızırtıyı önlemek için 1 dB daha kısar</string>
     <string name="dsp_subsonic_title">Subsonic Filtre (20 Hz)</string>
     <string name="dsp_subsonic_desc">Sürücüleri duyulmayan 20–25 Hz yükünden korur</string>
-    <string name="mbc_mode_off">KAPALI</string>
-    <string name="mbc_mode_subtle">DOĞAL</string>
-    <string name="mbc_mode_punchy">PUNCH</string>
-    <string name="dsp_mbc_subtle">MBC · DOĞAL</string>
-    <string name="dsp_mbc_punchy">MBC · PUNCH</string>
-    <string name="dsp_balance_title">KANAL DENGESİ</string>
+    <string name="mbc_mode_off">Kapalı</string>
+    <string name="mbc_mode_subtle">Doğal</string>
+    <string name="mbc_mode_punchy">Punch</string>
+    <string name="dsp_mbc_subtle">MBC · doğal</string>
+    <string name="dsp_mbc_punchy">MBC · punch</string>
+    <string name="dsp_balance_title">Kanal dengesi</string>
     <string name="dsp_balance_desc">Dijital kazanç artırmadan karşı kanalı dengeler</string>
-    <string name="dsp_balance_center">Orta</string>
     <string name="dsp_balance_reset">Ortala</string>
     <string name="dsp_balance_left_fmt">L %d%%</string>
     <string name="dsp_balance_right_fmt">R %d%%</string>
     <string name="dsp_balance_zero">0%</string>
 
-    <!-- v2 AutoEQ İçe Aktarma, Yedekleme ve Tanılama -->
     <string name="autoeq_import_btn">AutoEQ İçe Aktar</string>
-    <string name="autoeq_custom_badge">31-BANT · %1$s</string>
+    <string name="autoeq_custom_badge">31-bant · %1$s</string>
     <string name="autoeq_delete_cd">Kulaklık profilini sil</string>
     <string name="autoeq_dialog_title">31-Bant AutoEQ İçe Aktar</string>
     <string name="autoeq_tab_catalog">Katalog</string>
@@ -235,7 +212,7 @@
     <string name="autoeq_import_success_fmt">%1$s içe aktarıldı (31-bant)</string>
     <string name="autoeq_file_read_error">Seçilen AutoEQ dosyası okunamadı.</string>
     <string name="autoeq_catalog_selected_fmt">%1$s uygulandı</string>
-    <string name="backup_section_title">YEDEKLEME VE TANILAMA</string>
+    <string name="backup_section_title">Yedekleme ve tanılama</string>
     <string name="backup_section_desc">Ayarları, özel AutoEQ profillerini ve uygulama kurallarını JSON olarak yedekleyin.</string>
     <string name="backup_export_btn">JSON Dışa Aktar</string>
     <string name="backup_import_btn">JSON İçe Aktar</string>
@@ -246,10 +223,9 @@
     <string name="backup_import_success">Yedek başarıyla içe aktarıldı ve birleştirildi.</string>
     <string name="backup_import_error">Geçersiz veya uyumsuz yedek JSON dosyası.</string>
     <string name="diagnostics_copied_msg">Tanılama raporu panoya kopyalandı.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v4.0 Tanılama</string>
+    <string name="diagnostics_share_subject">Tını tanılama</string>
     <string name="banner_dismiss_cd">Mesajı kapat</string>
 
-    <!-- v3 Studio, Tonal Karakter ve Konfor, Aranabilir Katalog ve Telemetri -->
     <string name="ab_matched_chip_fmt">A/B · %1$.1f dB eşitleme</string>
     <string name="dsp_tone_comfort_title">Tonal Karakter &amp; Konfor</string>
     <string name="dsp_tone_tilt_title">Analog Ton Eğimi</string>
@@ -262,9 +238,9 @@
     <string name="dsp_tone_tilt_reset_cd">Analog Ton Eğimini sıfırla</string>
     <string name="dsp_deesser_title">Sibilans &amp; Sertlik Koruması</string>
     <string name="dsp_deesser_desc">Üst havayı boğmadan 3.5–9.5 kHz sertliği yumuşatır</string>
-    <string name="deesser_mode_off">KAPALI</string>
-    <string name="deesser_mode_gentle">YUMUŞAK</string>
-    <string name="deesser_mode_strong">GÜÇLÜ</string>
+    <string name="deesser_mode_off">Kapalı</string>
+    <string name="deesser_mode_gentle">Yumuşak</string>
+    <string name="deesser_mode_strong">Güçlü</string>
     <string name="dsp_loudness_ab_title">Ses Eşitlenmiş A/B</string>
     <string name="dsp_loudness_ab_desc">Adil kıyas için bypass ses seviyesini eşitler</string>
     <string name="telemetry_backend_dp_fmt">DynamicsProcessing · %1$d-Bant PreEQ · %2$d-Bant MBC</string>
@@ -281,12 +257,11 @@
     <string name="autoeq_cat_studio">Stüdyo</string>
     <string name="autoeq_paste_helper">AutoEQ/Wavelet GraphicEQ, CSV ve EqualizerAPO Parametrik filtrelerini (PK, LS/LSC, HS/HSC) destekler.</string>
 
-    <!-- v3.1 Cızırtı Kalkanı, Ses Kalitesi ve Ses Araçları -->
-    <string name="hud_safe_dsp_badge">GÜVENLİ DSP</string>
-    <string name="hud_bt_safe_badge">BT KORUMA</string>
-    <string name="hud_sleep_chip_fmt">UYKU %1$s</string>
+    <string name="hud_safe_dsp_badge">Güvenli DSP</string>
+    <string name="hud_bt_safe_badge">BT koruma</string>
+    <string name="hud_sleep_chip_fmt">Uyku %1$s</string>
     <string name="dsp_safe_mode_title">Cızırtı Kalkanı (Güvenli DSP)</string>
-    <string name="dsp_safe_mode_desc">Kararlı 10-bant DSP + ekstra headroom ile Bluetooth ve HAL cızırtısını önler</string>
+    <string name="dsp_safe_mode_desc">Daha hafif 10 bantlık motor ve 2 dB ek pay. Cızırtı sürerse bunu aç.</string>
     <string name="dsp_manual_preamp_title">Manuel Preamp Koruması</string>
     <string name="dsp_manual_preamp_desc">Yüksek sesli parçalar veya hassas kulaklıklar için ekstra giriş headroom\'u</string>
     <string name="dsp_manual_preamp_reset">0 dB</string>
@@ -295,42 +270,37 @@
     <string name="dsp_vocal_clarity_reset">Kapalı</string>
     <string name="dsp_night_mode_title">Gece Dinleme Modu</string>
     <string name="dsp_night_mode_desc">Kısık seste yumuşak dinamik dengeleme ve yormayan sıcak tizler</string>
-    <string name="tools_section_title">SES ARAÇLARI</string>
+    <string name="tools_section_title">Ses araçları</string>
     <string name="tools_headphone_test_title">Kulaklık Test &amp; Cızırtı Tarama</string>
     <string name="tools_headphone_test_desc">Sol/Sağ kanal, bas titreşim taraması, pembe gürültü ve tek dokunuşla bant kısma</string>
     <string name="tools_headphone_test_btn">Testi Aç</string>
     <string name="tools_sleep_timer_title">Uyku Zamanlayıcı</string>
     <string name="tools_sleep_timer_desc">Süre dolunca EQ motorunu kapatır ve müziği duraklatır</string>
-    <string name="tools_sleep_off">KAPALI</string>
+    <string name="tools_sleep_off">Kapalı</string>
     <string name="tools_sleep_min_fmt">%1$d dk</string>
     <string name="tool_test_dialog_title">Kulaklık Test Aracı</string>
     <string name="tool_test_dialog_desc">Sol/Sağ kanalı test edin, bas veya tizde cızırtı yapan frekansı tarayın ve tek dokunuşla o bandı düşürün.</string>
-    <string name="tool_test_playing_badge">ÇALIYOR</string>
-    <string name="tool_test_idle_badge">HAZIR</string>
+    <string name="tool_test_playing_badge">Çalıyor</string>
+    <string name="tool_test_idle_badge">Hazır</string>
     <string name="tool_test_ready">Aşağıdan bir test seçin</string>
     <string name="tool_test_nearest_band_fmt">%1$s Hz Bandı</string>
     <string name="tool_test_trim_band_fmt">%1$s Hz Bandını Kıs (-2.0 dB)</string>
     <string name="tool_test_trimmed_feedback_fmt">%1$s Hz bandına -2.0 dB ince ayar uygulandı</string>
-    <string name="tool_test_section_channels">KANAL DENGESİ</string>
+    <string name="tool_test_section_channels">Kanal dengesi</string>
     <string name="tool_test_left">Sadece Sol</string>
     <string name="tool_test_stereo">Stereo</string>
     <string name="tool_test_right">Sadece Sağ</string>
-    <string name="tool_test_section_sweeps">CIZIRTI &amp; REZONANS TARAMA</string>
+    <string name="tool_test_section_sweeps">Cızırtı ve rezonans taraması</string>
     <string name="tool_test_bass_sweep">Bas 20–200 Hz</string>
     <string name="tool_test_full_sweep">Tam 20–16k Hz</string>
     <string name="tool_test_pink_noise">Pembe Gürültü (Denge Testi)</string>
-    <string name="tool_test_section_probes">HIZLI FREKANS TONLARI</string>
+    <string name="tool_test_section_probes">Hızlı frekans tonları</string>
     <string name="tool_test_stop">Durdur</string>
     <string name="tool_test_close">Kapat</string>
 
-    <!-- v4 Modern Studio Başlık ve Tek Dokunuş Hi-Fi Ses Profilleri -->
-    <string name="studio_header_active">TEMİZ SES MOTORU AKTİF</string>
-    <string name="studio_header_bt_clean">BT KORUMA · TEMİZ SİNYAL</string>
-    <string name="studio_header_standby">SES MOTORU BEKLEMEDE</string>
-    <string name="studio_header_test_btn">TEST</string>
-    <string name="studio_section_quick_quality">TEK DOKUNUŞ SES KALİTESİ</string>
+    <string name="studio_section_quick_quality">Hazır sesler</string>
     <string name="quick_preset_hifi_title">Saf Hi-Fi</string>
-    <string name="quick_preset_hifi_sub">0 dB Headroom · Saf</string>
+    <string name="quick_preset_hifi_sub">Sıkıştırma yok, ek tepe payı</string>
     <string name="quick_preset_bt_title">Cızırtısız BT</string>
     <string name="quick_preset_bt_sub">10-Bant Güvenli · -1.5 dB</string>
     <string name="quick_preset_deep_title">Derin &amp; Temiz</string>
@@ -338,62 +308,58 @@
     <string name="quick_preset_night_title">Gece Keyfi</string>
     <string name="quick_preset_night_sub">Yumuşak · Yormayan</string>
 
-    <!-- Gerçek Zamanlı Akıllı Mastering Otopilot -->
-    <string name="auto_profile_title">Akıllı Mastering Otopilot</string>
-    <string name="auto_profile_desc">Canlı analizle EQ modu, Ton Eğimi, Vokal Netliği, Sub/Air, De-Esser, MBC ve 0 dB Headroom\'u anlık optimize eder</string>
-    <string name="auto_profile_locked_fmt">OTO · %1$s · %%%2$d</string>
-    <string name="auto_profile_waiting_fft">CANLI SES BEKLENİYOR</string>
-    <string name="auto_profile_reason_analyzing">PARÇA ANALİZ EDİLİYOR...</string>
+    <string name="auto_profile_title">Otopilot</string>
+    <string name="auto_profile_desc">Çalan parçayı dinler, karakteri ve dengeyi ona göre ayarlar</string>
+    <string name="auto_profile_locked_fmt">%1$s · %%%2$d emin</string>
+    <string name="auto_profile_waiting_fft">Canlı ses bekleniyor</string>
+    <string name="auto_profile_reason_analyzing">Parça analiz ediliyor...</string>
     <string name="auto_profile_reason_sub">Sub-Bass / Ritmik</string>
     <string name="auto_profile_reason_vocal">Vokal / Konuşma</string>
     <string name="auto_profile_reason_airy">Ferah Sahne / Akustik</string>
     <string name="auto_profile_reason_warm">Sıcak / Sakin</string>
     <string name="auto_profile_reason_balanced">Dengeli Miks</string>
     <string name="auto_profile_manual_override_hint">Bu parça için manuel seçim aktif · Sonraki şarkıda oto-profil devam eder.</string>
-    <string name="auto_profile_headroom_chip">0 dB HEADROOM</string>
     <string name="auto_profile_band_low_fmt">BAS %%%1$d</string>
     <string name="auto_profile_band_mid_fmt">MİD %%%1$d</string>
     <string name="auto_profile_band_high_fmt">TİZ %%%1$d</string>
-    <string name="auto_profile_param_tilt">EĞİM</string>
-    <string name="auto_profile_param_vocal">VOKAL</string>
-    <string name="auto_profile_param_sub">SUB</string>
-    <string name="auto_profile_param_air">AIR</string>
-    <string name="auto_profile_param_deess">DE-ESS</string>
-    <string name="auto_profile_param_mbc">MBC</string>
-    <string name="auto_profile_mbc_pure">SAF</string>
-    <string name="auto_profile_cached_chip">HAFIZA · 0 sn</string>
-    <string name="auto_profile_taste_label">OTOPİLOT KARAKTERİ</string>
+    <string name="auto_profile_param_tilt">Eğim</string>
+    <string name="auto_profile_param_vocal">Vokal</string>
+    <string name="auto_profile_param_sub">Bas</string>
+    <string name="auto_profile_param_air">Hava</string>
+    <string name="auto_profile_param_deess">S yumuşatma</string>
+    <string name="auto_profile_param_mbc">Sıkıştırma</string>
+    <string name="auto_profile_mbc_pure">Kapalı</string>
+    <string name="auto_profile_cached_chip">Hafıza · 0 sn</string>
+    <string name="auto_profile_taste_label">Otopilot karakteri</string>
     <string name="auto_taste_reference">Referans</string>
     <string name="auto_taste_warm">Sıcak</string>
     <string name="auto_taste_bright">Ferah</string>
     <string name="auto_taste_bass_clean">Sıkı Bas</string>
 
-    <!-- v4.0 Ses Netliği & Psikoakustik Paketi -->
-    <string name="hud_bt_codec_aac_badge">AAC/SBC KORUMA</string>
-    <string name="hud_bt_codec_ldac_badge">LDAC HI-RES</string>
+    <string name="hud_bt_codec_aac_badge">AAC/SBC koruma</string>
+    <string name="hud_bt_codec_ldac_badge">LDAC</string>
     <string name="hud_bt_codec_ble_badge">BLE LC3</string>
-    <string name="precision_section_title">SES NETLİĞİ &amp; PSİKOAKUSTİK</string>
+    <string name="precision_section_title">Netlik</string>
     <string name="precision_peq_title">Cerrahi Parametrik EQ (PEQ)</string>
     <string name="precision_peq_desc">Frekans, dB ve Q sürükleyerek kulaklık rezonans/cızırtısını nokta atışı temizle</string>
-    <string name="precision_peq_active_fmt">%1$d BANT</string>
-    <string name="precision_peq_edit_btn">PEQ Aç</string>
+    <string name="precision_peq_active_fmt">%1$d bant</string>
+    <string name="precision_peq_edit_btn">PEQ aç</string>
     <string name="precision_ear_cal_title">Kişisel Kulak Kalibrasyonu</string>
     <string name="precision_ear_cal_desc">6 frekansta saf ton testi ile kendi kulağına ve kulaklık oturuşuna özel 31-bant telafi</string>
-    <string name="precision_ear_cal_active">KALİBRELİ</string>
+    <string name="precision_ear_cal_active">Kalibreli</string>
     <string name="precision_ear_cal_btn">Kalibre Et</string>
     <string name="precision_bt_codec_title">Bluetooth Codec Koruması</string>
     <string name="precision_bt_codec_desc_aac">AAC/SBC pre-echo kalkanı aktif · 12.5–20 kHz sınırı ve +1.2 dB ISP koruması</string>
     <string name="precision_bt_codec_desc_hires">LDAC / aptX Hi-Res modu · tam 20 kHz üst hava açıklığı serbest</string>
     <string name="precision_bt_codec_desc_idle">Bluetooth codec tipine göre tiz tavanını ve headroom\'u otomatik uyarlar</string>
-    <string name="bt_codec_mode_auto">OTO</string>
+    <string name="bt_codec_mode_auto">Oto</string>
     <string name="bt_codec_mode_aac">AAC/SBC</string>
     <string name="bt_codec_mode_ldac">LDAC/aptX</string>
-    <string name="bt_codec_mode_off">KAPALI</string>
+    <string name="bt_codec_mode_off">Kapalı</string>
 
-    <!-- İnteraktif PEQ Diyaloğu -->
     <string name="peq_dialog_title">Parametrik EQ (PEQ)</string>
     <string name="peq_dialog_desc">Grafikteki noktaları sürükleyin veya Frekans, Kazanç ve Q darlığını ayarlayın. Doğrudan 31-bant PreEQ\'ya işlenir.</string>
-    <string name="peq_band_count_fmt">%1$d / %2$d BANT</string>
+    <string name="peq_band_count_fmt">%1$d / %2$d bant</string>
     <string name="peq_add_band_btn">+ Bant Ekle</string>
     <string name="peq_delete_band_btn">Sil</string>
     <string name="peq_type_pk">PK</string>
@@ -402,13 +368,12 @@
     <string name="peq_param_freq">Frekans</string>
     <string name="peq_param_gain">Kazanç</string>
     <string name="peq_param_q">Q Faktörü (Darlık)</string>
-    <string name="peq_surgical_presets_label">TEK DOKUNUŞ CERRAHİ FİLTRELER</string>
+    <string name="peq_surgical_presets_label">Tek dokunuş cerrahi filtreler</string>
     <string name="peq_preset_harsh_notch">6.4k Sertlik Çentiği</string>
     <string name="peq_preset_mud_cut">250 Hz Boğukluk Kes</string>
     <string name="peq_preset_tight_sub">48 Hz Sıkı Sub</string>
     <string name="peq_clear_all_btn">Tümünü Sil</string>
 
-    <!-- 6-Frekans Kulak Kalibrasyonu Sihirbazı -->
     <string name="ear_cal_dialog_title">Kişisel Kulak Kalibrasyonu</string>
     <string name="ear_cal_dialog_desc">Her saf tonu çalın ve zar zor duyabildiğiniz en kısık seviyeye getirin. ISO-226 güvenli yarım-kazanç telafisi uygulanır.</string>
     <string name="ear_cal_threshold_fmt">Duyma Eşiği: %1$.0f dB</string>
@@ -417,22 +382,21 @@
     <string name="ear_cal_louder_btn">+3 dB Aç</string>
     <string name="ear_cal_prev_btn">Geri</string>
     <string name="ear_cal_next_btn">Sonraki Frekans</string>
-    <string name="ear_cal_preview_label">31-BANT KİŞİSEL TELAFİ EĞRİSİ</string>
+    <string name="ear_cal_preview_label">31-bant kişisel telafi eğrisi</string>
     <string name="ear_cal_save_btn">Kaydet ve Uygula</string>
     <string name="ear_cal_clear_btn">Kalibrasyonu Sıfırla</string>
 
-    <!-- v5.0 Kontrol Kaybı, Tier 2, Hızlı Düğmeler, Cihaz Paketleri, Kör A/B, Neden Bu Ses, Çevrimiçi AutoEQ -->
     <string name="notif_state_control_lost">Kontrol Kayıp</string>
     <string name="notif_state_autopilot_standby">Otopilot Beklemede</string>
     <string name="notif_action_autopilot_on">Otopilot: AÇIK</string>
     <string name="notif_action_autopilot_off">Otopilot: KAPALI</string>
-    <string name="qs_tile_autopilot_label">ORBIT Otopilot</string>
-    <string name="qs_tile_safedsp_label">ORBIT Güvenli DSP</string>
+    <string name="qs_tile_autopilot_label">Tını Otopilot</string>
+    <string name="qs_tile_safedsp_label">Tını Güvenli DSP</string>
     <string name="qs_tile_state_on">Aktif</string>
     <string name="qs_tile_state_off">Kapalı</string>
 
     <string name="dsp_control_lost_title">Başka bir ses efekti kontrolü devraldı</string>
-    <string name="dsp_control_lost_desc">Sistemin Dolby/ses efekti veya başka bir EQ uygulaması şu an ses oturumunu yönetiyor. Kontrol geri geldiğinde ORBIT ayarları otomatik yeniden uygular.</string>
+    <string name="dsp_control_lost_desc">Sistemin Dolby/ses efekti veya başka bir EQ uygulaması şu an ses oturumunu yönetiyor. Kontrol geri geldiğinde Tını ayarları otomatik yeniden uygular.</string>
     <string name="autopilot_standby_banner">Arka planda canlı FFT beklemede · 0 sn Şarkı Hafızası aktif. Canlı analiz için uygulamayı açık tutun.</string>
 
     <string name="why_sound_btn">Neden bu ses?</string>
@@ -441,24 +405,24 @@
 
     <string name="blind_ab_btn">Kör A/B Testi</string>
     <string name="blind_ab_title">Kör A/B Dinleme Testi</string>
-    <string name="blind_ab_desc">Eşit ses seviyesinde A ve B\'yi karşılaştır. Hangisinin ORBIT EQ olduğunu tüm turlar bitince açıklıyoruz.</string>
+    <string name="blind_ab_desc">Eşit ses seviyesinde A ve B\'yi karşılaştır. Hangisinin Tını olduğunu tüm turlar bitince açıklıyoruz.</string>
     <string name="blind_ab_round_fmt">TUR %1$d / %2$d</string>
     <string name="blind_ab_slot_a">A\'yı Dinle</string>
     <string name="blind_ab_slot_b">B\'yi Dinle</string>
     <string name="blind_ab_pick_a">A Daha İyi</string>
     <string name="blind_ab_pick_b">B Daha İyi</string>
-    <string name="blind_ab_result_orbit_fmt">%2$d turun %1$d tanesinde ORBIT EQ seçildi</string>
+    <string name="blind_ab_result_orbit_fmt">%2$d turun %1$d tanesinde Tını seçildi</string>
     <string name="blind_ab_result_bypass_fmt">%2$d turun %1$d tanesinde Bypass seçildi</string>
-    <string name="blind_ab_result_tie_fmt">Eşit tercih (%1$d ORBIT · %2$d Bypass)</string>
+    <string name="blind_ab_result_tie_fmt">Eşit tercih (%1$d Tını · %2$d Bypass)</string>
     <string name="blind_ab_restart">Tekrar Dene</string>
     <string name="blind_ab_done">Tamam</string>
 
-    <string name="protection_level_title">SES KORUMA SEVİYESİ</string>
+    <string name="protection_level_title">Cızırtı koruması</string>
     <string name="protection_level_standard">Standart</string>
     <string name="protection_level_safe">Güvenli</string>
     <string name="protection_level_maximum">Maksimum</string>
     <string name="protection_level_custom">Özel</string>
-    <string name="protection_level_desc_standard">Tam 31-bant headroom, otomatik BT codec kalkanı, 0 dB preamp</string>
+    <string name="protection_level_desc_standard">Taşma payı olmayan tam 31 bant</string>
     <string name="protection_level_desc_safe">Güvenli 10-bant DSP, Gerçek Headroom, -1.0 dB preamp, otomatik BT kalkanı</string>
     <string name="protection_level_desc_maximum">Güvenli 10-bant DSP, Gerçek Headroom, -2.0 dB preamp, zorunlu AAC/SBC kalkanı</string>
     <string name="protection_level_desc_custom">Headroom, Güvenli DSP, preamp ve BT codec için özel kombinasyon</string>
@@ -482,4 +446,6 @@
     <string name="autoeq_online_sync_ok_fmt">AutoEQ indeksi güncellendi: %1$d kulaklık çevrimdışı önbelleğe alındı</string>
     <string name="autoeq_online_sync_err">AutoEQ indeksine ulaşılamadı. Bağlantını kontrol edip tekrar dene.</string>
     <string name="autoeq_online_fetch_err">Bu kulaklık eğrisi indirilemedi. Tekrar dene.</string>
+    <string name="crackle_heard_btn">Cızırtı duydum</string>
+    <string name="crackle_heard_done">Anı kaydettim ve sesi 1 dB kıstım. Sürerse Ayar bölümünden tanılama raporunu paylaş.</string>
 </resources>

@@ -58,14 +58,14 @@ object AutoProfileExplainer {
                 if (isTurkish) {
                     SoundExplanationItem(
                         title = "DSP kontrolü başka bir uygulamaya geçti",
-                        detail = "Başka bir ses efekti veya sistem ekolayzırı bu ses oturumunu devraldı. ORBIT EQ işlemesini geri almak için motoru yeniden bağlayın.",
+                        detail = "Başka bir ses efekti veya sistem ekolayzırı bu ses oturumunu devraldı. Tını işlemesini geri almak için motoru yeniden bağlayın.",
                         badge = "UYARI",
                         tone = ExplanationTone.WARNING,
                     )
                 } else {
                     SoundExplanationItem(
                         title = "DSP control taken by another effect",
-                        detail = "Another audio effect or system equalizer claimed this audio session. Re-engage the engine to restore ORBIT EQ processing.",
+                        detail = "Another audio effect or system equalizer claimed this audio session. Re-engage the engine to restore Tını processing.",
                         badge = "WARNING",
                         tone = ExplanationTone.WARNING,
                     )
@@ -155,10 +155,10 @@ object AutoProfileExplainer {
         if (settings.bypassed) {
             return if (isTurkish) {
                 "Bypass aktif — ham sinyal çalıyor" to
-                    "ORBIT EQ ses işleme zinciri geçici olarak devre dışı bırakıldı."
+                    "Tını ses işleme zinciri geçici olarak devre dışı bırakıldı."
             } else {
                 "Bypass active — unprocessed signal" to
-                    "ORBIT EQ processing is temporarily bypassed for direct A/B reference."
+                    "Tını processing is temporarily bypassed for direct A/B reference."
             }
         }
 

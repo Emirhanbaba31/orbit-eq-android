@@ -14,6 +14,7 @@ data class DiagnosticsSnapshot(
     val hasNotificationAccess: Boolean,
     val hasPostNotifications: Boolean,
     val isBatteryExempt: Boolean,
+    val dspEvents: List<String> = emptyList(),
 )
 
 object DiagnosticsFormatter {
@@ -43,7 +44,7 @@ object DiagnosticsFormatter {
         }
 
         return buildString {
-            appendLine("ORBIT EQ v$version Diagnostics")
+            appendLine("Tını v$version Diagnostics")
             appendLine("Device: $deviceModel (Android API ${snapshot.androidSdk})")
             appendLine(
                 "Power: ${flagLabel(settings.powerEnabled)} | Bypass: $bypassLabel | " +
@@ -89,6 +90,11 @@ object DiagnosticsFormatter {
                     "POST_NOTIFICATIONS=${permLabel(snapshot.hasPostNotifications)}, " +
                     "BatteryExempt=${flagLabel(snapshot.isBatteryExempt)}",
             )
+            if (snapshot.dspEvents.isNotEmpty()) {
+                appendLine()
+                append("Engine events:")
+                snapshot.dspEvents.forEach { append("\n  ").append(it) }
+            }
         }
     }
 

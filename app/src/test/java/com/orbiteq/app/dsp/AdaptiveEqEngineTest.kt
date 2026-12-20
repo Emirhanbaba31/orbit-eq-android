@@ -985,9 +985,10 @@ class AdaptiveEqEngineTest {
         )
 
         // Peak at 3150 Hz is +6.0 dB, custom extraHeadroomDb is 1.0 dB
-        assertEquals(-(6.0f - 1.5f) - 1.0f, standardFrame.inputGainDb, 0.0001f)
-        assertEquals(-6.0f - 1.0f, trueHeadroomFrame.inputGainDb, 0.0001f)
-        assertEquals(1.5f, standardFrame.inputGainDb - trueHeadroomFrame.inputGainDb, 0.0001f)
+        // plus 0.8 dB peak-growth margin on every output
+        assertEquals(-6.0f - 1.0f - 0.8f, standardFrame.inputGainDb, 0.0001f)
+        assertEquals(-6.0f - 1.0f - 1.0f - 0.8f, trueHeadroomFrame.inputGainDb, 0.0001f)
+        assertEquals(1.0f, standardFrame.inputGainDb - trueHeadroomFrame.inputGainDb, 0.0001f)
     }
 
     @Test
@@ -1580,8 +1581,9 @@ class AdaptiveEqEngineTest {
             loudnessMatchedBypass = true,
             isAutoBypassed = false,
         )
-        assertEquals(0f, positiveBypass.bypassMatchGainDb, 0.0001f)
-        assertEquals(0f, positiveBypass.inputGainDb, 0.0001f)
+        // +4 dB everywhere is fully covered by the preamp; the 0.4 dB overlap and 0.8 dB peak-growth margins remain.
+        assertEquals(-1.2f, positiveBypass.bypassMatchGainDb, 0.001f)
+        assertEquals(-1.2f, positiveBypass.inputGainDb, 0.001f)
 
         // Extreme negative EQ clamps bypass match gain at -9.0f
         val extremeCutEngine = AdaptiveEqEngine()
@@ -1738,8 +1740,8 @@ class AdaptiveEqEngineTest {
             manualPreampDb = -2.0f,
         )
         assertEquals(0f, wiredFrame.inputGainDb, 0.001f)
-        // -0.8 BT ISP + -1.0 Safe DSP + -2.0 Manual Preamp = -3.8 dB
-        assertEquals(-3.8f, btSafeManualFrame.inputGainDb, 0.001f)
+        // -0.8 BT ISP + -1.0 Safe DSP + -1.0 true-peak reserve + -2.0 Manual Preamp = -4.8 dB
+        assertEquals(-4.8f, btSafeManualFrame.inputGainDb, 0.001f)
     }
 
     @Test

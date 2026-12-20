@@ -41,8 +41,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -76,12 +74,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orbiteq.app.R
+import com.orbiteq.app.ui.components.WordChoiceRow
 import com.orbiteq.app.model.ConnectedOutputDevice
+import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
+import kotlinx.coroutines.flow.StateFlow
 import com.orbiteq.app.ui.components.BlindAbTestDialog
-import com.orbiteq.app.ui.components.CosmicBackdrop
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
 import com.orbiteq.app.ui.components.WhyThisSoundDialog
 import com.orbiteq.app.ui.icons.OrbitIcons
@@ -90,7 +90,7 @@ import com.orbiteq.app.ui.screens.MixerScreen
 import com.orbiteq.app.ui.screens.StudioScreen
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.OrbitTheme
-import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
+import com.orbiteq.app.ui.theme.ReadoutStyle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -117,6 +117,7 @@ fun OrbitApp(
     onShareDiagnostics: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val bypassOverride by viewModel.bypassOverride.collectAsStateWithLifecycle()
     val permissionState by viewModel.permissionState.collectAsStateWithLifecycle()
     val nowPlayingArtwork by viewModel.nowPlayingArtwork.collectAsStateWithLifecycle()
     val statusBannerMessage by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
@@ -130,23 +131,16 @@ fun OrbitApp(
     val reducedMotion = rememberReducedMotionEnabled()
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
-        OrbitTheme(themeMode = uiState.settings.themeMode) {
+        OrbitTheme(themeMode = uiState.settings.themeMode, activeMode = uiState.activeMode) {
             Box(modifier = Modifier.fillMaxSize()) {
-                CosmicBackdrop(
-                    activeMode = uiState.activeMode,
-                    powerEnabled = uiState.settings.powerEnabled,
-                    themeMode = uiState.settings.themeMode,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
                 Scaffold(
                     modifier = Modifier
                         .fillMaxSize()
                         .imePadding(),
-                    containerColor = Color.Transparent,
+                    containerColor = LocalOrbitColors.current.background,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
-                        OrbitBottomNavBar(
+                        TiniNavBar(
                             activeTab = activeTab,
                             onSelectTab = { activeTab = it },
                         )
@@ -171,6 +165,8 @@ fun OrbitApp(
                                 when (tab) {
                                     OrbitTab.STUDIO -> StudioScreen(
                                         uiState = uiState,
+                                        telemetryFlow = viewModel.telemetry,
+                                        bypassOverride = bypassOverride,
                                         contentPadding = screenContentPadding,
                                         onTogglePower = onTogglePower,
                                         onToggleBypass = { viewModel.setBypassed(!uiState.settings.bypassed) },
@@ -179,6 +175,7 @@ fun OrbitApp(
                                         onIntensityChange = viewModel::setIntensityPercent,
                                         onBassMacroChange = viewModel::setBassMacroDb,
                                         onAirMacroChange = viewModel::setAirMacroDb,
+                                        onBandTrimChange = viewModel::setBandTrim,
                                         onDynamicLoudnessChange = viewModel::setDynamicLoudness,
                                         onApplyQuickPreset = viewModel::applyQuickSoundPreset,
                                         onAutoProfileChange = viewModel::setAutoProfileEnabled,
@@ -191,6 +188,8 @@ fun OrbitApp(
 
                                     OrbitTab.MIXER -> MixerScreen(
                                         uiState = uiState,
+                                        telemetryFlow = viewModel.telemetry,
+                                        bypassOverride = bypassOverride,
                                         contentPadding = screenContentPadding,
                                         onBandTrimChange = viewModel::setBandTrim,
                                         onResetTrims = viewModel::resetManualTrims,
@@ -199,6 +198,7 @@ fun OrbitApp(
                                         onTrueHeadroomChange = viewModel::setTrueHeadroomMode,
                                         onSafeDspModeChange = viewModel::setSafeDspMode,
                                         onManualPreampChange = viewModel::setManualPreampDb,
+                                        onReportCrackle = viewModel::reportCrackle,
                                         onToneTiltChange = viewModel::setToneTiltDbPerOct,
                                         onVocalClarityChange = viewModel::setVocalClarityDb,
                                         onNightModeChange = viewModel::setNightModeEnabled,
@@ -219,10 +219,14 @@ fun OrbitApp(
                                         onDeletePreset = viewModel::deleteCustomPreset,
                                         onApplyProtectionLevel = viewModel::applyProtectionLevel,
                                         onOpenBlindAbTest = { showBlindAbTest = true },
+                                        onEnterCalibrationBypass = viewModel::enterEarCalibrationBypass,
+                                        onExitCalibrationBypass = viewModel::exitEarCalibrationBypass,
                                     )
 
                                     OrbitTab.ACTIVITY -> ActivityScreen(
                                         uiState = uiState,
+                                        telemetryFlow = viewModel.telemetry,
+                                        bypassOverride = bypassOverride,
                                         permissionState = permissionState,
                                         contentPadding = screenContentPadding,
                                         onHeadphoneProfileChange = viewModel::setHeadphoneProfile,
@@ -272,8 +276,8 @@ fun OrbitApp(
                 if (showBlindAbTest) {
                     BlindAbTestDialog(
                         initialBypassed = uiState.settings.bypassed,
-                        bypassMatchGainDb = uiState.telemetry.bypassMatchGainDb,
-                        onSetBypassed = viewModel::setBypassed,
+                        onSetBlindBypass = viewModel::setBlindAbBypass,
+                        onClearBlindBypass = viewModel::clearBlindAbBypass,
                         onDismiss = { showBlindAbTest = false },
                     )
                 }
@@ -281,6 +285,7 @@ fun OrbitApp(
                 if (showWhyThisSound) {
                     WhyThisSoundDialog(
                         uiState = uiState,
+                        telemetryFlow = viewModel.telemetry,
                         onDismiss = { showWhyThisSound = false },
                     )
                 }
@@ -289,136 +294,61 @@ fun OrbitApp(
     }
 }
 
+
 @Composable
-private fun OrbitBottomNavBar(
+private fun TiniNavBar(
     activeTab: OrbitTab,
     onSelectTab: (OrbitTab) -> Unit,
 ) {
     val colors = LocalOrbitColors.current
     val haptic = LocalHapticFeedback.current
-    val reducedMotion = LocalReducedMotion.current
-    val navItems = listOf(
-        Triple(OrbitTab.STUDIO, OrbitIcons.WaveStudio, stringResource(R.string.nav_studio)),
-        Triple(OrbitTab.MIXER, OrbitIcons.MixerSliders, stringResource(R.string.nav_mixer)),
-        Triple(OrbitTab.ACTIVITY, OrbitIcons.ActivityOrbit, stringResource(R.string.nav_activity)),
-    )
-    val dockShape = RoundedCornerShape(28.dp)
-    val dockBorderBrush = remember(colors.borderSpecular, colors.borderHairline) {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.borderSpecular,
-                colors.borderHairline.copy(alpha = 0.55f),
-            ),
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(
-                WindowInsets.navigationBars.union(
-                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
-                ),
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp),
-            shape = dockShape,
-            color = colors.surfaceElevated.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, dockBorderBrush),
-            shadowElevation = 12.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                navItems.forEach { (tab, icon, label) ->
-                    val selected = tab == activeTab
-                    val targetContainer = when {
-                        !selected -> Color.Transparent
-                        colors.themeMode == OrbitThemeMode.LUNAR_MONOCHROME -> colors.textPrimary.copy(alpha = 0.14f)
-                        else -> colors.primaryAccent.copy(alpha = 0.20f)
-                    }
-                    val targetBorder = when {
-                        !selected -> Color.Transparent
-                        colors.themeMode == OrbitThemeMode.LUNAR_MONOCHROME -> colors.borderActive.copy(alpha = 0.7f)
-                        else -> colors.borderActive.copy(alpha = 0.65f)
-                    }
-                    val targetContent = if (selected) {
-                        if (colors.themeMode == OrbitThemeMode.LUNAR_MONOCHROME) {
-                            colors.textPrimary
-                        } else {
-                            colors.ionAccent
-                        }
-                    } else {
-                        colors.textSecondary
-                    }
-                    val animSpec = if (reducedMotion) snap<Color>() else tween(durationMillis = 180)
-                    val containerColor by animateColorAsState(targetContainer, animSpec, label = "dockBg")
-                    val borderColor by animateColorAsState(targetBorder, animSpec, label = "dockBorder")
-                    val contentColor by animateColorAsState(targetContent, animSpec, label = "dockFg")
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(containerColor)
-                            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                                onClick = {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectTab(tab)
-                                    }
-                                },
-                            )
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = contentColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) colors.textPrimary else colors.textSecondary,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(if (selected) 14.dp else 0.dp)
-                                    .height(2.5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) contentColor else Color.Transparent),
-                            )
-                        }
-                    }
-                }
+    WordChoiceRow(
+        options = listOf(
+            OrbitTab.STUDIO to stringResource(R.string.nav_studio),
+            OrbitTab.MIXER to stringResource(R.string.nav_mixer),
+            OrbitTab.ACTIVITY to stringResource(R.string.nav_activity),
+        ),
+        selectedOption = activeTab,
+        onSelect = { tab ->
+            if (tab != activeTab) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSelectTab(tab)
             }
-        }
-    }
+        },
+        modifier = Modifier
+            .background(colors.background)
+            .windowInsetsPadding(
+                WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            )
+            .padding(horizontal = 20.dp),
+        role = Role.Tab,
+        minHeight = 56.dp,
+    )
+}
+
+@Composable
+internal fun SectionLabelText(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.titleLarge,
+        color = LocalOrbitColors.current.textPrimary,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** A live fact in its own colour; deliberately not a pill. */
+@Composable
+internal fun OrbitStatusChip(text: String, accentColor: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelMedium,
+        color = accentColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -481,105 +411,8 @@ private fun readAnimatorScaleZero(context: Context): Boolean {
     }
 }
 
-@Composable
-internal fun OrbitGlassCard(
-    modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
-    cornerRadius: Dp = 20.dp,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = LocalOrbitColors.current
-    val shape = RoundedCornerShape(cornerRadius)
-    val borderBrush = remember(highlighted, colors.borderActive, colors.borderSpecular, colors.borderHairline) {
-        if (highlighted) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    colors.borderActive,
-                    colors.borderHairline.copy(alpha = 0.65f),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    colors.borderSpecular,
-                    colors.borderHairline.copy(alpha = 0.45f),
-                ),
-            )
-        }
-    }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 720.dp),
-        shape = shape,
-        color = colors.surfaceElevated.copy(alpha = colors.cardGlassAlpha),
-        border = BorderStroke(width = 1.dp, brush = borderBrush),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-            content = content,
-        )
-    }
-}
 
-@Composable
-internal fun SectionLabelText(
-    text: String,
-    modifier: Modifier = Modifier,
-    maxLines: Int = 1,
-) {
-    val colors = LocalOrbitColors.current
-    Text(
-        text = text,
-        modifier = modifier,
-        style = SpaceMonoTabularStyle.copy(
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = colors.textMuted,
-        ),
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
 
-@Composable
-internal fun OrbitStatusChip(
-    text: String,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    filled: Boolean = false,
-) {
-    val colors = LocalOrbitColors.current
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(
-                if (filled) accentColor else accentColor.copy(alpha = 0.14f),
-            )
-            .border(
-                width = 1.dp,
-                color = if (filled) accentColor else accentColor.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(999.dp),
-            )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = SpaceMonoTabularStyle.copy(
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (filled) colors.onPrimaryAccent else colors.textPrimary,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 @Composable
 internal fun modeDisplayName(mode: PleasureMode): String = when (mode) {
@@ -637,6 +470,19 @@ internal fun outputDeviceIcon(device: ConnectedOutputDevice): ImageVector = when
 internal fun formatSignedDbWithUnit(db: Float): String {
     if (!db.isFinite() || abs(db) < 0.05f) return "0.0 dB"
     return String.format(Locale.US, "%+.1f dB", db)
+}
+
+@Composable
+internal fun collectTelemetryOrFallback(
+    telemetryFlow: StateFlow<LiveAudioTelemetry>?,
+    fallback: LiveAudioTelemetry,
+): LiveAudioTelemetry {
+    return if (telemetryFlow != null) {
+        val value by telemetryFlow.collectAsStateWithLifecycle()
+        value
+    } else {
+        fallback
+    }
 }
 
 internal fun formatPreampAttenuation(preampDb: Float, isActive: Boolean): String {

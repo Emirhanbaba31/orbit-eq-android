@@ -414,6 +414,36 @@ object HistoryCodec {
         }
     }
 
+    fun encodeDeviceDspBundle(bundle: DeviceDspBundle): String {
+        return JSONObject().apply {
+            put("safeDspMode", bundle.safeDspMode)
+            put("btCodecMode", bundle.btCodecMode.name)
+            put("manualPreampDb", sanitizeClampedFinite(bundle.manualPreampDb, -6f, 0f).toDouble())
+            put("autoProfileEnabled", bundle.autoProfileEnabled)
+            put("nightModeEnabled", bundle.nightModeEnabled)
+            put("trueHeadroomMode", bundle.trueHeadroomMode)
+        }.toString()
+    }
+
+    fun decodeDeviceDspBundle(json: String?): DeviceDspBundle? {
+        val trimmed = json?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return try {
+            val obj = JSONObject(trimmed)
+            val codecMode = parseEnum<BluetoothCodecMode>(obj.safeString("btCodecMode"))
+                ?: BluetoothCodecMode.AUTO
+            DeviceDspBundle(
+                safeDspMode = (obj.opt("safeDspMode") as? Boolean) ?: false,
+                btCodecMode = codecMode,
+                manualPreampDb = sanitizeClampedFinite(obj.safeFloat("manualPreampDb", 0f), -6f, 0f),
+                autoProfileEnabled = (obj.opt("autoProfileEnabled") as? Boolean) ?: false,
+                nightModeEnabled = (obj.opt("nightModeEnabled") as? Boolean) ?: false,
+                trueHeadroomMode = (obj.opt("trueHeadroomMode") as? Boolean) ?: false,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun encodeDeviceDspBundles(bundles: Map<String, DeviceDspBundle>): String {
         val root = JSONObject()
         for ((key, bundle) in bundles) {

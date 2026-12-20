@@ -31,7 +31,7 @@
                 android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_stat_orbit"
-                android:tint="#38BDF8" />
+                android:tint="#E0BC5A" />
 
             <TextView
                 android:id="@+id/widget_mode_pill"
@@ -39,13 +39,12 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_widget_button_active"
-                android:fontFamily="monospace"
                 android:maxLines="1"
                 android:paddingHorizontal="6dp"
                 android:paddingVertical="1dp"
-                android:text="NOVA"
-                android:textColor="#38BDF8"
-                android:textSize="10sp"
+                android:text="@string/mode_nova_name"
+                android:textColor="#E0BC5A"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -55,11 +54,10 @@
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:fontFamily="monospace"
                 android:maxLines="1"
                 android:text="@string/widget_status_standby"
-                android:textColor="#94A3B8"
-                android:textSize="10sp"
+                android:textColor="#AAB1B0"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -71,7 +69,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/device_speaker_default"
-            android:textColor="#F8FAFC"
+            android:textColor="#EDF0EF"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -91,13 +89,12 @@
             android:clickable="true"
             android:ellipsize="end"
             android:focusable="true"
-            android:fontFamily="monospace"
             android:gravity="center"
             android:paddingHorizontal="4dp"
             android:singleLine="true"
             android:text="@string/widget_btn_power_off"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
+            android:textColor="#AAB1B0"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -110,13 +107,12 @@
             android:clickable="true"
             android:ellipsize="end"
             android:focusable="true"
-            android:fontFamily="monospace"
             android:gravity="center"
             android:paddingHorizontal="4dp"
             android:singleLine="true"
             android:text="@string/widget_btn_ab"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
+            android:textColor="#AAB1B0"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -129,13 +125,12 @@
             android:clickable="true"
             android:ellipsize="end"
             android:focusable="true"
-            android:fontFamily="monospace"
             android:gravity="center"
             android:paddingHorizontal="4dp"
             android:singleLine="true"
             android:text="@string/widget_btn_next_mode"
-            android:textColor="#F8FAFC"
-            android:textSize="11sp"
+            android:textColor="#EDF0EF"
+            android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

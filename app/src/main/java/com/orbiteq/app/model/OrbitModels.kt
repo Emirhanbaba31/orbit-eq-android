@@ -102,6 +102,18 @@ enum class DetectedBluetoothCodec {
     BLE_LC3,
 }
 
+enum class BypassOverrideSource {
+    BLIND_AB,
+    EAR_CALIBRATION,
+}
+
+@Immutable
+data class EphemeralBypassOverride(
+    val bypassed: Boolean,
+    val disableLoudnessMatch: Boolean = false,
+    val hideBypassIndicators: Boolean = false,
+)
+
 @Immutable
 data class DeviceDspBundle(
     val safeDspMode: Boolean = false,
@@ -236,6 +248,9 @@ data class OrbitSettings(
     val earCalibrationGains31Db: List<Float> = emptyList(),
     val earCalibrationThresholdsDb: List<Float> = emptyList(),
     val deviceDspBundles: Map<String, DeviceDspBundle> = emptyMap(),
+    val deviceBundleBaseline: DeviceDspBundle? = null,
+    val activeBundledDeviceKey: String? = null,
+    val sleepTimerEndMs: Long = 0L,
 )
 
 @Immutable

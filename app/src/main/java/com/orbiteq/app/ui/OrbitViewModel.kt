@@ -22,6 +22,7 @@ import com.orbiteq.app.data.DiagnosticsFormatter
 import com.orbiteq.app.data.DiagnosticsSnapshot
 import com.orbiteq.app.data.OrbitEngineRepository
 import com.orbiteq.app.dsp.AudioProtectionLevel
+import com.orbiteq.app.service.DspEventLog
 import com.orbiteq.app.dsp.AutoEqCatalog
 import com.orbiteq.app.dsp.AutoEqOnlineIndex
 import com.orbiteq.app.dsp.AutoEqParseResult
@@ -37,8 +38,11 @@ import java.io.File
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
+import com.orbiteq.app.model.BypassOverrideSource
 import com.orbiteq.app.model.DeEsserMode
+import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.HeadphoneProfile
+import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
@@ -53,6 +57,8 @@ import com.orbiteq.app.service.OrbitWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Immutable
 data class OrbitPermissionState(
@@ -65,6 +71,8 @@ data class OrbitPermissionState(
 class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     val uiState: StateFlow<OrbitUiState> = OrbitEngineRepository.uiState
+    val telemetry: StateFlow<LiveAudioTelemetry> = OrbitEngineRepository.telemetry
+    val bypassOverride: StateFlow<EphemeralBypassOverride?> = OrbitEngineRepository.bypassOverride
     val nowPlayingArtwork: StateFlow<Bitmap?> = OrbitEngineRepository.nowPlayingArtwork
 
     private val _permissionState = MutableStateFlow(readPermissions())
@@ -94,6 +102,14 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
             if (cached.isNotEmpty()) {
                 _onlineAutoEqEntries.value = cached
             }
+        }
+        viewModelScope.launch {
+            uiState
+                .map { it.settings.sleepTimerEndMs }
+                .distinctUntilChanged()
+                .collect { endMs ->
+                    observeSleepTimerCountdown(endMs)
+                }
         }
     }
 
@@ -146,6 +162,36 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBypassed(bypassed: Boolean) {
         OrbitEngineRepository.setBypassed(bypassed)
+        OrbitWidgetUpdater.requestUpdate(getApplication())
+    }
+
+    fun setBlindAbBypass(bypassed: Boolean) {
+        OrbitEngineRepository.setBypassOverride(
+            source = BypassOverrideSource.BLIND_AB,
+            bypassed = bypassed,
+            disableLoudnessMatch = false,
+            hideBypassIndicators = true,
+        )
+        OrbitWidgetUpdater.requestUpdate(getApplication())
+    }
+
+    fun clearBlindAbBypass() {
+        OrbitEngineRepository.clearBypassOverride(BypassOverrideSource.BLIND_AB)
+        OrbitWidgetUpdater.requestUpdate(getApplication())
+    }
+
+    fun enterEarCalibrationBypass() {
+        OrbitEngineRepository.setBypassOverride(
+            source = BypassOverrideSource.EAR_CALIBRATION,
+            bypassed = true,
+            disableLoudnessMatch = true,
+            hideBypassIndicators = false,
+        )
+        OrbitWidgetUpdater.requestUpdate(getApplication())
+    }
+
+    fun exitEarCalibrationBypass() {
+        OrbitEngineRepository.clearBypassOverride(BypassOverrideSource.EAR_CALIBRATION)
         OrbitWidgetUpdater.requestUpdate(getApplication())
     }
 
@@ -208,6 +254,19 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setManualPreampDb(db: Float) {
         OrbitEngineRepository.setManualPreampDb(db)
+    }
+
+    /** Marks the moment in the engine log and gives 1 dB more headroom straight away. */
+    fun reportCrackle() {
+        val live = telemetry.value
+        val settings = uiState.value.settings
+        val next = (settings.manualPreampDb - 1f).coerceAtLeast(-6f)
+        DspEventLog.record(
+            "USER HEARD CRACKLE preamp=${live.preampAttenuationDb} manual=${settings.manualPreampDb}->$next " +
+                "mode=${uiState.value.activeMode} auto=${settings.autoProfileEnabled} safe=${settings.safeDspMode} " +
+                "rate=${live.sampleRateHz}",
+        )
+        OrbitEngineRepository.setManualPreampDb(next)
     }
 
     fun setVocalClarityDb(db: Float) {
@@ -349,29 +408,27 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSleepTimerMinutes(minutes: Int) {
+        // OrbitAudioService is the sole expiry authority (always pausing media);
+        // ViewModel only persists the target end time and displays the countdown.
         OrbitEngineRepository.setSleepTimerMinutes(minutes)
+    }
+
+    private fun observeSleepTimerCountdown(endMs: Long) {
         sleepTimerUiJob?.cancel()
         sleepTimerUiJob = null
-        if (minutes > 0) {
-            sleepTimerUiJob = viewModelScope.launch {
-                while (isActive) {
-                    delay(1000L)
-                    val remaining = OrbitEngineRepository.remainingSleepTimerSeconds()
-                    val current = uiState.value
-                    if (OrbitEngineRepository.isSleepTimerExpired()) {
-                        OrbitEngineRepository.clearSleepTimer()
-                        if (current.settings.powerEnabled) {
-                            setPowerEnabled(false)
-                        }
-                        break
-                    }
-                    if (remaining != current.telemetry.sleepTimerRemainingSec) {
-                        OrbitEngineRepository.updateTelemetry(
-                            current.telemetry.copy(sleepTimerRemainingSec = remaining),
-                        )
-                    }
-                    if (remaining <= 0) break
-                }
+        if (endMs <= 0L) {
+            OrbitEngineRepository.updateSleepTimerCountdown(0)
+            return
+        }
+        val initialRemaining = OrbitEngineRepository.remainingSleepTimerSeconds()
+        OrbitEngineRepository.updateSleepTimerCountdown(initialRemaining)
+        if (initialRemaining <= 0) return
+        sleepTimerUiJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val remaining = OrbitEngineRepository.remainingSleepTimerSeconds()
+                OrbitEngineRepository.updateSleepTimerCountdown(remaining)
+                if (remaining <= 0) break
             }
         }
     }
@@ -510,8 +567,9 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
                 versionName = BuildConfig.VERSION_NAME,
                 androidSdk = Build.VERSION.SDK_INT,
                 deviceModel = deviceModel,
-                uiState = uiState.value,
+                uiState = uiState.value.copy(telemetry = telemetry.value),
                 hasRecordAudio = perms.hasRecordAudio,
+                dspEvents = DspEventLog.snapshot(),
                 hasNotificationAccess = perms.hasNotificationAccess,
                 hasPostNotifications = perms.hasPostNotifications,
                 isBatteryExempt = perms.isBatteryOptimizationIgnored,

@@ -165,4 +165,75 @@ class AutoEqOnlineIndexTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun decodeTsvCacheRejectsInvalidAndTraversingPaths() {
+        val valid = "online_ok\tHD 650\toratory1990\toratory1990/over-ear/Sennheiser%20HD%20650"
+        val badLines = listOf(
+            "online_1\tBad1\tsrc\t../etc/passwd",
+            "online_2\tBad2\tsrc\toratory1990/%2e%2e/secret",
+            "online_3\tBad3\tsrc\toratory1990/over-ear%2F..%2Fsecret",
+            "online_4\tBad4\tsrc\toratory1990\\..\\secret",
+            "online_5\tBad5\tsrc\thttps://evil.com/profile",
+            "online_6\tBad6\tsrc\t/absolute/path",
+            "online_7\tBad7\tsrc\t//evil.com/path",
+            "online_8\tBad8\tsrc\t.",
+            "online_9\tBad9\tsrc\t..",
+            "online_10\tBad10\tsrc\t   ",
+        )
+        val decoded = AutoEqOnlineIndex.decodeTsvCache((listOf(valid) + badLines).joinToString("\n"))
+        assertEquals(1, decoded.size)
+        assertEquals("online_ok", decoded[0].id)
+    }
+
+    @Test
+    fun buildGraphicEqUrlRejectsInvalidAndTraversingPaths() {
+        val invalidPaths = listOf(
+            "../etc/passwd",
+            "oratory1990/%2e%2e/secret",
+            "oratory1990\\..\\secret",
+            "https://evil.com/a/b",
+            "/etc/passwd",
+            "//evil.com/x",
+            "   ",
+            ".",
+        )
+        for (badPath in invalidPaths) {
+            var threw = false
+            try {
+                AutoEqOnlineIndex.buildGraphicEqUrl(
+                    OnlineAutoEqEntry("online_bad", "Fake Name", "src", badPath),
+                )
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("Expected IllegalArgumentException for path: $badPath", threw)
+        }
+    }
+
+    @Test
+    fun validateDownloadUrlAllowsOnlyHttpsRawGithubUserContent() {
+        val valid = AutoEqOnlineIndex.validateDownloadUrl(AutoEqOnlineIndex.DEFAULT_INDEX_URL)
+        assertEquals("https", valid.protocol)
+        assertEquals("raw.githubusercontent.com", valid.host)
+
+        val rejected = listOf(
+            "http://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md",
+            "https://github.com/jaakkopasanen/AutoEq/raw/master/results/INDEX.md",
+            "https://evil.example/INDEX.md",
+            "https://raw.githubusercontent.com.evil.example/INDEX.md",
+            "https://raw.githubusercontent.com@evil.example/INDEX.md",
+            "https://raw.githubusercontent.com:8443/jaakkopasanen/AutoEq/master/results/INDEX.md",
+            "file:///etc/passwd",
+        )
+        for (badUrl in rejected) {
+            var threw = false
+            try {
+                AutoEqOnlineIndex.validateDownloadUrl(badUrl)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("Expected IllegalArgumentException for url: $badUrl", threw)
+        }
+    }
 }

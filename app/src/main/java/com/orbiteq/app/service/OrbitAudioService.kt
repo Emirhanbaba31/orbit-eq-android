@@ -34,6 +34,7 @@ import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.DspBackend
 import com.orbiteq.app.model.EngineStatus
+import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.OrbitSettings
@@ -49,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -80,6 +82,7 @@ class OrbitAudioService : Service() {
         val trackTitle: String,
         val artist: String,
         val connectedDevice: ConnectedOutputDevice,
+        val bypassOverride: EphemeralBypassOverride?,
     )
 
     private var dspLoopJob: Job? = null
@@ -128,20 +131,23 @@ class OrbitAudioService : Service() {
         stateObserverJob?.cancel()
         stateObserverJob = serviceScope.launch {
             var lastWidgetSignature: WidgetTileSignature? = null
-            OrbitEngineRepository.uiState
-                .map { state ->
-                    ObservedServiceState(
-                        settings = state.settings,
-                        activeMode = state.activeMode,
-                        activeHeadphoneProfile = state.activeHeadphoneProfile,
-                        activeCustomHeadphoneProfile = state.activeCustomHeadphoneProfile,
-                        autoBypassedByRule = state.autoBypassedByRule,
-                        isPlaying = state.nowPlaying.isPlaying,
-                        trackTitle = state.nowPlaying.trackTitle,
-                        artist = state.nowPlaying.artist,
-                        connectedDevice = state.connectedDevice,
-                    ) to OrbitWidgetUpdater.signatureFor(state)
-                }
+            combine(
+                OrbitEngineRepository.uiState,
+                OrbitEngineRepository.bypassOverride,
+            ) { state, override ->
+                ObservedServiceState(
+                    settings = state.settings,
+                    activeMode = state.activeMode,
+                    activeHeadphoneProfile = state.activeHeadphoneProfile,
+                    activeCustomHeadphoneProfile = state.activeCustomHeadphoneProfile,
+                    autoBypassedByRule = state.autoBypassedByRule,
+                    isPlaying = state.nowPlaying.isPlaying,
+                    trackTitle = state.nowPlaying.trackTitle,
+                    artist = state.nowPlaying.artist,
+                    connectedDevice = state.connectedDevice,
+                    bypassOverride = override,
+                ) to OrbitWidgetUpdater.signatureFor(state, override)
+            }
                 .distinctUntilChanged()
                 .collect { (_, widgetSignature) ->
                     wakeSignal.trySend(Unit)
@@ -266,7 +272,7 @@ class OrbitAudioService : Service() {
         var effectiveTier = plannedTier
         val initialNotification = buildNotification(
             state = state,
-            status = state.telemetry.engineStatus,
+            status = OrbitEngineRepository.telemetry.value.engineStatus,
             tier = effectiveTier,
         )
         try {
@@ -277,7 +283,7 @@ class OrbitAudioService : Service() {
             try {
                 val fallbackNotification = buildNotification(
                     state = state,
-                    status = state.telemetry.engineStatus,
+                    status = OrbitEngineRepository.telemetry.value.engineStatus,
                     tier = effectiveTier,
                 )
                 startForegroundWithTier(effectiveTier, fallbackNotification)
@@ -339,7 +345,13 @@ class OrbitAudioService : Service() {
                     refreshMusicVolumeRatio()
                     val state = OrbitEngineRepository.uiState.value
                     val powerOn = state.settings.powerEnabled
-                    val effectiveBypass = state.settings.bypassed || state.autoBypassedByRule
+                    val override = OrbitEngineRepository.bypassOverride.value
+                    val effectiveBypass = override?.bypassed ?: (state.settings.bypassed || state.autoBypassedByRule)
+                    val effectiveLoudnessMatch = if (override?.disableLoudnessMatch == true) {
+                        false
+                    } else {
+                        state.settings.loudnessMatchedBypass
+                    }
                     val isUiVisible = OrbitEngineRepository.isUiVisible
                     val pkg = state.nowPlaying.packageName?.trim().orEmpty()
                     val title = state.nowPlaying.trackTitle.trim()
@@ -519,7 +531,7 @@ class OrbitAudioService : Service() {
                             trackKey = trackKey,
                             toneTiltDbPerOct = state.settings.toneTiltDbPerOct,
                             deEsserMode = state.settings.deEsserMode,
-                            loudnessMatchedBypass = state.settings.loudnessMatchedBypass,
+                            loudnessMatchedBypass = effectiveLoudnessMatch,
                             isAutoBypassed = state.autoBypassedByRule,
                             safeDspMode = state.settings.safeDspMode,
                             isBluetoothOutput = state.connectedDevice.isBluetooth,
@@ -597,7 +609,7 @@ class OrbitAudioService : Service() {
                             ) {
                                 SpectrumPublishAction.PUBLISH_LIVE -> frame.displayBins36.toList()
                                 SpectrumPublishAction.CLEAR_TO_ZERO -> ZERO_SPECTRUM_BINS
-                                SpectrumPublishAction.PRESERVE_PREVIOUS -> state.telemetry.spectrumBins36
+                                SpectrumPublishAction.PRESERVE_PREVIOUS -> OrbitEngineRepository.telemetry.value.spectrumBins36
                             }
                             val activeCompensationName = state.activeCustomHeadphoneProfile?.name
                                 ?: state.activeHeadphoneProfile.name
@@ -814,7 +826,8 @@ class OrbitAudioService : Service() {
         )
         val previous = OrbitEngineRepository.uiState.value.connectedDevice
         OrbitEngineRepository.updateConnectedDevice(detected)
-        val deviceActuallyChanged = detected != previous
+        // Codec details arriving late must not rebuild the effect mid-song, only a different output may.
+        val deviceActuallyChanged = detected.copy(detectedCodec = previous.detectedCodec) != previous
         if (deviceActuallyChanged || (reattachDsp && dspController.currentBackend == DspBackend.NONE)) {
             routeReattachPending.set(true)
             wakeSignal.trySend(Unit)
@@ -845,14 +858,17 @@ class OrbitAudioService : Service() {
     }
 
     private fun updateNotificationIfChanged(state: OrbitUiState, status: EngineStatus) {
+        val override = OrbitEngineRepository.bypassOverride.value
+        val effectiveBypass = override?.bypassed ?: (state.settings.bypassed || state.autoBypassedByRule)
+        val hideBypassHint = override?.hideBypassIndicators == true
         val signature = buildString {
             append(state.activeMode.name)
-            append('|').append(status.name)
+            append('|').append(if (hideBypassHint && status == EngineStatus.BYPASSED) "MASKED" else status.name)
             append('|').append(currentTier.name)
             append('|').append(state.nowPlaying.trackTitle)
             append('|').append(state.nowPlaying.artist)
             append('|').append(state.connectedDevice.name)
-            append('|').append(state.settings.bypassed || state.autoBypassedByRule)
+            append('|').append(if (hideBypassHint) "HIDDEN" else effectiveBypass)
             append('|').append(state.settings.autoProfileEnabled)
             append('|').append(state.settings.safeDspMode)
             append('|').append(dspController.isControlLost)
@@ -871,10 +887,13 @@ class OrbitAudioService : Service() {
         status: EngineStatus,
         tier: FgsTier,
     ): Notification {
-        val effectiveBypass = state.settings.bypassed || state.autoBypassedByRule
+        val override = OrbitEngineRepository.bypassOverride.value
+        val effectiveBypass = override?.bypassed ?: (state.settings.bypassed || state.autoBypassedByRule)
+        val hideBypassHint = override?.hideBypassIndicators == true
         val stateLabel = when {
             dspController.isControlLost -> getString(R.string.notif_state_control_lost)
-            status == EngineStatus.BYPASSED || effectiveBypass -> getString(R.string.notif_state_bypassed)
+            !hideBypassHint && (status == EngineStatus.BYPASSED || effectiveBypass) ->
+                getString(R.string.notif_state_bypassed)
             state.settings.autoProfileEnabled && tier == FgsTier.TIER2_PROFILE_ONLY ->
                 getString(R.string.notif_state_autopilot_standby)
             status == EngineStatus.AUTO_FFT_LOCKED -> getString(R.string.notif_state_live)

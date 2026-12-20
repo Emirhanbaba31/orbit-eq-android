@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ORBIT EQ</string>
+    <string name="app_name">Tını</string>
 
-    <!-- Bottom Navigation -->
-    <string name="nav_studio">Studio</string>
-    <string name="nav_mixer">10-Band</string>
-    <string name="nav_activity">Activity</string>
+    <string name="nav_studio">Play</string>
+    <string name="nav_mixer">Tune</string>
+    <string name="nav_activity">Setup</string>
 
-    <!-- Now Playing Pill & Controls -->
     <string name="now_playing_idle_title">Waiting for audio stream</string>
     <string name="now_playing_idle_sub">Play Spotify, YouTube Music or any app</string>
     <string name="device_speaker_default">Phone Speaker</string>
@@ -15,9 +13,9 @@
     <string name="device_wired_default">Wired / USB Audio</string>
     <string name="ab_bypass_label">A/B</string>
     <string name="ab_bypass_cd">Toggle A/B bypass comparison</string>
-    <string name="ab_bypass_auto_label">AUTO</string>
+    <string name="ab_bypass_auto_label">Auto</string>
     <string name="ab_bypass_auto_cd">Auto-bypassed by app rule</string>
-    <string name="power_toggle_cd">Toggle ORBIT EQ engine power</string>
+    <string name="power_toggle_cd">Turn Tını on or off</string>
     <string name="save_for_app_chip">Save for App</string>
     <string name="mode_source_manual">Session Override</string>
     <string name="mode_source_pinned">Pinned Track</string>
@@ -26,52 +24,41 @@
     <string name="mode_source_device">Device Default</string>
     <string name="mode_source_global">Global Default</string>
 
-    <!-- Hero Canvas HUD -->
-    <string name="hud_status_idle">ENGINE · IDLE</string>
-    <string name="hud_status_fft_locked">AUTO FFT · LOCKED</string>
-    <string name="hud_status_profile_fallback">PROFILE FALLBACK</string>
-    <string name="hud_status_bypassed">A/B BYPASSED</string>
-    <string name="hud_loud_label">LOUD</string>
-    <string name="hud_loud_off">OFF</string>
-    <string name="hud_mode_label">MODE</string>
-    <string name="hud_preamp_label">PREAMP</string>
-    <string name="hud_limiter_badge">LIM -1.0 dB</string>
+    <string name="hud_status_idle">Idle</string>
+    <string name="hud_status_fft_locked">Listening live</string>
+    <string name="hud_status_profile_fallback">Fixed profile</string>
+    <string name="hud_status_bypassed">Raw sound</string>
+    <string name="hud_preamp_label">Preamp</string>
 
-    <!-- Studio & Pleasure Modes -->
-    <string name="studio_section_modes">PLEASURE MODES</string>
-    <string name="mode_nova_name">NOVA</string>
-    <string name="mode_nova_tagline">Wide, vibrant and clean balance</string>
-    <string name="mode_gravity_name">GRAVITY</string>
-    <string name="mode_gravity_tagline">Deep sub-bass + tight punch</string>
-    <string name="mode_horizon_name">HORIZON</string>
-    <string name="mode_horizon_tagline">Airy stage &amp; crystal treble detail</string>
-    <string name="mode_eclipse_name">ECLIPSE</string>
-    <string name="mode_eclipse_tagline">Warm, velvety night listening</string>
-    <string name="mode_comms_name">COMMS</string>
-    <string name="mode_comms_tagline">Crisp vocal &amp; podcast clarity</string>
-    <string name="dial_sub_label">AUTO GAIN</string>
-    <string name="dial_caption">Adaptive Intensity</string>
-    <string name="macro_sub_impact">Sub Impact</string>
-    <string name="macro_starlight_air">Starlight Air</string>
-    <string name="toggle_dynamic_loudness">Dynamic Loudness</string>
-    <string name="toggle_dynamic_loudness_sub">Fullness at low volume</string>
+    <string name="mode_nova_name">Lively</string>
+    <string name="mode_nova_tagline">Wide, lively and clean balance</string>
+    <string name="mode_gravity_name">Body</string>
+    <string name="mode_gravity_tagline">Deep bass, tight punch</string>
+    <string name="mode_horizon_name">Air</string>
+    <string name="mode_horizon_tagline">Open stage, clear highs</string>
+    <string name="mode_eclipse_name">Felt</string>
+    <string name="mode_eclipse_tagline">Warm and soft, for late nights</string>
+    <string name="mode_comms_name">Voice</string>
+    <string name="mode_comms_tagline">Forward vocals, podcast clarity</string>
+    <string name="dial_caption">Amount</string>
+    <string name="macro_sub_impact">Bass</string>
+    <string name="macro_starlight_air">Air</string>
+    <string name="toggle_dynamic_loudness">Low-volume balance</string>
+    <string name="toggle_dynamic_loudness_sub">Fills in bass and treble at low volume</string>
 
-    <!-- 10-Band Mixer & DSP Rack -->
-    <string name="mixer_section_faders">10-BAND LIVE + MANUAL TRIM</string>
+    <string name="mixer_section_faders">Ten strings</string>
     <string name="mixer_reset_trims">Reset</string>
-    <string name="dsp_limiter_title">True-Peak Limiter</string>
-    <string name="dsp_limiter_desc">Zero-clipping protection</string>
-    <string name="dsp_limiter_ceiling">CEILING -1.0 dB</string>
+    <string name="dsp_limiter_title">Preamp</string>
+    <string name="dsp_limiter_desc">Turns down in advance as you raise strings, so peaks stay clean</string>
     <string name="dsp_mbc_title">Multi-Band Punch</string>
     <string name="dsp_mbc_desc">Dynamic bass-treble glue</string>
-    <string name="dsp_mbc_active">MBC · ACTIVE</string>
-    <string name="dsp_mbc_off">MBC · OFF</string>
-    <string name="dsp_speed_title">RESPONSE SPEED</string>
+    <string name="dsp_mbc_off">MBC · off</string>
+    <string name="dsp_speed_title">Response speed</string>
     <string name="dsp_speed_hint">Smooth transition</string>
-    <string name="speed_chill">CHILL</string>
-    <string name="speed_balanced">BALANCED</string>
-    <string name="speed_reactive">REACTIVE</string>
-    <string name="presets_section_title">CUSTOM PRESETS</string>
+    <string name="speed_chill">Chill</string>
+    <string name="speed_balanced">Balanced</string>
+    <string name="speed_reactive">Reactive</string>
+    <string name="presets_section_title">Custom presets</string>
     <string name="preset_save_btn">Save Current</string>
     <string name="preset_name_hint">Preset name</string>
     <string name="preset_dialog_title">Save Custom Preset</string>
@@ -79,12 +66,11 @@
     <string name="preset_dialog_cancel">Cancel</string>
     <string name="preset_empty">No custom presets saved yet</string>
 
-    <!-- Activity, Q30 Synergy, Permissions & Rules -->
-    <string name="activity_telemetry_title">LIVE AUDIO ENGINE TELEMETRY</string>
-    <string name="telemetry_session_fmt">SESSION #%d</string>
-    <string name="telemetry_session_global">GLOBAL MIX (#0)</string>
+    <string name="activity_telemetry_title">Audio engine</string>
+    <string name="telemetry_session_fmt">Session #%d</string>
+    <string name="telemetry_session_global">Global mix (#0)</string>
     <string name="telemetry_backend_dp">DynamicsProcessing · 10-Band</string>
-    <string name="telemetry_backend_dp_sub">PreEQ + MBC + PostEQ + True-Peak Limiter</string>
+    <string name="telemetry_backend_dp_sub">Pre EQ, multiband compression, post EQ</string>
     <string name="telemetry_backend_legacy">Legacy Equalizer · Fallback</string>
     <string name="telemetry_backend_legacy_sub">System Equalizer + LoudnessEnhancer</string>
     <string name="telemetry_backend_none">DSP Engine Standby</string>
@@ -96,7 +82,7 @@
     <string name="session_mode_auto">Auto (Smart)</string>
     <string name="session_mode_global">Global Mix</string>
 
-    <string name="headphone_profile_title">HEADPHONE COMPENSATION</string>
+    <string name="headphone_profile_title">Headphone compensation</string>
     <string name="profile_q30_clean_base">Q30 Clean Base</string>
     <string name="profile_q30_clean_base_desc">Recommended when Soundcore app EQ is Flat / Acoustic</string>
     <string name="profile_q30_safe_stack">Q30 Safe Stack</string>
@@ -107,115 +93,106 @@
     <string name="profile_phone_speaker_desc">Protects phone speakers from sub-bass distortion</string>
 
     <string name="q30_tip_title">Soundcore Life Q30 Synergy</string>
-    <string name="q30_tip_body">The Soundcore app writes EQ directly to Q30 hardware via BLE, so it never conflicts with ORBIT EQ. Set Soundcore EQ to Acoustic/Flat for Q30 Clean Base, or switch to Q30 Safe Stack if you keep a Soundcore bass preset active.</string>
+    <string name="q30_tip_body">The Soundcore app writes EQ directly to Q30 hardware via BLE, so it never conflicts with Tını. Set Soundcore EQ to Acoustic/Flat for Q30 Clean Base, or switch to Q30 Safe Stack if you keep a Soundcore bass preset active.</string>
     <string name="q30_tip_dismiss">Got it</string>
 
-    <string name="setup_section_title">ENGINE SETUP &amp; PERMISSIONS</string>
+    <string name="setup_section_title">Engine setup &amp; permissions</string>
     <string name="setup_fft_title">Audio Spectrum Capture (FFT)</string>
-    <string name="setup_fft_desc">Required by Android Visualizer to read playback output spectrum. ORBIT EQ never records voice or microphone input. Note: Android displays the green status-bar dot while live FFT is active.</string>
+    <string name="setup_fft_desc">Required by Android Visualizer to read playback output spectrum. Tını never records voice or microphone input. Note: Android displays the green status-bar dot while live FFT is active.</string>
     <string name="setup_notif_listener_title">Music Activity Access</string>
     <string name="setup_notif_listener_desc">Detects active media app, track title, and artist for per-app rules and song pinning.</string>
     <string name="setup_notifications_title">Engine Status Notification</string>
     <string name="setup_notifications_desc">Keeps real-time EQ running reliably in the background with quick A/B Bypass controls.</string>
     <string name="setup_battery_title">Unrestricted Background Battery</string>
-    <string name="setup_battery_desc">Prevents Android from pausing ORBIT EQ when screen turns off.</string>
-    <string name="status_granted">GRANTED</string>
-    <string name="status_required">REQUIRED</string>
-    <string name="status_exempt">UNRESTRICTED</string>
+    <string name="setup_battery_desc">Prevents Android from pausing Tını when screen turns off.</string>
+    <string name="status_granted">Granted</string>
+    <string name="status_required">Required</string>
+    <string name="status_exempt">Unrestricted</string>
     <string name="action_grant">Grant</string>
     <string name="action_open_settings">Open Settings</string>
 
-    <string name="rules_section_title">APP &amp; DEVICE RULES</string>
-    <string name="rule_action_bypass">BYPASS</string>
-    <string name="pinned_tracks_title">PINNED TRACKS</string>
+    <string name="rules_section_title">App &amp; device rules</string>
+    <string name="rule_action_bypass">Bypass</string>
+    <string name="pinned_tracks_title">Pinned tracks</string>
     <string name="pinned_unpin_cd">Unpin track mode</string>
-    <string name="activity_recent_title">RECENT MUSIC ACTIVITY</string>
+    <string name="activity_recent_title">Recent music activity</string>
     <string name="activity_empty">Play a track to see live spectral tags and quick mode pinning.</string>
     <string name="pin_track_cd">Pin current mode to this track</string>
 
-    <string name="appearance_section_title">VISUAL THEME</string>
-    <string name="theme_deep_space">Deep Space HUD</string>
-    <string name="theme_deep_space_desc">Void black, starfield &amp; ion cyan telemetry</string>
-    <string name="theme_lunar_mono">Lunar Monochrome</string>
-    <string name="theme_lunar_mono_desc">Pure OLED black &amp; white, cobalt live curve only</string>
+    <string name="appearance_section_title">Appearance</string>
+    <string name="theme_deep_space">String colours</string>
+    <string name="theme_deep_space_desc">Each character takes the colour of its string: copper, steel, brass, gut, reed</string>
+    <string name="theme_lunar_mono">Monochrome</string>
+    <string name="theme_lunar_mono_desc">Black and white only</string>
 
-    <!-- Foreground Service Notification -->
-    <string name="notif_channel_name">ORBIT EQ Audio Engine</string>
+    <string name="notif_channel_name">Tını audio engine</string>
     <string name="notif_channel_desc">Keeps real-time Auto-EQ active during music playback</string>
     <string name="notif_action_bypass">A/B Bypass</string>
     <string name="notif_action_stop">Stop</string>
     <string name="notif_title_fmt">%1$s · %2$s</string>
-    <string name="notif_state_live">AUTO FFT</string>
-    <string name="notif_state_fallback">PROFILE FALLBACK</string>
-    <string name="notif_state_bypassed">BYPASSED</string>
+    <string name="notif_state_live">live</string>
+    <string name="notif_state_fallback">fixed profile</string>
+    <string name="notif_state_bypassed">Bypassed</string>
 
-    <!-- Spectral Tags -->
     <string name="spectral_balanced">Balanced</string>
     <string name="spectral_sub_heavy">Sub-Heavy</string>
     <string name="spectral_wide_stage">Wide Stage</string>
     <string name="spectral_vocal">Vocal</string>
     <string name="spectral_warm">Warm</string>
 
-    <!-- Extended UI Labels -->
     <string name="studio_auto_bypass_notice">Auto-bypassed by app rule. Tap a mode to override.</string>
-    <string name="mixer_fader_hint">Drag to trim · Double-tap resets to 0.0 dB</string>
-    <string name="dsp_limiter_active">LIM · ACTIVE</string>
-    <string name="dsp_limiter_standby">LIM · STANDBY</string>
+    <string name="mixer_fader_hint">Drag a lever sideways. Double tap for zero. The coloured notch is the gain applied right now.</string>
+    <string name="dsp_limiter_active">Working</string>
+    <string name="dsp_limiter_standby">Standby</string>
     <string name="preset_delete_cd">Delete preset</string>
     <string name="telemetry_sample_rate_label">Sample Rate</string>
     <string name="telemetry_output_label">Output Route</string>
-    <string name="q30_detected_badge">Q30 DETECTED</string>
+    <string name="q30_detected_badge">Q30 detected</string>
     <string name="rules_add_active_app_fmt">Add rule for %1$s</string>
     <string name="rules_edit_title_fmt">Rule · %1$s</string>
     <string name="rules_remove_action">Remove rule</string>
     <string name="rules_mode_cd_fmt">Edit rule for %1$s</string>
 
-    <!-- v2 Notification, Quick Settings Tile & Home Widget -->
-    <string name="notif_action_next_mode">Next Mode</string>
-    <string name="qs_tile_label">ORBIT EQ</string>
+    <string name="qs_tile_label">Tını</string>
     <string name="qs_tile_sub_active_fmt">%1$s · Active</string>
     <string name="qs_tile_sub_bypass">A/B Bypass</string>
     <string name="qs_tile_sub_auto_bypass">Auto Bypass</string>
     <string name="qs_tile_sub_off">Off</string>
-    <string name="widget_label">ORBIT EQ Control</string>
-    <string name="widget_description">Quick power, A/B bypass and mode switching for ORBIT EQ</string>
-    <string name="widget_status_standby">STANDBY</string>
-    <string name="widget_status_live_fft">AUTO FFT</string>
-    <string name="widget_status_fallback">FALLBACK</string>
-    <string name="widget_status_bypassed">BYPASSED</string>
-    <string name="widget_status_active">ACTIVE</string>
-    <string name="widget_btn_power_on">PWR ON</string>
-    <string name="widget_btn_power_off">PWR OFF</string>
+    <string name="widget_label">Tını Control</string>
+    <string name="widget_description">Power, A/B and character switching</string>
+    <string name="widget_status_standby">Standby</string>
+    <string name="widget_status_live_fft">Live</string>
+    <string name="widget_status_fallback">Fixed</string>
+    <string name="widget_status_bypassed">Bypassed</string>
+    <string name="widget_status_active">Active</string>
+    <string name="widget_btn_power_on">On</string>
+    <string name="widget_btn_power_off">Off</string>
     <string name="widget_btn_ab">A/B</string>
-    <string name="widget_btn_ab_auto">AUTO</string>
-    <string name="widget_btn_next_mode">MODE +</string>
-    <string name="widget_cd_power">Toggle ORBIT EQ power</string>
+    <string name="widget_btn_ab_auto">Auto</string>
+    <string name="widget_btn_next_mode">Character</string>
+    <string name="widget_cd_power">Turn Tını on or off</string>
     <string name="widget_cd_bypass">Toggle A/B bypass</string>
     <string name="widget_cd_next_mode">Switch to next Pleasure Mode</string>
 
-    <!-- v2 Studio & Mixer DSP Controls -->
-    <string name="hud_hires_31band_badge">31-BAND</string>
     <string name="telemetry_backend_dp_31">DynamicsProcessing · 31-Band PreEQ</string>
-    <string name="dsp_true_headroom_title">True Headroom (0.0 dB)</string>
-    <string name="dsp_true_headroom_desc">Strict zero-clip ceiling without 1.5 dB allowance</string>
+    <string name="dsp_true_headroom_title">Extra peak reserve (1 dB)</string>
+    <string name="dsp_true_headroom_desc">Lowers the level 1 dB more to keep very loud masters from crackling</string>
     <string name="dsp_subsonic_title">Subsonic Filter (20 Hz)</string>
     <string name="dsp_subsonic_desc">Protects drivers from inaudible ultra-low rumble</string>
     <string name="mbc_mode_off">OFF</string>
-    <string name="mbc_mode_subtle">SUBTLE</string>
-    <string name="mbc_mode_punchy">PUNCHY</string>
-    <string name="dsp_mbc_subtle">MBC · SUBTLE</string>
-    <string name="dsp_mbc_punchy">MBC · PUNCHY</string>
-    <string name="dsp_balance_title">CHANNEL BALANCE</string>
+    <string name="mbc_mode_subtle">Subtle</string>
+    <string name="mbc_mode_punchy">Punchy</string>
+    <string name="dsp_mbc_subtle">MBC · subtle</string>
+    <string name="dsp_mbc_punchy">MBC · punchy</string>
+    <string name="dsp_balance_title">Channel balance</string>
     <string name="dsp_balance_desc">Attenuates opposite channel without digital boost</string>
-    <string name="dsp_balance_center">Center</string>
     <string name="dsp_balance_reset">Center</string>
     <string name="dsp_balance_left_fmt">L %d%%</string>
     <string name="dsp_balance_right_fmt">R %d%%</string>
     <string name="dsp_balance_zero">0%</string>
 
-    <!-- v2 AutoEQ Import, Backup & Diagnostics -->
     <string name="autoeq_import_btn">Import AutoEQ</string>
-    <string name="autoeq_custom_badge">31-BAND · %1$s</string>
+    <string name="autoeq_custom_badge">31-band · %1$s</string>
     <string name="autoeq_delete_cd">Delete headphone profile</string>
     <string name="autoeq_dialog_title">Import 31-Band AutoEQ</string>
     <string name="autoeq_tab_catalog">Catalog</string>
@@ -235,7 +212,7 @@
     <string name="autoeq_import_success_fmt">Imported %1$s (31-band)</string>
     <string name="autoeq_file_read_error">Could not read the selected AutoEQ file.</string>
     <string name="autoeq_catalog_selected_fmt">Applied %1$s</string>
-    <string name="backup_section_title">BACKUP &amp; DIAGNOSTICS</string>
+    <string name="backup_section_title">Backup &amp; diagnostics</string>
     <string name="backup_section_desc">Export or restore tuning, custom AutoEQ profiles, and app rules as JSON.</string>
     <string name="backup_export_btn">Export JSON</string>
     <string name="backup_import_btn">Import JSON</string>
@@ -246,10 +223,9 @@
     <string name="backup_import_success">Backup imported and merged cleanly.</string>
     <string name="backup_import_error">Invalid or incompatible backup JSON file.</string>
     <string name="diagnostics_copied_msg">Diagnostics report copied to clipboard.</string>
-    <string name="diagnostics_share_subject">ORBIT EQ v4.0 Diagnostics</string>
+    <string name="diagnostics_share_subject">Tını diagnostics</string>
     <string name="banner_dismiss_cd">Dismiss message</string>
 
-    <!-- v3 Studio, Tone & Comfort, Searchable Catalog & Telemetry -->
     <string name="ab_matched_chip_fmt">A/B · %1$.1f dB</string>
     <string name="dsp_tone_comfort_title">Tone &amp; Comfort</string>
     <string name="dsp_tone_tilt_title">Analog Tone Tilt</string>
@@ -263,8 +239,8 @@
     <string name="dsp_deesser_title">De-Esser</string>
     <string name="dsp_deesser_desc">Tames 3.5–9.5 kHz harshness while preserving air</string>
     <string name="deesser_mode_off">OFF</string>
-    <string name="deesser_mode_gentle">GENTLE</string>
-    <string name="deesser_mode_strong">STRONG</string>
+    <string name="deesser_mode_gentle">Gentle</string>
+    <string name="deesser_mode_strong">Strong</string>
     <string name="dsp_loudness_ab_title">Loudness-Matched A/B</string>
     <string name="dsp_loudness_ab_desc">Matches bypass level to prevent volume-jump bias</string>
     <string name="telemetry_backend_dp_fmt">DynamicsProcessing · %1$d-Band PreEQ · %2$d-Band MBC</string>
@@ -281,12 +257,11 @@
     <string name="autoeq_cat_studio">Studio</string>
     <string name="autoeq_paste_helper">Supports AutoEQ/Wavelet GraphicEQ, CSV, and EqualizerAPO Parametric filters (PK, LS/LSC, HS/HSC).</string>
 
-    <!-- v3.1 Anti-Crackle Shield, Sound Quality & Audio Tools -->
-    <string name="hud_safe_dsp_badge">SAFE DSP</string>
-    <string name="hud_bt_safe_badge">BT SAFE</string>
-    <string name="hud_sleep_chip_fmt">SLEEP %1$s</string>
+    <string name="hud_safe_dsp_badge">Safe DSP</string>
+    <string name="hud_bt_safe_badge">BT safe</string>
+    <string name="hud_sleep_chip_fmt">Sleep %1$s</string>
     <string name="dsp_safe_mode_title">Anti-Crackle Safe DSP</string>
-    <string name="dsp_safe_mode_desc">Locks ultra-stable 10-band DSP + extra headroom to eliminate Bluetooth &amp; HAL crackling</string>
+    <string name="dsp_safe_mode_desc">Lighter 10-band engine with 2 dB more headroom. Turn on if crackle persists.</string>
     <string name="dsp_manual_preamp_title">Manual Preamp Trim</string>
     <string name="dsp_manual_preamp_desc">Extra input headroom for loud mixes or sensitive Bluetooth headphones</string>
     <string name="dsp_manual_preamp_reset">0 dB</string>
@@ -295,7 +270,7 @@
     <string name="dsp_vocal_clarity_reset">Off</string>
     <string name="dsp_night_mode_title">Late-Night Mode</string>
     <string name="dsp_night_mode_desc">Smooth dynamic leveling &amp; gentle treble warmth for low-volume listening</string>
-    <string name="tools_section_title">AUDIO TOOLS</string>
+    <string name="tools_section_title">Audio tools</string>
     <string name="tools_headphone_test_title">Headphone Sound Check</string>
     <string name="tools_headphone_test_desc">L/R balance, bass rattle sweep, pink noise &amp; 1-tap resonance trim</string>
     <string name="tools_headphone_test_btn">Open Test</string>
@@ -305,32 +280,27 @@
     <string name="tools_sleep_min_fmt">%1$dm</string>
     <string name="tool_test_dialog_title">Headphone Test</string>
     <string name="tool_test_dialog_desc">Play click-free test tones to verify L/R channels, spot bass rattle or crackling frequencies, and trim resonating bands in 1 tap.</string>
-    <string name="tool_test_playing_badge">PLAYING</string>
-    <string name="tool_test_idle_badge">READY</string>
+    <string name="tool_test_playing_badge">Playing</string>
+    <string name="tool_test_idle_badge">Ready</string>
     <string name="tool_test_ready">Tap a test below</string>
     <string name="tool_test_nearest_band_fmt">Band %1$s Hz</string>
     <string name="tool_test_trim_band_fmt">Trim %1$s Hz (-2.0 dB)</string>
     <string name="tool_test_trimmed_feedback_fmt">Applied -2.0 dB trim to %1$s Hz band</string>
-    <string name="tool_test_section_channels">CHANNEL BALANCE</string>
+    <string name="tool_test_section_channels">Channel balance</string>
     <string name="tool_test_left">Left Only</string>
     <string name="tool_test_stereo">Stereo</string>
     <string name="tool_test_right">Right Only</string>
-    <string name="tool_test_section_sweeps">CRACKLE &amp; RESONANCE SWEEPS</string>
+    <string name="tool_test_section_sweeps">Crackle and resonance sweeps</string>
     <string name="tool_test_bass_sweep">Bass 20–200 Hz</string>
     <string name="tool_test_full_sweep">Full 20–16k Hz</string>
     <string name="tool_test_pink_noise">Pink Noise (Balance Check)</string>
-    <string name="tool_test_section_probes">QUICK FREQUENCY PROBES</string>
+    <string name="tool_test_section_probes">Quick frequency probes</string>
     <string name="tool_test_stop">Stop</string>
     <string name="tool_test_close">Close</string>
 
-    <!-- v4 Modern Studio Header & 1-Tap Quick Audiophile Profiles -->
-    <string name="studio_header_active">CLEAN AUDIO ACTIVE</string>
-    <string name="studio_header_bt_clean">BT SAFE · CLEAN SIGNAL</string>
-    <string name="studio_header_standby">AUDIO ENGINE STANDBY</string>
-    <string name="studio_header_test_btn">TEST</string>
-    <string name="studio_section_quick_quality">1-TAP HI-FI TUNING</string>
+    <string name="studio_section_quick_quality">Ready-made sounds</string>
     <string name="quick_preset_hifi_title">Hi-Fi Pure</string>
-    <string name="quick_preset_hifi_sub">0 dB Headroom · Pure</string>
+    <string name="quick_preset_hifi_sub">No compression, extra peak reserve</string>
     <string name="quick_preset_bt_title">Zero-Crackle BT</string>
     <string name="quick_preset_bt_sub">10-Band Safe · -1.5 dB</string>
     <string name="quick_preset_deep_title">Deep &amp; Clean</string>
@@ -338,62 +308,58 @@
     <string name="quick_preset_night_title">Night Velvet</string>
     <string name="quick_preset_night_sub">Smooth · Low Fatigue</string>
 
-    <!-- Real-Time Auto-Profile Classifier & Mastering Autopilot -->
-    <string name="auto_profile_title">Smart Mastering Autopilot</string>
-    <string name="auto_profile_desc">Continuously adapts EQ mode, Tone Tilt, Vocal Clarity, Sub/Air, De-Esser, MBC &amp; 0 dB Headroom in real time</string>
-    <string name="auto_profile_locked_fmt">AUTO · %1$s · %2$d%%</string>
-    <string name="auto_profile_waiting_fft">WAITING FOR LIVE AUDIO</string>
-    <string name="auto_profile_reason_analyzing">ANALYZING TRACK...</string>
+    <string name="auto_profile_title">Autopilot</string>
+    <string name="auto_profile_desc">Listens to the track and sets character and balance to fit</string>
+    <string name="auto_profile_locked_fmt">%1$s · %2$d%% sure</string>
+    <string name="auto_profile_waiting_fft">Waiting for live audio</string>
+    <string name="auto_profile_reason_analyzing">Analyzing track...</string>
     <string name="auto_profile_reason_sub">Sub-Bass / Rhythmic</string>
     <string name="auto_profile_reason_vocal">Vocal / Speech</string>
     <string name="auto_profile_reason_airy">Airy / Wide Stage</string>
     <string name="auto_profile_reason_warm">Warm / Mellow</string>
     <string name="auto_profile_reason_balanced">Balanced Mix</string>
     <string name="auto_profile_manual_override_hint">Manual mode active for this song · Auto-Profile resumes on the next track.</string>
-    <string name="auto_profile_headroom_chip">0 dB HEADROOM</string>
     <string name="auto_profile_band_low_fmt">LOW %1$d%%</string>
     <string name="auto_profile_band_mid_fmt">MID %1$d%%</string>
     <string name="auto_profile_band_high_fmt">AIR %1$d%%</string>
-    <string name="auto_profile_param_tilt">TILT</string>
-    <string name="auto_profile_param_vocal">VOCAL</string>
-    <string name="auto_profile_param_sub">SUB</string>
-    <string name="auto_profile_param_air">AIR</string>
-    <string name="auto_profile_param_deess">DE-ESS</string>
-    <string name="auto_profile_param_mbc">MBC</string>
-    <string name="auto_profile_mbc_pure">PURE</string>
-    <string name="auto_profile_cached_chip">MEMORY · 0s</string>
-    <string name="auto_profile_taste_label">TARGET CHARACTER</string>
+    <string name="auto_profile_param_tilt">Tilt</string>
+    <string name="auto_profile_param_vocal">Vocal</string>
+    <string name="auto_profile_param_sub">Bass</string>
+    <string name="auto_profile_param_air">Air</string>
+    <string name="auto_profile_param_deess">De-ess</string>
+    <string name="auto_profile_param_mbc">Compression</string>
+    <string name="auto_profile_mbc_pure">Off</string>
+    <string name="auto_profile_cached_chip">Memory · 0s</string>
+    <string name="auto_profile_taste_label">Target character</string>
     <string name="auto_taste_reference">Reference</string>
     <string name="auto_taste_warm">Warm</string>
     <string name="auto_taste_bright">Airy</string>
     <string name="auto_taste_bass_clean">Tight Bass</string>
 
-    <!-- v4.0 Audiophile Clarity & Psychoacoustics Suite -->
-    <string name="hud_bt_codec_aac_badge">AAC/SBC GUARD</string>
-    <string name="hud_bt_codec_ldac_badge">LDAC HI-RES</string>
+    <string name="hud_bt_codec_aac_badge">AAC/SBC guard</string>
+    <string name="hud_bt_codec_ldac_badge">LDAC</string>
     <string name="hud_bt_codec_ble_badge">BLE LC3</string>
-    <string name="precision_section_title">CLARITY &amp; PSYCHOACOUSTICS</string>
+    <string name="precision_section_title">Clarity</string>
     <string name="precision_peq_title">Surgical Parametric EQ</string>
     <string name="precision_peq_desc">Drag frequency, gain &amp; Q to notch headphone resonance cleanly</string>
-    <string name="precision_peq_active_fmt">%1$d BANDS</string>
+    <string name="precision_peq_active_fmt">%1$d bands</string>
     <string name="precision_peq_edit_btn">Open PEQ</string>
     <string name="precision_ear_cal_title">Personal Ear Calibration</string>
     <string name="precision_ear_cal_desc">6-frequency pure-tone test tuned to your ears &amp; headphone seal</string>
-    <string name="precision_ear_cal_active">CALIBRATED</string>
+    <string name="precision_ear_cal_active">Calibrated</string>
     <string name="precision_ear_cal_btn">Calibrate</string>
     <string name="precision_bt_codec_title">Bluetooth Codec Shield</string>
     <string name="precision_bt_codec_desc_aac">AAC/SBC pre-echo guard active · caps 12.5–20 kHz &amp; adds +1.2 dB ISP margin</string>
     <string name="precision_bt_codec_desc_hires">LDAC / aptX Hi-Res mode · full 20 kHz air extension unlocked</string>
     <string name="precision_bt_codec_desc_idle">Automatically adapts treble ceiling &amp; headroom for Bluetooth codecs</string>
-    <string name="bt_codec_mode_auto">AUTO</string>
+    <string name="bt_codec_mode_auto">Auto</string>
     <string name="bt_codec_mode_aac">AAC/SBC</string>
     <string name="bt_codec_mode_ldac">LDAC/aptX</string>
     <string name="bt_codec_mode_off">OFF</string>
 
-    <!-- Interactive PEQ Dialog -->
     <string name="peq_dialog_title">Parametric EQ (PEQ)</string>
     <string name="peq_dialog_desc">Drag nodes on the graph or fine-tune Frequency, Gain and Q. Evaluates directly onto the 31-band PreEQ.</string>
-    <string name="peq_band_count_fmt">%1$d / %2$d BANDS</string>
+    <string name="peq_band_count_fmt">%1$d / %2$d bands</string>
     <string name="peq_add_band_btn">+ Add Band</string>
     <string name="peq_delete_band_btn">Delete</string>
     <string name="peq_type_pk">PK</string>
@@ -402,13 +368,12 @@
     <string name="peq_param_freq">Frequency</string>
     <string name="peq_param_gain">Gain</string>
     <string name="peq_param_q">Q Factor (Width)</string>
-    <string name="peq_surgical_presets_label">1-TAP SURGICAL PRESETS</string>
+    <string name="peq_surgical_presets_label">1-tap surgical presets</string>
     <string name="peq_preset_harsh_notch">6.4k Harsh Notch</string>
     <string name="peq_preset_mud_cut">250 Hz Mud Cut</string>
     <string name="peq_preset_tight_sub">48 Hz Tight Sub</string>
     <string name="peq_clear_all_btn">Clear All</string>
 
-    <!-- 6-Frequency Ear Calibration Wizard -->
     <string name="ear_cal_dialog_title">Personal Ear Calibration</string>
     <string name="ear_cal_dialog_desc">Play each pure tone and lower it until you can barely hear it. Uses safe half-gain ISO-226 compensation.</string>
     <string name="ear_cal_threshold_fmt">Threshold: %1$.0f dB</string>
@@ -417,22 +382,21 @@
     <string name="ear_cal_louder_btn">+3 dB Louder</string>
     <string name="ear_cal_prev_btn">Back</string>
     <string name="ear_cal_next_btn">Next Freq</string>
-    <string name="ear_cal_preview_label">31-BAND EAR COMPENSATION</string>
+    <string name="ear_cal_preview_label">31-band ear compensation</string>
     <string name="ear_cal_save_btn">Save &amp; Apply</string>
     <string name="ear_cal_clear_btn">Reset Ear Calibration</string>
 
-    <!-- v5.0 Control Loss, Tier 2, Quick Controls, Device Bundles, Blind A/B, Why This Sound, AutoEQ Online -->
     <string name="notif_state_control_lost">Control Lost</string>
     <string name="notif_state_autopilot_standby">Autopilot Standby</string>
     <string name="notif_action_autopilot_on">Autopilot: ON</string>
     <string name="notif_action_autopilot_off">Autopilot: OFF</string>
-    <string name="qs_tile_autopilot_label">ORBIT Autopilot</string>
-    <string name="qs_tile_safedsp_label">ORBIT Safe DSP</string>
+    <string name="qs_tile_autopilot_label">Tını Autopilot</string>
+    <string name="qs_tile_safedsp_label">Tını Safe DSP</string>
     <string name="qs_tile_state_on">Active</string>
     <string name="qs_tile_state_off">Off</string>
 
     <string name="dsp_control_lost_title">Another audio effect took control</string>
-    <string name="dsp_control_lost_desc">System Dolby or another EQ app currently owns the audio effect session. ORBIT will automatically re-apply once control returns.</string>
+    <string name="dsp_control_lost_desc">System Dolby or another EQ app currently owns the audio effect session. Tını will automatically re-apply once control returns.</string>
     <string name="autopilot_standby_banner">Live FFT paused in background mode · 0s Track Memory stays active. Keep app open to resume live mastering.</string>
 
     <string name="why_sound_btn">Why this sound?</string>
@@ -441,24 +405,24 @@
 
     <string name="blind_ab_btn">Blind A/B Test</string>
     <string name="blind_ab_title">Blind A/B Listening Test</string>
-    <string name="blind_ab_desc">Compare Slot A and Slot B at matched loudness. We hide which one is ORBIT EQ until all rounds finish.</string>
-    <string name="blind_ab_round_fmt">ROUND %1$d / %2$d</string>
+    <string name="blind_ab_desc">Compare Slot A and Slot B at matched loudness. We hide which one is Tını until all rounds finish.</string>
+    <string name="blind_ab_round_fmt">Round %1$d / %2$d</string>
     <string name="blind_ab_slot_a">Listen A</string>
     <string name="blind_ab_slot_b">Listen B</string>
     <string name="blind_ab_pick_a">Prefer A</string>
     <string name="blind_ab_pick_b">Prefer B</string>
-    <string name="blind_ab_result_orbit_fmt">You preferred ORBIT EQ in %1$d of %2$d rounds</string>
+    <string name="blind_ab_result_orbit_fmt">You preferred Tını in %1$d of %2$d rounds</string>
     <string name="blind_ab_result_bypass_fmt">You preferred Bypass in %1$d of %2$d rounds</string>
-    <string name="blind_ab_result_tie_fmt">Split preference (%1$d ORBIT · %2$d Bypass)</string>
+    <string name="blind_ab_result_tie_fmt">Split preference (%1$d Tını · %2$d Bypass)</string>
     <string name="blind_ab_restart">Run Again</string>
     <string name="blind_ab_done">Done</string>
 
-    <string name="protection_level_title">AUDIO PROTECTION LEVEL</string>
+    <string name="protection_level_title">Crackle protection</string>
     <string name="protection_level_standard">Standard</string>
     <string name="protection_level_safe">Safe</string>
     <string name="protection_level_maximum">Maximum</string>
     <string name="protection_level_custom">Custom</string>
-    <string name="protection_level_desc_standard">Full 31-band headroom, auto BT codec guard, 0 dB preamp</string>
+    <string name="protection_level_desc_standard">Full 31 bands with no planned overshoot</string>
     <string name="protection_level_desc_safe">Safe 10-band DSP, True Headroom, -1.0 dB preamp, auto BT guard</string>
     <string name="protection_level_desc_maximum">Safe 10-band DSP, True Headroom, -2.0 dB preamp, forced AAC/SBC shield</string>
     <string name="protection_level_desc_custom">Custom combination of headroom, Safe DSP, preamp and BT codec</string>
@@ -482,4 +446,6 @@
     <string name="autoeq_online_sync_ok_fmt">AutoEQ index updated: %1$d headphones cached offline</string>
     <string name="autoeq_online_sync_err">Could not reach AutoEQ index. Check your connection and try again.</string>
     <string name="autoeq_online_fetch_err">Could not download this headphone curve. Try again.</string>
+    <string name="crackle_heard_btn">I heard a crackle</string>
+    <string name="crackle_heard_done">Noted the moment and lowered the level 1 dB. If it keeps happening, share the diagnostics report from Setup.</string>
 </resources>

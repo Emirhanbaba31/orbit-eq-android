@@ -1,29 +1,22 @@
 package com.orbiteq.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,12 +24,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -59,10 +48,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.dsp.AutoEqCatalog
@@ -73,15 +60,16 @@ import com.orbiteq.app.dsp.CatalogHeadphoneEntry
 import com.orbiteq.app.dsp.OnlineAutoEqEntry
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.OrbitUiState
-import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.components.ISO_31_LOG_FRACTIONS
-import com.orbiteq.app.ui.components.buildCatmullRomPath
+import com.orbiteq.app.ui.components.PlaneShape
+import com.orbiteq.app.ui.components.TiniSection
+import com.orbiteq.app.ui.components.WordButton
+import com.orbiteq.app.ui.components.WordChoiceRow
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
-import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -149,10 +137,10 @@ internal fun HeadphoneCompensationCard(
         ),
     )
 
-    OrbitGlassCard(highlighted = uiState.connectedDevice.isSoundcoreQ30) {
+    TiniSection(highlighted = uiState.connectedDevice.isSoundcoreQ30) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionLabelText(
@@ -163,152 +151,86 @@ internal fun HeadphoneCompensationCard(
             if (uiState.connectedDevice.isSoundcoreQ30) {
                 OrbitStatusChip(
                     text = stringResource(R.string.q30_detected_badge),
-                    accentColor = colors.ionAccent,
+                    accentColor = colors.primaryAccent,
                 )
             }
         }
 
         AnimatedVisibility(visible = showQ30Banner) {
-            Column {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.primaryAccent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, colors.borderActive),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = OrbitIcons.Headphones,
-                                contentDescription = null,
-                                tint = colors.ionAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.q30_tip_title),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary,
-                                ),
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.q30_tip_body),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = colors.textSecondary,
-                            ),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            OutlinedButton(
-                                onClick = onDismissQ30Tip,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, colors.borderActive),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.q30_tip_dismiss),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 12.sp,
-                                        color = colors.textPrimary,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.q30_tip_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.primaryAccent,
+                )
+                Text(
+                    text = stringResource(R.string.q30_tip_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+                WordButton(
+                    text = stringResource(R.string.q30_tip_dismiss),
+                    onClick = onDismissQ30Tip,
+                )
+                HorizontalDivider(color = colors.borderHairline)
             }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 6.dp)
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            profiles.forEach { (profile, title, desc) ->
+            profiles.forEachIndexed { index, (profile, title, desc) ->
+                if (index > 0) HorizontalDivider(color = colors.borderHairline)
                 val selected = uiState.activeCustomHeadphoneProfile == null &&
                     uiState.activeHeadphoneProfile == profile
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.surfaceElevated else colors.surface)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected) colors.borderActive else colors.borderHairline,
-                            shape = RoundedCornerShape(12.dp),
-                        )
                         .selectable(
                             selected = selected,
                             role = Role.RadioButton,
                             onClick = { onSelectProfile(profile) },
                         )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                            ),
-                        )
-                        Text(
-                            text = desc,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = colors.textSecondary,
-                            ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = if (selected) OrbitIcons.CheckCircle else OrbitIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = if (selected) colors.ionAccent else colors.textMuted,
-                        modifier = Modifier.size(18.dp),
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (selected) colors.primaryAccent else colors.textPrimary,
+                    )
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
                     )
                 }
             }
 
             uiState.settings.customHeadphoneProfiles.forEach { custom ->
+                HorizontalDivider(color = colors.borderHairline)
                 val selected = uiState.activeCustomHeadphoneProfile?.id == custom.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.surfaceElevated else colors.surface)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected) colors.borderActive else colors.borderHairline,
-                            shape = RoundedCornerShape(12.dp),
-                        )
                         .selectable(
                             selected = selected,
                             role = Role.RadioButton,
                             onClick = { onSelectCustomProfile(custom.id) },
                         )
-                        .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
@@ -316,46 +238,29 @@ internal fun HeadphoneCompensationCard(
                     ) {
                         Text(
                             text = custom.name,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (selected) colors.primaryAccent else colors.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         OrbitStatusChip(
                             text = stringResource(R.string.autoeq_custom_badge, custom.sourceLabel),
-                            accentColor = if (selected) colors.ionAccent else colors.textSecondary,
+                            accentColor = if (selected) colors.primaryAccent else colors.textSecondary,
                         )
                         if (selected && custom.gains31Db.size == 31) {
                             HeadphoneCurveSparkline(
                                 gains31Db = custom.gains31Db,
                                 profileName = custom.name,
-                                accentColor = colors.liveAudioPrimary,
+                                accentColor = colors.primaryAccent,
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    if (selected) {
-                        Icon(
-                            imageVector = OrbitIcons.CheckCircle,
-                            contentDescription = null,
-                            tint = colors.ionAccent,
-                            modifier = Modifier.size(18.dp),
-                        )
                     }
                     Box(
                         modifier = Modifier
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClick = { onDeleteCustomProfile(custom.id) },
-                            )
-                            .semantics {
-                                contentDescription = "$deleteCd ${custom.name}"
-                            },
-                        contentAlignment = Alignment.Center,
+                            .clickable(role = Role.Button, onClick = { onDeleteCustomProfile(custom.id) })
+                            .semantics { contentDescription = "$deleteCd ${custom.name}" },
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
                         Icon(
                             imageVector = OrbitIcons.Delete,
@@ -368,140 +273,70 @@ internal fun HeadphoneCompensationCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = colors.borderHairline)
 
-        OutlinedButton(
+        WordButton(
+            text = stringResource(R.string.autoeq_import_btn),
             onClick = onOpenAutoEqImport,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        HorizontalDivider(color = colors.borderHairline)
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.borderActive),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                .padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(
-                imageVector = OrbitIcons.Import,
-                contentDescription = null,
-                tint = colors.ionAccent,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.autoeq_import_btn),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = colors.textPrimary,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = colors.surface,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (hasSavedBundle) colors.borderActive else colors.borderHairline,
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.device_bundle_title),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hasSavedBundle) {
-                        OrbitStatusChip(
-                            text = stringResource(R.string.widget_status_active),
-                            accentColor = colors.ionAccent,
-                        )
-                    }
-                }
-
                 Text(
-                    text = if (hasSavedBundle) {
-                        stringResource(R.string.device_bundle_desc_saved, outputDeviceName)
-                    } else {
-                        stringResource(R.string.device_bundle_desc_unsaved, outputDeviceName)
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = colors.textSecondary,
-                    ),
+                    text = stringResource(R.string.device_bundle_title),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (hasSavedBundle) {
+                    OrbitStatusChip(
+                        text = stringResource(R.string.widget_status_active),
+                        accentColor = colors.primaryAccent,
+                    )
+                }
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = onSaveCurrentDeviceBundle,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("device_bundle_save_btn"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primaryAccent,
-                            contentColor = colors.onPrimaryAccent,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = OrbitIcons.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.device_bundle_save_btn),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 12.sp,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            Text(
+                text = if (hasSavedBundle) {
+                    stringResource(R.string.device_bundle_desc_saved, outputDeviceName)
+                } else {
+                    stringResource(R.string.device_bundle_desc_unsaved, outputDeviceName)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
 
-                    if (hasSavedBundle) {
-                        OutlinedButton(
-                            onClick = onClearCurrentDeviceBundle,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("device_bundle_clear_btn"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.65f)),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.device_bundle_clear_btn),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 12.sp,
-                                    color = colors.danger,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WordButton(
+                    text = stringResource(R.string.device_bundle_save_btn),
+                    onClick = onSaveCurrentDeviceBundle,
+                    modifier = Modifier.testTag("device_bundle_save_btn"),
+                )
+                if (hasSavedBundle) {
+                    WordButton(
+                        text = stringResource(R.string.device_bundle_clear_btn),
+                        onClick = onClearCurrentDeviceBundle,
+                        modifier = Modifier.testTag("device_bundle_clear_btn"),
+                        color = colors.danger,
+                    )
                 }
             }
         }
@@ -520,7 +355,6 @@ internal fun HeadphoneCurveSparkline(
     val xs = remember { FloatArray(31) }
     val ys = remember { FloatArray(31) }
     val curvePath = remember { Path() }
-    val fillPath = remember { Path() }
 
     val maxAbsDb = remember(gains31Db) {
         var peak = 6f
@@ -537,27 +371,20 @@ internal fun HeadphoneCurveSparkline(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.background.copy(alpha = 0.55f))
-            .border(1.dp, colors.borderHairline, RoundedCornerShape(8.dp))
+            .height(32.dp)
             .testTag("headphone_curve_sparkline")
-            .semantics {
-                contentDescription = sparklineCd
-            },
+            .semantics { contentDescription = sparklineCd },
     ) {
         val w = size.width
         val h = size.height
         if (w <= 4f || h <= 4f) return@Canvas
 
-        val padX = 4.dp.toPx()
         val padY = 4.dp.toPx()
-        val plotW = (w - padX * 2f).coerceAtLeast(1f)
         val plotH = (h - padY * 2f).coerceAtLeast(1f)
         val zeroY = padY + plotH * 0.5f
 
         for (i in 0 until 31) {
-            xs[i] = padX + ISO_31_LOG_FRACTIONS[i] * plotW
+            xs[i] = ISO_31_LOG_FRACTIONS[i] * w
             val raw = gains31Db.getOrElse(i) { 0f }
             val safeDb = if (raw.isFinite()) raw.coerceIn(-maxAbsDb, maxAbsDb) else 0f
             val norm = ((maxAbsDb - safeDb) / (2f * maxAbsDb)).coerceIn(0f, 1f)
@@ -571,34 +398,18 @@ internal fun HeadphoneCurveSparkline(
             maxY = h - padY,
             outPath = curvePath,
         )
-        fillPath.reset()
-        fillPath.addPath(curvePath)
-        fillPath.lineTo(xs[30], zeroY)
-        fillPath.lineTo(xs[0], zeroY)
-        fillPath.close()
 
         drawLine(
             color = colors.gridMajor,
-            start = Offset(padX, zeroY),
-            end = Offset(w - padX, zeroY),
-            strokeWidth = 0.75.dp.toPx(),
-        )
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.24f),
-                    Color.Transparent,
-                ),
-                startY = padY,
-                endY = h - padY,
-            ),
+            start = Offset(0f, zeroY),
+            end = Offset(w, zeroY),
+            strokeWidth = 1.dp.toPx(),
         )
         drawPath(
             path = curvePath,
             color = accentColor,
             style = Stroke(
-                width = 1.6.dp.toPx(),
+                width = 1.8.dp.toPx(),
                 cap = StrokeCap.Round,
                 join = StrokeJoin.Round,
             ),
@@ -651,6 +462,10 @@ internal fun AutoEqImportDialog(
         AutoEqImportTab.FILE to stringResource(R.string.autoeq_tab_file),
         AutoEqImportTab.PASTE to stringResource(R.string.autoeq_tab_paste),
     )
+    val sourceOptions = listOf(
+        false to stringResource(R.string.autoeq_tab_curated),
+        true to stringResource(R.string.autoeq_tab_online_fmt, onlineAutoEqEntries.size),
+    )
     val categoryFilters = listOf(
         null to stringResource(R.string.autoeq_cat_all),
         CatalogCategory.Q30 to stringResource(R.string.autoeq_cat_q30),
@@ -665,66 +480,29 @@ internal fun AutoEqImportDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = RoundedCornerShape(20.dp),
+        shape = PlaneShape,
         title = {
             Text(
                 text = stringResource(R.string.autoeq_dialog_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = colors.textPrimary,
-                ),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary,
             )
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    tabs.forEach { (tab, label) ->
-                        val selected = tab == selectedTab
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) colors.primaryAccent else colors.surface)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) colors.borderActive else colors.borderHairline,
-                                    shape = RoundedCornerShape(10.dp),
-                                )
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.Tab,
-                                    onClick = {
-                                        selectedTab = tab
-                                        errorMessage = null
-                                    },
-                                )
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 11.sp,
-                                    lineHeight = 13.sp,
-                                    color = if (selected) colors.onPrimaryAccent else colors.textSecondary,
-                                ),
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                WordChoiceRow(
+                    options = tabs,
+                    selectedOption = selectedTab,
+                    onSelect = { tab ->
+                        selectedTab = tab
+                        errorMessage = null
+                    },
+                    role = Role.Tab,
+                )
 
-                // Keep validation feedback pinned above scroll area so it remains visible with IME open
                 val currentError = errorMessage
                 if (selectedTab == AutoEqImportTab.PASTE && !currentError.isNullOrBlank()) {
                     Text(
@@ -732,10 +510,8 @@ internal fun AutoEqImportDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("autoeq_paste_error"),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = colors.danger,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.danger,
                     )
                 }
 
@@ -743,82 +519,15 @@ internal fun AutoEqImportDialog(
                     AutoEqImportTab.CATALOG -> {
                         val clearSearchCd = stringResource(R.string.autoeq_catalog_clear_search_cd)
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            val curatedSelected = !useOnlineCatalog
-                            val onlineSelected = useOnlineCatalog
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("catalog_source_curated")
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (curatedSelected) colors.primaryAccent else colors.surface)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (curatedSelected) colors.borderActive else colors.borderHairline,
-                                        shape = RoundedCornerShape(999.dp),
-                                    )
-                                    .selectable(
-                                        selected = curatedSelected,
-                                        role = Role.Tab,
-                                        onClick = { useOnlineCatalog = false },
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.autoeq_tab_curated),
-                                    style = SpaceMonoTabularStyle.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (curatedSelected) colors.onPrimaryAccent else colors.textSecondary,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("catalog_source_online")
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (onlineSelected) colors.primaryAccent else colors.surface)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (onlineSelected) colors.borderActive else colors.borderHairline,
-                                        shape = RoundedCornerShape(999.dp),
-                                    )
-                                    .selectable(
-                                        selected = onlineSelected,
-                                        role = Role.Tab,
-                                        onClick = { useOnlineCatalog = true },
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.autoeq_tab_online_fmt,
-                                        onlineAutoEqEntries.size,
-                                    ),
-                                    style = SpaceMonoTabularStyle.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (onlineSelected) colors.onPrimaryAccent else colors.textSecondary,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        WordChoiceRow(
+                            options = sourceOptions,
+                            selectedOption = useOnlineCatalog,
+                            onSelect = { useOnlineCatalog = it },
+                            optionTestTag = { online ->
+                                if (online) "catalog_source_online" else "catalog_source_curated"
+                            },
+                            role = Role.Tab,
+                        )
 
                         OutlinedTextField(
                             value = searchQuery,
@@ -837,14 +546,8 @@ internal fun AutoEqImportDialog(
                                     Box(
                                         modifier = Modifier
                                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable(
-                                                role = Role.Button,
-                                                onClick = { searchQuery = "" },
-                                            )
-                                            .semantics {
-                                                contentDescription = clearSearchCd
-                                            },
+                                            .clickable(role = Role.Button, onClick = { searchQuery = "" })
+                                            .semantics { contentDescription = clearSearchCd },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -865,9 +568,9 @@ internal fun AutoEqImportDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = colors.textPrimary,
                                 unfocusedTextColor = colors.textPrimary,
-                                focusedBorderColor = colors.ionAccent,
+                                focusedBorderColor = colors.primaryAccent,
                                 unfocusedBorderColor = colors.borderHairline,
-                                cursorColor = colors.ionAccent,
+                                cursorColor = colors.primaryAccent,
                             ),
                         )
 
@@ -877,14 +580,13 @@ internal fun AutoEqImportDialog(
                                 .weight(1f, fill = false)
                                 .heightIn(max = 260.dp)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (!useOnlineCatalog) {
                                 Text(
                                     text = stringResource(R.string.autoeq_catalog_hint),
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = colors.textSecondary,
-                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -894,7 +596,7 @@ internal fun AutoEqImportDialog(
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState())
                                         .selectableGroup(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     categoryFilters.forEach { (category, label) ->
@@ -902,203 +604,132 @@ internal fun AutoEqImportDialog(
                                         val chipTag = "catalog_cat_${category?.name?.lowercase(Locale.ROOT) ?: "all"}"
                                         Box(
                                             modifier = Modifier
-                                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                                .heightIn(min = 48.dp)
                                                 .testTag(chipTag)
                                                 .selectable(
                                                     selected = selected,
                                                     role = Role.RadioButton,
                                                     onClick = { selectedCategoryName = category?.name },
-                                                ),
+                                                )
+                                                .drawBehind {
+                                                    val stroke = if (selected) 3.dp.toPx() else 1.dp.toPx()
+                                                    drawLine(
+                                                        color = if (selected) colors.primaryAccent else colors.gridMajor,
+                                                        start = Offset(0f, size.height - 2.dp.toPx()),
+                                                        end = Offset(size.width, size.height - 2.dp.toPx()),
+                                                        strokeWidth = stroke,
+                                                    )
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 10.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(if (selected) colors.primaryAccent else colors.surface)
-                                                    .border(
-                                                        width = 1.dp,
-                                                        color = if (selected) colors.borderActive else colors.borderHairline,
-                                                        shape = RoundedCornerShape(999.dp),
-                                                    )
-                                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = label,
-                                                    style = SpaceMonoTabularStyle.copy(
-                                                        fontSize = 10.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (selected) colors.onPrimaryAccent else colors.textSecondary,
-                                                    ),
-                                                    maxLines = 1,
-                                                )
-                                            }
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                ),
+                                                color = if (selected) colors.textPrimary else colors.textSecondary,
+                                                maxLines = 1,
+                                            )
                                         }
                                     }
                                 }
 
                                 Text(
                                     text = stringResource(R.string.autoeq_catalog_count_fmt, filteredCatalogEntries.size),
-                                    style = SpaceMonoTabularStyle.copy(
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textMuted,
-                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
                                     maxLines = 1,
                                 )
 
                                 if (filteredCatalogEntries.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.autoeq_catalog_empty),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = colors.textSecondary,
-                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary,
                                         modifier = Modifier.padding(vertical = 12.dp),
                                     )
                                 } else {
-                                    filteredCatalogEntries.forEach { entry ->
+                                    filteredCatalogEntries.forEachIndexed { index, entry ->
+                                        if (index > 0) HorizontalDivider(color = colors.borderHairline)
                                         val categoryLabel = catalogCategoryLabel(entry.category)
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
                                                 .testTag("catalog_entry_${entry.catalogId}")
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(colors.surface)
-                                                .border(1.dp, colors.borderHairline, RoundedCornerShape(12.dp))
-                                                .clickable(
-                                                    role = Role.Button,
-                                                    onClick = { onSelectCatalogEntry(entry) },
-                                                )
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                .clickable(role = Role.Button, onClick = { onSelectCatalogEntry(entry) })
+                                                .padding(vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Text(
-                                                    text = entry.name,
-                                                    style = MaterialTheme.typography.titleSmall.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = colors.textPrimary,
-                                                    ),
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "${entry.brand} · $categoryLabel",
-                                                    style = SpaceMonoTabularStyle.copy(
-                                                        fontSize = 10.sp,
-                                                        color = colors.textMuted,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Icon(
-                                                imageVector = OrbitIcons.ChevronRight,
-                                                contentDescription = null,
-                                                tint = colors.ionAccent,
-                                                modifier = Modifier.size(18.dp),
+                                            Text(
+                                                text = entry.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = colors.textPrimary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${entry.brand} · $categoryLabel",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
                                 }
                             } else {
-                                OutlinedButton(
-                                    onClick = onRefreshOnlineAutoEqIndex,
+                                SectionActionText(
+                                    text = if (isRefreshingOnlineIndex) {
+                                        stringResource(R.string.autoeq_online_refreshing)
+                                    } else {
+                                        stringResource(R.string.autoeq_online_refresh_btn)
+                                    },
                                     enabled = !isRefreshingOnlineIndex,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("autoeq_online_refresh_btn"),
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, colors.borderActive),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = OrbitIcons.Reset,
-                                        contentDescription = null,
-                                        tint = colors.ionAccent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isRefreshingOnlineIndex) {
-                                            stringResource(R.string.autoeq_online_refreshing)
-                                        } else {
-                                            stringResource(R.string.autoeq_online_refresh_btn)
-                                        },
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontSize = 12.sp,
-                                            color = colors.textPrimary,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                    onClick = onRefreshOnlineAutoEqIndex,
+                                    modifier = Modifier.testTag("autoeq_online_refresh_btn"),
+                                )
 
                                 if (isDownloadingOnlineProfile) {
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = colors.primaryAccent.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, colors.borderActive),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.autoeq_online_loading_profile),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.ionAccent,
-                                            ),
-                                        )
-                                    }
+                                    Text(
+                                        text = stringResource(R.string.autoeq_online_loading_profile),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.primaryAccent,
+                                        modifier = Modifier.padding(vertical = 4.dp),
+                                    )
                                 }
 
                                 if (onlineAutoEqEntries.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.autoeq_online_empty),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = colors.textSecondary,
-                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary,
                                         modifier = Modifier.padding(vertical = 8.dp),
                                     )
                                 } else {
                                     Text(
-                                        text = stringResource(
-                                            R.string.autoeq_catalog_count_fmt,
-                                            filteredOnlineEntries.size,
-                                        ),
-                                        style = SpaceMonoTabularStyle.copy(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.textMuted,
-                                        ),
+                                        text = stringResource(R.string.autoeq_catalog_count_fmt, filteredOnlineEntries.size),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textMuted,
                                         maxLines = 1,
                                     )
 
                                     if (filteredOnlineEntries.isEmpty()) {
                                         Text(
                                             text = stringResource(R.string.autoeq_catalog_empty),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                color = colors.textSecondary,
-                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary,
                                             modifier = Modifier.padding(vertical = 12.dp),
                                         )
                                     } else {
-                                        filteredOnlineEntries.forEach { entry ->
-                                            Row(
+                                        filteredOnlineEntries.forEachIndexed { index, entry ->
+                                            if (index > 0) HorizontalDivider(color = colors.borderHairline)
+                                            Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .heightIn(min = 52.dp)
                                                     .testTag("online_catalog_entry_${entry.id}")
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(colors.surface)
-                                                    .border(1.dp, colors.borderHairline, RoundedCornerShape(12.dp))
                                                     .clickable(
                                                         enabled = !isDownloadingOnlineProfile,
                                                         role = Role.Button,
@@ -1108,34 +739,19 @@ internal fun AutoEqImportDialog(
                                                             }
                                                         },
                                                     )
-                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                    .padding(vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
                                             ) {
-                                                Column(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                                ) {
-                                                    Text(
-                                                        text = entry.name,
-                                                        style = MaterialTheme.typography.titleSmall.copy(
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = colors.textPrimary,
-                                                        ),
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    OrbitStatusChip(
-                                                        text = entry.source,
-                                                        accentColor = colors.ionAccent,
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Icon(
-                                                    imageVector = OrbitIcons.ChevronRight,
-                                                    contentDescription = null,
-                                                    tint = colors.ionAccent,
-                                                    modifier = Modifier.size(18.dp),
+                                                Text(
+                                                    text = entry.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = colors.textPrimary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                OrbitStatusChip(
+                                                    text = entry.source,
+                                                    accentColor = colors.primaryAccent,
                                                 )
                                             }
                                         }
@@ -1151,31 +767,24 @@ internal fun AutoEqImportDialog(
                                 .fillMaxWidth()
                                 .heightIn(max = 320.dp)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.autoeq_file_hint),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = colors.textSecondary,
-                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
                             )
                             Button(
                                 onClick = onPickFile,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = PlaneShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.primaryAccent,
                                     contentColor = colors.onPrimaryAccent,
                                 ),
                             ) {
-                                Icon(
-                                    imageVector = OrbitIcons.Import,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(R.string.autoeq_file_pick_btn),
                                     maxLines = 1,
@@ -1191,13 +800,12 @@ internal fun AutoEqImportDialog(
                                 .fillMaxWidth()
                                 .heightIn(max = 320.dp)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.autoeq_paste_helper),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = colors.textSecondary,
-                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
                             )
 
                             OutlinedTextField(
@@ -1209,9 +817,7 @@ internal fun AutoEqImportDialog(
                                     }
                                 },
                                 singleLine = true,
-                                label = {
-                                    Text(text = stringResource(R.string.autoeq_name_label))
-                                },
+                                label = { Text(text = stringResource(R.string.autoeq_name_label)) },
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.autoeq_name_hint),
@@ -1222,11 +828,11 @@ internal fun AutoEqImportDialog(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = colors.textPrimary,
                                     unfocusedTextColor = colors.textPrimary,
-                                    focusedBorderColor = colors.ionAccent,
+                                    focusedBorderColor = colors.primaryAccent,
                                     unfocusedBorderColor = colors.borderHairline,
-                                    focusedLabelColor = colors.ionAccent,
+                                    focusedLabelColor = colors.primaryAccent,
                                     unfocusedLabelColor = colors.textSecondary,
-                                    cursorColor = colors.ionAccent,
+                                    cursorColor = colors.primaryAccent,
                                 ),
                             )
 
@@ -1238,9 +844,7 @@ internal fun AutoEqImportDialog(
                                 },
                                 minLines = 4,
                                 maxLines = 7,
-                                label = {
-                                    Text(text = stringResource(R.string.autoeq_text_label))
-                                },
+                                label = { Text(text = stringResource(R.string.autoeq_text_label)) },
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.autoeq_text_hint),
@@ -1251,11 +855,11 @@ internal fun AutoEqImportDialog(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = colors.textPrimary,
                                     unfocusedTextColor = colors.textPrimary,
-                                    focusedBorderColor = colors.ionAccent,
+                                    focusedBorderColor = colors.primaryAccent,
                                     unfocusedBorderColor = colors.borderHairline,
-                                    focusedLabelColor = colors.ionAccent,
+                                    focusedLabelColor = colors.primaryAccent,
                                     unfocusedLabelColor = colors.textSecondary,
-                                    cursorColor = colors.ionAccent,
+                                    cursorColor = colors.primaryAccent,
                                 ),
                             )
                         }
@@ -1278,6 +882,7 @@ internal fun AutoEqImportDialog(
                         }
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
+                    shape = PlaneShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
                         contentColor = colors.onPrimaryAccent,
@@ -1291,15 +896,11 @@ internal fun AutoEqImportDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            WordButton(
+                text = stringResource(R.string.autoeq_import_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.autoeq_import_cancel),
-                    color = colors.textSecondary,
-                )
-            }
+                color = colors.textSecondary,
+            )
         },
     )
 }
@@ -1311,4 +912,35 @@ internal fun catalogCategoryLabel(category: CatalogCategory): String = when (cat
     CatalogCategory.TWS -> stringResource(R.string.autoeq_cat_tws)
     CatalogCategory.IEM -> stringResource(R.string.autoeq_cat_iem)
     CatalogCategory.STUDIO -> stringResource(R.string.autoeq_cat_studio)
+}
+
+private fun buildCatmullRomPath(
+    xs: FloatArray,
+    ys: FloatArray,
+    minY: Float,
+    maxY: Float,
+    outPath: Path,
+) {
+    outPath.reset()
+    val count = minOf(xs.size, ys.size)
+    if (count == 0) return
+    outPath.moveTo(xs[0], ys[0].coerceIn(minY, maxY))
+    if (count == 1) return
+
+    for (i in 0 until count - 1) {
+        val p0x = xs[(i - 1).coerceAtLeast(0)]
+        val p0y = ys[(i - 1).coerceAtLeast(0)]
+        val p1x = xs[i]
+        val p1y = ys[i]
+        val p2x = xs[i + 1]
+        val p2y = ys[i + 1]
+        val p3x = xs[(i + 2).coerceAtMost(count - 1)]
+        val p3y = ys[(i + 2).coerceAtMost(count - 1)]
+
+        val cp1x = p1x + (p2x - p0x) / 6f
+        val cp1y = (p1y + (p2y - p0y) / 6f).coerceIn(minY, maxY)
+        val cp2x = p2x - (p3x - p1x) / 6f
+        val cp2y = (p2y - (p3y - p1y) / 6f).coerceIn(minY, maxY)
+        outPath.cubicTo(cp1x, cp1y, cp2x, cp2y, p2x, p2y.coerceIn(minY, maxY))
+    }
 }

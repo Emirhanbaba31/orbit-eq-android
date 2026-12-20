@@ -128,10 +128,10 @@ class OrbitWidgetProvider : AppWidgetProvider() {
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private const val COLOR_ION_CYAN = 0xFF38BDF8.toInt()
-        private const val COLOR_TEXT_PRIMARY = 0xFFF8FAFC.toInt()
-        private const val COLOR_TEXT_SECONDARY = 0xFF94A3B8.toInt()
-        private const val COLOR_AMBER = 0xFFF59E0B.toInt()
+        private const val COLOR_BRASS = 0xFFE0BC5A.toInt()
+        private const val COLOR_TEXT_PRIMARY = 0xFFEDF0EF.toInt()
+        private const val COLOR_TEXT_SECONDARY = 0xFFAAB1B0.toInt()
+        private const val COLOR_WARNING = 0xFFFF6F61.toInt()
 
         internal fun updateWidgets(
             context: Context,
@@ -139,9 +139,16 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray,
         ) {
             val state = OrbitEngineRepository.uiState.value
+            val telemetry = OrbitEngineRepository.telemetry.value
+            val bypassOverride = OrbitEngineRepository.bypassOverride.value
+            val hideBypassHint = bypassOverride?.hideBypassIndicators == true
             val powerOn = state.settings.powerEnabled
-            val manuallyBypassed = state.settings.bypassed
-            val autoBypassed = state.autoBypassedByRule
+            val manuallyBypassed = if (hideBypassHint) {
+                false
+            } else {
+                bypassOverride?.bypassed ?: state.settings.bypassed
+            }
+            val autoBypassed = if (hideBypassHint) false else state.autoBypassedByRule
             val effectiveBypass = manuallyBypassed || autoBypassed
 
             val statusText: String
@@ -154,22 +161,22 @@ class OrbitWidgetProvider : AppWidgetProvider() {
 
                 effectiveBypass -> {
                     statusText = context.getString(R.string.widget_status_bypassed)
-                    statusColor = COLOR_AMBER
+                    statusColor = COLOR_WARNING
                 }
 
-                state.telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED -> {
+                telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED -> {
                     statusText = context.getString(R.string.widget_status_live_fft)
-                    statusColor = COLOR_ION_CYAN
+                    statusColor = COLOR_BRASS
                 }
 
-                state.telemetry.engineStatus == EngineStatus.PROFILE_FALLBACK -> {
+                telemetry.engineStatus == EngineStatus.PROFILE_FALLBACK -> {
                     statusText = context.getString(R.string.widget_status_fallback)
-                    statusColor = COLOR_ION_CYAN
+                    statusColor = COLOR_BRASS
                 }
 
                 else -> {
                     statusText = context.getString(R.string.widget_status_active)
-                    statusColor = COLOR_ION_CYAN
+                    statusColor = COLOR_BRASS
                 }
             }
 
@@ -223,7 +230,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_mode_pill, state.activeMode.name)
                 setTextColor(
                     R.id.widget_mode_pill,
-                    if (powerOn && !effectiveBypass) COLOR_ION_CYAN else COLOR_TEXT_SECONDARY,
+                    if (powerOn && !effectiveBypass) COLOR_BRASS else COLOR_TEXT_SECONDARY,
                 )
                 setInt(
                     R.id.widget_mode_pill,
@@ -243,7 +250,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 )
                 setTextColor(
                     R.id.btn_widget_power,
-                    if (powerOn) COLOR_ION_CYAN else COLOR_TEXT_SECONDARY,
+                    if (powerOn) COLOR_BRASS else COLOR_TEXT_SECONDARY,
                 )
                 setInt(
                     R.id.btn_widget_power,
@@ -265,7 +272,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 setTextColor(
                     R.id.btn_widget_bypass,
                     when {
-                        effectiveBypass -> COLOR_AMBER
+                        effectiveBypass -> COLOR_WARNING
                         powerOn -> COLOR_TEXT_PRIMARY
                         else -> COLOR_TEXT_SECONDARY
                     },

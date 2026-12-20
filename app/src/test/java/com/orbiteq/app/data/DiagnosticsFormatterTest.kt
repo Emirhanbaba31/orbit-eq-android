@@ -69,7 +69,7 @@ class DiagnosticsFormatterTest {
             ),
         )
 
-        assertTrue(report.contains("ORBIT EQ v2.0.0"))
+        assertTrue(report.contains("Tını v2.0.0"))
         assertTrue(report.contains("35"))
         assertTrue(report.contains("Pixel 8 Pro"))
         assertTrue(report.contains("DYNAMICS_PROCESSING"))

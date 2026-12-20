@@ -21,6 +21,55 @@ data class HeadphoneTestState(
     val sweepProgress: Float = 0f,
 )
 
+internal class PlaybackSessionCoordinator {
+
+    data class SessionHandle(
+        val id: Long,
+        val active: AtomicBoolean,
+    )
+
+    private var activeToken: AtomicBoolean? = null
+
+    @Volatile
+    var activeSessionId: Long = 0L
+        private set
+
+    private var nextSessionId: Long = 0L
+
+    @Synchronized
+    fun beginSession(): SessionHandle {
+        activeToken?.set(false)
+        val token = AtomicBoolean(true)
+        val id = ++nextSessionId
+        activeToken = token
+        activeSessionId = id
+        return SessionHandle(id = id, active = token)
+    }
+
+    @Synchronized
+    fun cancelCurrent() {
+        activeToken?.set(false)
+        activeToken = null
+        activeSessionId = 0L
+    }
+
+    @Synchronized
+    fun finishSession(handle: SessionHandle): Boolean {
+        handle.active.set(false)
+        if (activeSessionId == handle.id) {
+            activeToken = null
+            activeSessionId = 0L
+            return true
+        }
+        return false
+    }
+
+    fun isCurrent(handle: SessionHandle): Boolean =
+        activeSessionId == handle.id && handle.active.get()
+
+    fun hasActiveSession(): Boolean = activeSessionId != 0L
+}
+
 /**
  * Click-free real-time 48 kHz PCM AudioTrack player for built-in headphone sound checks,
  * L/R balance verification, bass rattle sweeps, and full-range resonance detection.
@@ -30,7 +79,8 @@ class HeadphoneAudioTestPlayer {
     private val _state = MutableStateFlow(HeadphoneTestState())
     val state: StateFlow<HeadphoneTestState> = _state.asStateFlow()
 
-    private val running = AtomicBoolean(false)
+    private val sessionCoordinator = PlaybackSessionCoordinator()
+    private var currentHandle: PlaybackSessionCoordinator.SessionHandle? = null
     private var workerThread: Thread? = null
 
     @Volatile
@@ -58,7 +108,11 @@ class HeadphoneAudioTestPlayer {
         targetFixedFreqHz = safeFreq
         targetGainDb = safeGain
 
-        if (running.get() && workerThread?.isAlive == true) {
+        val existingHandle = currentHandle
+        if (existingHandle != null &&
+            sessionCoordinator.isCurrent(existingHandle) &&
+            workerThread?.isAlive == true
+        ) {
             _state.value = _state.value.copy(
                 isPlaying = true,
                 activeMode = mode,
@@ -67,8 +121,8 @@ class HeadphoneAudioTestPlayer {
             return
         }
 
-        stop()
-        running.set(true)
+        val handle = sessionCoordinator.beginSession()
+        currentHandle = handle
         _state.value = HeadphoneTestState(
             isPlaying = true,
             activeMode = mode,
@@ -78,8 +132,8 @@ class HeadphoneAudioTestPlayer {
         )
 
         val thread = Thread({
-            runPlaybackLoop()
-        }, "OrbitAudioTestThread").apply {
+            runPlaybackLoop(handle)
+        }, "OrbitAudioTestThread-${handle.id}").apply {
             isDaemon = true
             start()
         }
@@ -88,22 +142,17 @@ class HeadphoneAudioTestPlayer {
 
     @Synchronized
     fun stop() {
-        running.set(false)
-        val existing = workerThread
+        // Non-blocking: signal cancellation via per-session token and let the worker drain its fade-out.
+        sessionCoordinator.cancelCurrent()
+        currentHandle = null
         workerThread = null
-        if (existing != null && existing.isAlive) {
-            try {
-                existing.join(350L)
-            } catch (_: InterruptedException) {
-            }
-        }
         _state.value = _state.value.copy(
             isPlaying = false,
             sweepProgress = 0f,
         )
     }
 
-    private fun runPlaybackLoop() {
+    private fun runPlaybackLoop(session: PlaybackSessionCoordinator.SessionHandle) {
         val sampleRate = AudioTestWaveforms.DEFAULT_SAMPLE_RATE_HZ
         val minBufBytes = AudioTrack.getMinBufferSize(
             sampleRate,
@@ -112,6 +161,8 @@ class HeadphoneAudioTestPlayer {
         ).coerceAtLeast(BLOCK_FRAMES * 4)
 
         var track: AudioTrack? = null
+        var totalFramesWritten = 0L
+        var wroteFadeOut = false
         try {
             track = AudioTrack.Builder()
                 .setAudioAttributes(
@@ -140,7 +191,7 @@ class HeadphoneAudioTestPlayer {
             var lastMode = targetMode
             track.play()
 
-            while (running.get()) {
+            while (session.active.get()) {
                 val modeNow = targetMode
                 val freqNow = targetFixedFreqHz
                 if (modeNow != lastMode) {
@@ -154,18 +205,21 @@ class HeadphoneAudioTestPlayer {
                     fadeOut = false,
                     gainDb = targetGainDb,
                 )
-                _state.value = HeadphoneTestState(
-                    isPlaying = true,
-                    activeMode = modeNow,
-                    fixedFreqHz = freqNow,
-                    liveFreqHz = synth.currentFrequencyHz,
-                    sweepProgress = synth.sweepProgress,
-                )
+                if (sessionCoordinator.isCurrent(session)) {
+                    _state.value = HeadphoneTestState(
+                        isPlaying = true,
+                        activeMode = modeNow,
+                        fixedFreqHz = freqNow,
+                        liveFreqHz = synth.currentFrequencyHz,
+                        sweepProgress = synth.sweepProgress,
+                    )
+                }
                 val written = track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
                 if (written < 0) break
+                totalFramesWritten += written / 2L
             }
 
-            // Graceful 20 ms fade-out block to eliminate stop clicks
+            // Graceful 20 ms fade-out block to eliminate stop clicks, drained via stop() below.
             synth.renderStereoBlock(
                 outInterleaved = buffer,
                 mode = lastMode,
@@ -174,30 +228,44 @@ class HeadphoneAudioTestPlayer {
                 gainDb = targetGainDb,
             )
             try {
-                track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
+                val written = track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
+                if (written > 0) {
+                    totalFramesWritten += written / 2L
+                    wroteFadeOut = true
+                }
             } catch (_: RuntimeException) {
+            }
+
+            if (wroteFadeOut) {
+                try {
+                    track.stop()
+                    val deadlineNs = System.nanoTime() + DRAIN_TIMEOUT_MS * 1_000_000L
+                    while (System.nanoTime() < deadlineNs && !sessionCoordinator.hasActiveSession()) {
+                        val head = track.playbackHeadPosition.toLong() and 0xFFFF_FFFFL
+                        if (head >= totalFramesWritten) break
+                        Thread.sleep(5L)
+                    }
+                } catch (_: RuntimeException) {
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
             }
         } catch (_: RuntimeException) {
         } finally {
-            running.set(false)
-            try {
-                track?.pause()
-            } catch (_: RuntimeException) {
-            }
-            try {
-                track?.flush()
-            } catch (_: RuntimeException) {
-            }
+            val wasOwner = sessionCoordinator.finishSession(session)
             try {
                 track?.release()
             } catch (_: RuntimeException) {
             }
-            _state.value = _state.value.copy(isPlaying = false, sweepProgress = 0f)
+            if (wasOwner) {
+                _state.value = _state.value.copy(isPlaying = false, sweepProgress = 0f)
+            }
         }
     }
 
     private companion object {
         // ~20 ms per stereo PCM block at 48 kHz
         const val BLOCK_FRAMES = 960
+        const val DRAIN_TIMEOUT_MS = 250L
     }
 }

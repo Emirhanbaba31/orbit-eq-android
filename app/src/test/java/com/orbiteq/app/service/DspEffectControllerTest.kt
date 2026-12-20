@@ -273,13 +273,14 @@ class DspEffectControllerTest {
         assertTrue(controller.isRampActive)
         assertEquals(-3.0f, handle.applyCalls.last().frame.preEq31Db[0], 0.001f)
         assertEquals(3.0f, handle.applyCalls.last().frame.postEqDb[0], 0.001f)
-        assertEquals(-3.0f, handle.applyCalls.last().frame.inputGainDb, 0.001f)
+        // Preamp covers the same third of its distance as the EQ.
+        assertEquals(-2.5f, handle.applyCalls.last().frame.inputGainDb, 0.001f)
 
         controller.apply(bigJump, mbcMode = MbcMode.PUNCHY, active = true)
         assertTrue(controller.isRampActive)
         assertEquals(-6.0f, handle.applyCalls.last().frame.preEq31Db[0], 0.001f)
         assertEquals(6.0f, handle.applyCalls.last().frame.postEqDb[0], 0.001f)
-        assertEquals(-6.0f, handle.applyCalls.last().frame.inputGainDb, 0.001f)
+        assertEquals(-5.0f, handle.applyCalls.last().frame.inputGainDb, 0.001f)
 
         controller.apply(bigJump, mbcMode = MbcMode.PUNCHY, active = true)
         assertFalse(controller.isRampActive)
@@ -731,7 +732,8 @@ class DspEffectControllerTest {
         assertEquals(DeEsserMode.OFF, handle.applyCalls[matchedStartIdx].deEsserMode)
         assertEquals(-6.0f * 0.66f, handle.applyCalls[matchedStartIdx].frame.preEq31Db[0], 0.05f)
         assertEquals(4.5f * 0.66f, handle.applyCalls[matchedStartIdx].frame.postEqDb[0], 0.05f)
-        assertEquals(-3.2f, handle.applyCalls[matchedStartIdx].frame.inputGainDb, 0.02f)
+        // Preamp may only rise as fast as the EQ fades, otherwise remaining boost clips.
+        assertEquals(-3.2f - 1.3f * 0.66f, handle.applyCalls[matchedStartIdx].frame.inputGainDb, 0.02f)
 
         controller.apply(
             frame = matchedBypassFrame,

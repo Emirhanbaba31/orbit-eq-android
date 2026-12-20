@@ -45,6 +45,7 @@ object AutoEqOnlineIndex {
     const val RAW_RESULTS_BASE_URL =
         "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/"
 
+    private const val ALLOWED_HOST = "raw.githubusercontent.com"
     private const val MAX_INDEX_BYTES = 8 * 1024 * 1024
     private const val MAX_PROFILE_BYTES = 1024 * 1024
     private const val IO_BUFFER_SIZE = 8192
@@ -108,11 +109,10 @@ object AutoEqOnlineIndex {
 
     fun buildGraphicEqUrl(entry: OnlineAutoEqEntry): String {
         val cleanedPath = normalizeRelativePath(entry.relativePath)
-            ?: entry.relativePath.trim().trim('/')
+            ?: throw IllegalArgumentException("Invalid AutoEQ relative path")
         val segments = cleanedPath.split('/').filter { it.isNotEmpty() }
         if (segments.isEmpty()) {
-            val fallbackModel = encodePathSegment(decodePercentSegment(entry.name.trim()))
-            return "$RAW_RESULTS_BASE_URL$fallbackModel/$fallbackModel%20GraphicEQ.txt"
+            throw IllegalArgumentException("Invalid AutoEQ relative path")
         }
         val encodedSegments = segments.map { segment ->
             encodePathSegment(decodePercentSegment(segment))
@@ -149,8 +149,8 @@ object AutoEqOnlineIndex {
             val id = parts[0].trim()
             val name = parts[1].trim()
             val source = parts[2].trim().ifEmpty { "AutoEQ" }
-            val relativePath = parts[3].trim()
-            if (id.isEmpty() || name.isEmpty() || relativePath.isEmpty()) continue
+            val relativePath = normalizeRelativePath(parts[3]) ?: continue
+            if (id.isEmpty() || name.isEmpty()) continue
             entries.add(
                 OnlineAutoEqEntry(
                     id = id,
@@ -355,21 +355,34 @@ object AutoEqOnlineIndex {
 
     private fun normalizeRelativePath(rawPath: String): String? {
         var path = rawPath.trim()
-        if (path.isEmpty()) return null
+        if (path.isEmpty() || path.contains('\u0000') || path.contains('\\')) return null
         val lower = path.lowercase(Locale.ROOT)
-        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("#")) {
+        if (lower.contains("://") || lower.startsWith("//") || lower.startsWith("#") || lower.startsWith("?")) {
             return null
         }
+        if (path.startsWith('/')) return null
         path = path.substringBefore('#').substringBefore('?')
         while (path.startsWith("./")) {
             path = path.removePrefix("./")
         }
-        path = path.trim('/')
+        path = path.trimEnd('/')
         if (path.isEmpty()) return null
 
         val segments = path.split('/')
-        if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
-            return null
+        for (segment in segments) {
+            if (segment.isEmpty() || segment == "." || segment == "..") {
+                return null
+            }
+            val decoded = decodePercentSegment(segment)
+            if (decoded.isEmpty() ||
+                decoded == "." ||
+                decoded == ".." ||
+                decoded.contains('/') ||
+                decoded.contains('\\') ||
+                decoded.contains('\u0000')
+            ) {
+                return null
+            }
         }
         return segments.joinToString("/")
     }
@@ -464,16 +477,34 @@ object AutoEqOnlineIndex {
         return java.lang.Long.toUnsignedString(hash, 16).padStart(16, '0')
     }
 
+    internal fun validateDownloadUrl(urlString: String): URL {
+        val url = URL(urlString.trim())
+        if (!url.protocol.equals("https", ignoreCase = true)) {
+            throw IllegalArgumentException("Only HTTPS AutoEQ URLs are allowed")
+        }
+        if (!url.host.equals(ALLOWED_HOST, ignoreCase = true)) {
+            throw IllegalArgumentException("Disallowed AutoEQ host: ${url.host}")
+        }
+        if (url.userInfo != null) {
+            throw IllegalArgumentException("URL userInfo is not allowed")
+        }
+        if (url.port != -1 && url.port != 443) {
+            throw IllegalArgumentException("Disallowed AutoEQ port: ${url.port}")
+        }
+        return url
+    }
+
     private fun downloadUtf8Text(
         urlString: String,
         timeoutMs: Int,
         maxBytes: Int,
     ): String {
-        val connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
+        val url = validateDownloadUrl(urlString)
+        val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "text/plain, text/markdown, */*")
         }

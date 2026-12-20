@@ -305,6 +305,10 @@ class AdaptiveEqEngine {
         }
 
         val postEq31Db = PleasureProfiles.interpolate10To31(postEqDb)
+        // What the engine really plays: its ten PostEQ bands are flat steps, and the display ceilings below are not sent.
+        val playedPostEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
+            max(postEq31Db[i], postEqDb[(i - 1).coerceAtLeast(0) / 3])
+        }
         if (lossyBluetoothGuard) {
             // Smoothly protect 12.5 kHz, 16 kHz, 20 kHz against lossy AAC/SBC treble aliasing & sibilance shatter
             val ceilings = arrayOf(
@@ -336,8 +340,9 @@ class AdaptiveEqEngine {
         var peakPositiveCascadeDb = 0f
         val totalEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
             val cascade31 = preEq31Db[i] + postEq31Db[i]
-            if (cascade31.isFinite() && cascade31 > peakPositiveCascadeDb) {
-                peakPositiveCascadeDb = cascade31
+            val played = preEq31Db[i] + playedPostEq31Db[i]
+            if (played.isFinite() && played > peakPositiveCascadeDb) {
+                peakPositiveCascadeDb = played
             }
             normalizeZero(sanitizeFinite(cascade31).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
         }
@@ -356,24 +361,27 @@ class AdaptiveEqEngine {
         val peakPositiveRequiredDb = max(peakPositivePreEqDb, peakPositiveCascadeDb) + adjacentOverlapMarginDb
 
         val effectiveTrueHeadroom = trueHeadroomMode || safeDspMode || autopilotActive
-        val allowanceDb = if (effectiveTrueHeadroom) 0.0f else HEADROOM_ALLOWANCE_DB
+        // Never allow planned overshoot: the platform limiter is RMS based and does not catch peaks.
+        val truePeakReserveDb = if (effectiveTrueHeadroom) TRUE_PEAK_RESERVE_DB else 0f
         val extraHeadroomDb = if (customHeadphoneProfile != null) {
             sanitizeFinite(customHeadphoneProfile.extraHeadroomDb).coerceIn(0f, MAX_CUSTOM_EXTRA_HEADROOM_DB)
         } else {
             PleasureProfiles.extraHeadroomDbFor(headphoneProfile)
         }
-        val btIspMarginDb = when {
-            isBluetoothOutput && lossyBluetoothGuard -> BLUETOOTH_ISP_SAFETY_MARGIN_DB + BLUETOOTH_LOSSY_EXTRA_ISP_DB
-            isBluetoothOutput -> BLUETOOTH_ISP_SAFETY_MARGIN_DB
-            else -> 0f
+        val peakGrowthMarginDb = when {
+            isBluetoothOutput && lossyBluetoothGuard -> PEAK_GROWTH_MARGIN_DB + BLUETOOTH_LOSSY_EXTRA_ISP_DB
+            isBluetoothOutput -> PEAK_GROWTH_MARGIN_DB
+            // Wired: filtering a loud master raises its peaks a little even when no band exceeds the preamp.
+            else -> peakPositiveRequiredDb.coerceAtMost(PEAK_GROWTH_MARGIN_DB)
         }
         val safeModeMarginDb = if (safeDspMode) SAFE_DSP_EXTRA_HEADROOM_DB else 0f
         val clampedManualPreampDb = sanitizeFinite(manualPreampDb).coerceIn(MIN_MANUAL_PREAMP_DB, 0f)
         val inputGainDb = normalizeZero(
             sanitizeFinite(
-                -max(0f, peakPositiveRequiredDb - allowanceDb) -
+                -peakPositiveRequiredDb -
+                    truePeakReserveDb -
                     extraHeadroomDb -
-                    btIspMarginDb -
+                    peakGrowthMarginDb -
                     safeModeMarginDb +
                     clampedManualPreampDb,
             ),
@@ -749,9 +757,9 @@ class AdaptiveEqEngine {
         private const val LOUDNESS_VOLUME_THRESHOLD = 0.70f
         private const val LOUDNESS_EXPONENT = 1.35f
         private const val MAX_LOW_LOUDNESS_DB = 4.8f
-        private const val HEADROOM_ALLOWANCE_DB = 1.5f
+        private const val TRUE_PEAK_RESERVE_DB = 1.0f
         private const val MAX_CUSTOM_EXTRA_HEADROOM_DB = 6f
-        private const val BLUETOOTH_ISP_SAFETY_MARGIN_DB = 0.8f
+        private const val PEAK_GROWTH_MARGIN_DB = 0.8f
         private const val BLUETOOTH_LOSSY_EXTRA_ISP_DB = 0.4f
         private const val LOSSY_BT_12K5_CEILING_DB = 2.0f
         private const val LOSSY_BT_16KHZ_CEILING_DB = 1.2f

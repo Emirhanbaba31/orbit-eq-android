@@ -9,14 +9,15 @@ import android.service.quicksettings.TileService
 import com.orbiteq.app.MainActivity
 import com.orbiteq.app.R
 import com.orbiteq.app.data.OrbitEngineRepository
+import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.PleasureMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 enum class TileClickDecision {
@@ -44,6 +45,7 @@ class OrbitQuickSettingsTileService : TileService() {
         val manuallyBypassed: Boolean,
         val autoBypassedByRule: Boolean,
         val activeMode: PleasureMode,
+        val bypassOverride: EphemeralBypassOverride?,
     )
 
     private val tileScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -56,15 +58,18 @@ class OrbitQuickSettingsTileService : TileService() {
         syncTile()
         listeningJob?.cancel()
         listeningJob = tileScope.launch {
-            OrbitEngineRepository.uiState
-                .map { state ->
-                    TileDisplayState(
-                        powerEnabled = state.settings.powerEnabled,
-                        manuallyBypassed = state.settings.bypassed,
-                        autoBypassedByRule = state.autoBypassedByRule,
-                        activeMode = state.activeMode,
-                    )
-                }
+            combine(
+                OrbitEngineRepository.uiState,
+                OrbitEngineRepository.bypassOverride,
+            ) { state, override ->
+                TileDisplayState(
+                    powerEnabled = state.settings.powerEnabled,
+                    manuallyBypassed = state.settings.bypassed,
+                    autoBypassedByRule = state.autoBypassedByRule,
+                    activeMode = state.activeMode,
+                    bypassOverride = override,
+                )
+            }
                 .distinctUntilChanged()
                 .collect {
                     syncTile()
@@ -132,15 +137,22 @@ class OrbitQuickSettingsTileService : TileService() {
     private fun syncTile() {
         val tile = qsTile ?: return
         val state = OrbitEngineRepository.uiState.value
+        val override = OrbitEngineRepository.bypassOverride.value
+        val hideBypassHint = override?.hideBypassIndicators == true
         val powerOn = state.settings.powerEnabled
-        val manuallyBypassed = state.settings.bypassed
-        val effectiveBypass = manuallyBypassed || state.autoBypassedByRule
+        val manuallyBypassed = if (hideBypassHint) {
+            false
+        } else {
+            override?.bypassed ?: state.settings.bypassed
+        }
+        val autoBypassed = if (hideBypassHint) false else state.autoBypassedByRule
+        val effectiveBypass = manuallyBypassed || autoBypassed
 
         val label = getString(R.string.qs_tile_label)
         val subtitleText = when {
             !powerOn -> getString(R.string.qs_tile_sub_off)
             manuallyBypassed -> getString(R.string.qs_tile_sub_bypass)
-            state.autoBypassedByRule -> getString(R.string.qs_tile_sub_auto_bypass)
+            autoBypassed -> getString(R.string.qs_tile_sub_auto_bypass)
             else -> getString(R.string.qs_tile_sub_active_fmt, state.activeMode.name)
         }
 

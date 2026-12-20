@@ -1,39 +1,28 @@
 package com.orbiteq.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,11 +41,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.dsp.AutoEqParseResult
@@ -68,20 +53,25 @@ import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
 import com.orbiteq.app.model.DspBackend
 import com.orbiteq.app.model.EngineStatus
+import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.HeadphoneProfile
+import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.SessionAttachmentMode
-import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitPermissionState
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
+import com.orbiteq.app.ui.collectTelemetryOrFallback
+import com.orbiteq.app.ui.components.ReadoutPair
+import com.orbiteq.app.ui.components.TiniSection
+import com.orbiteq.app.ui.components.WordButton
+import com.orbiteq.app.ui.components.WordChoiceRow
 import com.orbiteq.app.ui.icons.OrbitIcons
-import com.orbiteq.app.ui.outputDeviceIcon
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
-import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 @Composable
@@ -119,6 +109,8 @@ fun ActivityScreen(
     isDownloadingOnlineProfile: Boolean = false,
     onRefreshOnlineAutoEqIndex: () -> Unit = {},
     onImportOnlineAutoEqEntry: (OnlineAutoEqEntry, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    telemetryFlow: StateFlow<LiveAudioTelemetry>? = null,
+    bypassOverride: EphemeralBypassOverride? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -144,8 +136,8 @@ fun ActivityScreen(
         uiState.recentActivity.associateBy { AppRuleResolver.trackKey(it.packageName, it.trackTitle) }
     }
 
-    val startPad = contentPadding.calculateStartPadding(layoutDirection) + 16.dp
-    val endPad = contentPadding.calculateEndPadding(layoutDirection) + 16.dp
+    val startPad = contentPadding.calculateStartPadding(layoutDirection) + 20.dp
+    val endPad = contentPadding.calculateEndPadding(layoutDirection) + 20.dp
     val topPad = contentPadding.calculateTopPadding()
     val bottomPad = contentPadding.calculateBottomPadding()
     val hasBanner = !statusBannerMessage.isNullOrBlank()
@@ -187,11 +179,13 @@ fun ActivityScreen(
                 top = if (hasBanner) 2.dp else topPad,
                 bottom = bottomPad,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             item(key = "live_engine_telemetry") {
                 LiveEngineTelemetryCard(
                     uiState = uiState,
+                    telemetryFlow = telemetryFlow,
+                    bypassOverride = bypassOverride,
                     onSessionModeChange = { mode ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSessionModeChange(mode)
@@ -271,33 +265,18 @@ fun ActivityScreen(
             }
 
             item(key = "recent_activity_header") {
-                SectionLabelText(
-                    text = stringResource(R.string.activity_recent_title),
-                    modifier = Modifier.padding(top = 4.dp, start = 2.dp),
-                )
+                TiniSection(contentPadding = PaddingValues(top = 18.dp, bottom = 0.dp)) {
+                    SectionLabelText(text = stringResource(R.string.activity_recent_title))
+                }
             }
 
             if (uiState.recentActivity.isEmpty()) {
                 item(key = "recent_activity_empty") {
-                    OrbitGlassCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = OrbitIcons.MusicNote,
-                                contentDescription = null,
-                                tint = LocalOrbitColors.current.textMuted,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.activity_empty),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = LocalOrbitColors.current.textSecondary,
-                                ),
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.activity_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalOrbitColors.current.textSecondary,
+                    )
                 }
             } else {
                 items(
@@ -414,44 +393,30 @@ private fun StatusFeedbackBanner(
     val colors = LocalOrbitColors.current
     val dismissCd = stringResource(R.string.banner_dismiss_cd)
 
-    OrbitGlassCard(
+    TiniSection(
         modifier = modifier,
         highlighted = true,
-        cornerRadius = 14.dp,
-        contentPadding = PaddingValues(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = OrbitIcons.CheckCircle,
-                contentDescription = null,
-                tint = colors.ionAccent,
-                modifier = Modifier.size(18.dp),
-            )
             Text(
                 text = message,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = colors.textPrimary,
-                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textPrimary,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             Box(
                 modifier = Modifier
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClick = onDismiss,
-                    )
-                    .semantics {
-                        contentDescription = dismissCd
-                    },
-                contentAlignment = Alignment.Center,
+                    .clickable(role = Role.Button, onClick = onDismiss)
+                    .semantics { contentDescription = dismissCd },
+                contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
                     imageVector = OrbitIcons.Close,
@@ -468,13 +433,21 @@ private fun StatusFeedbackBanner(
 private fun LiveEngineTelemetryCard(
     uiState: OrbitUiState,
     onSessionModeChange: (SessionAttachmentMode) -> Unit,
+    telemetryFlow: StateFlow<LiveAudioTelemetry>? = null,
+    bypassOverride: EphemeralBypassOverride? = null,
 ) {
     val colors = LocalOrbitColors.current
-    val telemetry = uiState.telemetry
-    val effectiveBypass = uiState.settings.bypassed || uiState.autoBypassedByRule
+    val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
+    val hideBypassIndicators = bypassOverride?.hideBypassIndicators == true
+    val effectiveBypass = if (hideBypassIndicators) {
+        false
+    } else {
+        bypassOverride?.bypassed ?: (uiState.settings.bypassed || uiState.autoBypassedByRule)
+    }
     val effectiveStatus = when {
         !uiState.settings.powerEnabled -> EngineStatus.IDLE
-        effectiveBypass -> EngineStatus.BYPASSED
+        !hideBypassIndicators && effectiveBypass -> EngineStatus.BYPASSED
+        hideBypassIndicators && telemetry.engineStatus == EngineStatus.BYPASSED -> EngineStatus.PROFILE_FALLBACK
         else -> telemetry.engineStatus
     }
 
@@ -485,8 +458,7 @@ private fun LiveEngineTelemetryCard(
         EngineStatus.IDLE -> stringResource(R.string.hud_status_idle)
     }
     val statusAccent = when (effectiveStatus) {
-        EngineStatus.AUTO_FFT_LOCKED -> colors.signalClean
-        EngineStatus.PROFILE_FALLBACK -> colors.ionAccent
+        EngineStatus.AUTO_FFT_LOCKED, EngineStatus.PROFILE_FALLBACK -> colors.primaryAccent
         EngineStatus.BYPASSED -> colors.danger
         EngineStatus.IDLE -> colors.textMuted
     }
@@ -533,10 +505,15 @@ private fun LiveEngineTelemetryCard(
         stringResource(R.string.telemetry_fft_sub_fallback)
     }
 
-    OrbitGlassCard(highlighted = effectiveStatus == EngineStatus.AUTO_FFT_LOCKED) {
+    val sessionOptions = listOf(
+        SessionAttachmentMode.AUTO to stringResource(R.string.session_mode_auto),
+        SessionAttachmentMode.GLOBAL_ONLY to stringResource(R.string.session_mode_global),
+    )
+
+    TiniSection(highlighted = effectiveStatus == EngineStatus.AUTO_FFT_LOCKED) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionLabelText(
@@ -547,179 +524,81 @@ private fun LiveEngineTelemetryCard(
             OrbitStatusChip(text = statusText, accentColor = statusAccent)
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TelemetryStatTile(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.telemetry_output_label),
-                value = resolveOutputDeviceName(uiState.connectedDevice),
-                icon = outputDeviceIcon(uiState.connectedDevice),
-                accent = if (uiState.connectedDevice.isSoundcoreQ30) colors.ionAccent else colors.textSecondary,
-            )
-            TelemetryStatTile(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.telemetry_sample_rate_label),
-                value = "$sessionLabel · $sampleRateLabel",
-                icon = OrbitIcons.ActivityOrbit,
-                accent = colors.textSecondary,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.borderHairline),
-        ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = backendTitle,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
-                        ),
-                    )
-                    Text(
-                        text = backendSub,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = colors.textSecondary,
-                        ),
-                    )
-                }
-                HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.telemetry_fft_title),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
-                        ),
-                    )
-                    Text(
-                        text = fftSub,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = colors.textSecondary,
-                        ),
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = stringResource(R.string.telemetry_session_mode_label),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 12.sp,
-                color = colors.textSecondary,
-            ),
-        )
-        Spacer(modifier = Modifier.height(6.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            listOf(
-                SessionAttachmentMode.AUTO to stringResource(R.string.session_mode_auto),
-                SessionAttachmentMode.GLOBAL_ONLY to stringResource(R.string.session_mode_global),
-            ).forEach { (mode, label) ->
-                val selected = uiState.settings.sessionMode == mode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.primaryAccent else colors.surface)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected) colors.borderActive else colors.borderHairline,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .selectable(
-                            selected = selected,
-                            role = Role.RadioButton,
-                            onClick = { onSessionModeChange(mode) },
-                        )
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 12.sp,
-                            color = if (selected) colors.onPrimaryAccent else colors.textSecondary,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TelemetryStatTile(
-    label: String,
-    value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalOrbitColors.current
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.borderHairline),
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 11.sp,
-                        color = colors.textMuted,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = value,
-                style = SpaceMonoTabularStyle.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            ReadoutPair(
+                label = stringResource(R.string.telemetry_output_label),
+                value = resolveOutputDeviceName(uiState.connectedDevice),
+                modifier = Modifier.weight(1f),
+                active = uiState.connectedDevice.isSoundcoreQ30,
+            )
+            ReadoutPair(
+                label = stringResource(R.string.telemetry_sample_rate_label),
+                value = sampleRateLabel,
+                modifier = Modifier.weight(1f),
             )
         }
+        Text(
+            text = sessionLabel,
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 12.dp),
+            color = colors.borderHairline,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = backendTitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = backendSub,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
+
+        Column(
+            modifier = Modifier.padding(top = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.telemetry_fft_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = fftSub,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
+            color = colors.borderHairline,
+        )
+
+        Text(
+            text = stringResource(R.string.telemetry_session_mode_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textMuted,
+        )
+        WordChoiceRow(
+            options = sessionOptions,
+            selectedOption = uiState.settings.sessionMode,
+            onSelect = onSessionModeChange,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -731,11 +610,11 @@ private fun GuidedSetupCard(
     onRequestPostNotifications: () -> Unit,
     onRequestBatteryOptimizationExemption: () -> Unit,
 ) {
-    OrbitGlassCard {
+    val colors = LocalOrbitColors.current
+    TiniSection {
         SectionLabelText(text = stringResource(R.string.setup_section_title))
-        Spacer(modifier = Modifier.height(10.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(top = 8.dp)) {
             PermissionSetupRow(
                 title = stringResource(R.string.setup_fft_title),
                 description = stringResource(R.string.setup_fft_desc),
@@ -744,6 +623,7 @@ private fun GuidedSetupCard(
                 actionLabel = stringResource(R.string.action_grant),
                 onAction = onRequestRecordAudio,
             )
+            HorizontalDivider(color = colors.borderHairline)
             PermissionSetupRow(
                 title = stringResource(R.string.setup_notif_listener_title),
                 description = stringResource(R.string.setup_notif_listener_desc),
@@ -752,6 +632,7 @@ private fun GuidedSetupCard(
                 actionLabel = stringResource(R.string.action_open_settings),
                 onAction = onOpenNotificationListenerSettings,
             )
+            HorizontalDivider(color = colors.borderHairline)
             PermissionSetupRow(
                 title = stringResource(R.string.setup_notifications_title),
                 description = stringResource(R.string.setup_notifications_desc),
@@ -760,6 +641,7 @@ private fun GuidedSetupCard(
                 actionLabel = stringResource(R.string.action_grant),
                 onAction = onRequestPostNotifications,
             )
+            HorizontalDivider(color = colors.borderHairline)
             PermissionSetupRow(
                 title = stringResource(R.string.setup_battery_title),
                 description = stringResource(R.string.setup_battery_desc),
@@ -782,78 +664,38 @@ private fun PermissionSetupRow(
     onAction: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isGranted) colors.borderHairline else colors.borderActive,
-        ),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isGranted) OrbitIcons.CheckCircle else OrbitIcons.WarningInfo,
-                        contentDescription = null,
-                        tint = if (isGranted) colors.ionAccent else colors.primaryAccent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
-                        ),
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                OrbitStatusChip(
-                    text = if (isGranted) grantedLabel else stringResource(R.string.status_required),
-                    accentColor = if (isGranted) colors.ionAccent else colors.danger,
-                )
-            }
-
             Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = colors.textSecondary,
-                ),
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
             )
-
-            if (!isGranted) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Button(
-                        onClick = onAction,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primaryAccent,
-                            contentColor = colors.onPrimaryAccent,
-                        ),
-                    ) {
-                        Text(
-                            text = actionLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        )
-                    }
-                }
-            }
+            OrbitStatusChip(
+                text = if (isGranted) grantedLabel else stringResource(R.string.status_required),
+                accentColor = if (isGranted) colors.primaryAccent else colors.danger,
+            )
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+        if (!isGranted) {
+            WordButton(
+                text = actionLabel,
+                onClick = onAction,
+            )
         }
     }
 }
@@ -877,73 +719,39 @@ private fun AppearanceThemeCard(
         ),
     )
 
-    OrbitGlassCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = OrbitIcons.Palette,
-                contentDescription = null,
-                tint = colors.ionAccent,
-                modifier = Modifier.size(16.dp),
-            )
-            SectionLabelText(text = stringResource(R.string.appearance_section_title))
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+    TiniSection {
+        SectionLabelText(text = stringResource(R.string.appearance_section_title))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 6.dp)
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            options.forEach { (mode, title, desc) ->
+            options.forEachIndexed { index, (mode, title, desc) ->
+                if (index > 0) HorizontalDivider(color = colors.borderHairline)
                 val selected = mode == selectedTheme
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.surfaceElevated else colors.surface)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected) colors.borderActive else colors.borderHairline,
-                            shape = RoundedCornerShape(12.dp),
-                        )
                         .selectable(
                             selected = selected,
                             role = Role.RadioButton,
                             onClick = { onThemeModeChange(mode) },
                         )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                            ),
-                        )
-                        Text(
-                            text = desc,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = colors.textSecondary,
-                            ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = if (selected) OrbitIcons.CheckCircle else OrbitIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = if (selected) colors.ionAccent else colors.textMuted,
-                        modifier = Modifier.size(18.dp),
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (selected) colors.primaryAccent else colors.textPrimary,
+                    )
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -959,89 +767,46 @@ private fun BackupDiagnosticsCard(
     onShareDiagnostics: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
-    OrbitGlassCard {
+    TiniSection {
         SectionLabelText(text = stringResource(R.string.backup_section_title))
-        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = stringResource(R.string.backup_section_desc),
-            style = MaterialTheme.typography.bodySmall.copy(
-                color = colors.textSecondary,
-            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(modifier = Modifier.height(10.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            BackupActionButton(
-                label = stringResource(R.string.backup_export_btn),
-                icon = OrbitIcons.Export,
+            WordButton(
+                text = stringResource(R.string.backup_export_btn),
                 onClick = onExportBackupJson,
                 modifier = Modifier.weight(1f),
             )
-            BackupActionButton(
-                label = stringResource(R.string.backup_import_btn),
-                icon = OrbitIcons.Import,
+            WordButton(
+                text = stringResource(R.string.backup_import_btn),
                 onClick = onImportBackupJson,
                 modifier = Modifier.weight(1f),
             )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            BackupActionButton(
-                label = stringResource(R.string.diagnostics_copy_btn),
-                icon = OrbitIcons.Copy,
+            WordButton(
+                text = stringResource(R.string.diagnostics_copy_btn),
                 onClick = onCopyDiagnostics,
                 modifier = Modifier.weight(1f),
             )
-            BackupActionButton(
-                label = stringResource(R.string.diagnostics_share_btn),
-                icon = OrbitIcons.Share,
+            WordButton(
+                text = stringResource(R.string.diagnostics_share_btn),
                 onClick = onShareDiagnostics,
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-}
-
-@Composable
-private fun BackupActionButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalOrbitColors.current
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, colors.borderHairline),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.ionAccent,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                color = colors.textPrimary,
-            ),
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

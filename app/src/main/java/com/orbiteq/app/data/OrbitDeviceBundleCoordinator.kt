@@ -45,6 +45,51 @@ internal object OrbitDeviceBundleCoordinator {
         return findNormalizedValue(settings.deviceDspBundles, key)
     }
 
+    // Rule: edits to bundle-controlled fields made while on a bundled device update that
+    // device's saved bundle in place so they are never lost silently on disconnect or restart.
+    // The persisted unbundled baseline stays untouched and is restored when leaving for an
+    // unbundled device or clearing the active device bundle.
+    fun reconcileForDevice(
+        settings: OrbitSettings,
+        device: ConnectedOutputDevice,
+    ): OrbitSettings {
+        val deviceKey = currentDeviceKey(device)
+        val matchingBundle = findNormalizedValue(settings.deviceDspBundles, deviceKey)
+        return if (matchingBundle != null) {
+            val baseline = settings.deviceBundleBaseline ?: captureBundleFrom(settings)
+            applyBundleToSettings(settings, matchingBundle).copy(
+                deviceBundleBaseline = baseline,
+                activeBundledDeviceKey = deviceKey,
+            )
+        } else {
+            val baseline = settings.deviceBundleBaseline
+            if (baseline != null) {
+                applyBundleToSettings(settings, baseline).copy(
+                    deviceBundleBaseline = null,
+                    activeBundledDeviceKey = null,
+                )
+            } else if (settings.activeBundledDeviceKey != null) {
+                settings.copy(activeBundledDeviceKey = null)
+            } else {
+                settings
+            }
+        }
+    }
+
+    fun syncActiveBundleOnUserEdit(settings: OrbitSettings): OrbitSettings {
+        val activeKey = settings.activeBundledDeviceKey
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotEmpty() }
+            ?: return settings
+        if (!hasNormalizedKey(settings.deviceDspBundles, activeKey)) return settings
+        val updatedBundle = captureBundleFrom(settings)
+        return settings.copy(
+            deviceDspBundles = removeNormalizedKey(settings.deviceDspBundles, activeKey) +
+                (activeKey to updatedBundle),
+        )
+    }
+
     fun recomputeDerivedState(state: OrbitUiState): OrbitUiState {
         val deviceNameForProfile = if (state.connectedDevice.name.isBlank() && state.connectedDevice.isSoundcoreQ30) {
             "Soundcore Life Q30"

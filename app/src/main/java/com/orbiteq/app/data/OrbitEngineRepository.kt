@@ -8,11 +8,13 @@ import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
+import com.orbiteq.app.model.BypassOverrideSource
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.EngineStatus
+import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
@@ -100,13 +102,21 @@ object OrbitEngineRepository {
     private var stableTagCandidate: String? = null
     private var stableTagStreak: Int = 0
     private var lastSpectralTrackKey: String? = null
+    private val bypassOverrides = LinkedHashMap<BypassOverrideSource, EphemeralBypassOverride>()
+
     @Volatile
-    private var sleepTimerEndMs: Long? = null
+    internal var clockMs: () -> Long = { System.currentTimeMillis() }
 
     private val trackMemoryStore = OrbitTrackMemoryStore()
 
     private val _uiState = MutableStateFlow(defaultUiState())
     val uiState: StateFlow<OrbitUiState> = _uiState.asStateFlow()
+
+    private val _telemetry = MutableStateFlow(LiveAudioTelemetry())
+    val telemetry: StateFlow<LiveAudioTelemetry> = _telemetry.asStateFlow()
+
+    private val _bypassOverride = MutableStateFlow<EphemeralBypassOverride?>(null)
+    val bypassOverride: StateFlow<EphemeralBypassOverride?> = _bypassOverride.asStateFlow()
 
     private val _nowPlayingArtwork = MutableStateFlow<Bitmap?>(null)
     val nowPlayingArtwork: StateFlow<Bitmap?> = _nowPlayingArtwork.asStateFlow()
@@ -125,9 +135,11 @@ object OrbitEngineRepository {
     internal fun initForTesting(
         gateway: OrbitPersistenceGateway,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        clockMs: () -> Long = { System.currentTimeMillis() },
     ) {
         val created = synchronized(initLock) {
             resetLocked(cancelExisting = true)
+            this.clockMs = clockMs
             createSession(gateway, dispatcher).also { session = it }
         }
         startSessionWorkers(created)
@@ -185,10 +197,13 @@ object OrbitEngineRepository {
             stableTagCandidate = null
             stableTagStreak = 0
             lastSpectralTrackKey = null
-            sleepTimerEndMs = null
+            bypassOverrides.clear()
+            _bypassOverride.value = null
+            clockMs = { System.currentTimeMillis() }
             trackMemoryStore.clear()
             isUiVisible = false
             _nowPlayingArtwork.value = null
+            _telemetry.value = LiveAudioTelemetry()
             _uiState.value = defaultUiState()
         }
     }
@@ -218,13 +233,59 @@ object OrbitEngineRepository {
         }
 
         activeSession.scope.launch {
+            var coldStartReconciled = false
             try {
                 activeSession.gateway.settingsFlow.collect { persistedSettings ->
                     synchronized(stateLock) {
+                        val isInitialLoad = !coldStartReconciled
+                        coldStartReconciled = true
+                        val nowMs = clockMs()
+                        val connected = _uiState.value.connectedDevice
+
+                        val hadExpiredTimer = isInitialLoad &&
+                            persistedSettings.sleepTimerEndMs in 1L..nowMs
+                        val timerCleaned = if (hadExpiredTimer) {
+                            persistedSettings.copy(sleepTimerEndMs = 0L)
+                        } else {
+                            persistedSettings
+                        }
+
+                        val effectiveSettings = if (isInitialLoad) {
+                            OrbitDeviceBundleCoordinator.reconcileForDevice(timerCleaned, connected)
+                        } else {
+                            timerCleaned
+                        }
+                        val bundleReconciled = isInitialLoad && effectiveSettings != timerCleaned
+
                         if (pendingSettingsWrites.get() == 0) {
+                            val prev = _uiState.value
                             _uiState.value = recomputeDerivedState(
-                                _uiState.value.copy(settings = persistedSettings),
+                                prev.copy(
+                                    settings = effectiveSettings,
+                                    autoDetectedMode = if (effectiveSettings.autoProfileEnabled) {
+                                        prev.autoDetectedMode
+                                    } else {
+                                        null
+                                    },
+                                ),
                             )
+                            if (isInitialLoad) {
+                                val remainingSec = computeRemainingSleepSeconds(effectiveSettings.sleepTimerEndMs, nowMs)
+                                _telemetry.value = _telemetry.value.copy(sleepTimerRemainingSec = remainingSec)
+                            }
+                        }
+
+                        if (hadExpiredTimer || bundleReconciled) {
+                            enqueueSettingsTransformLocked { current ->
+                                var next = current
+                                if (hadExpiredTimer && next.sleepTimerEndMs in 1L..nowMs) {
+                                    next = next.copy(sleepTimerEndMs = 0L)
+                                }
+                                if (bundleReconciled) {
+                                    next = OrbitDeviceBundleCoordinator.reconcileForDevice(next, connected)
+                                }
+                                next
+                            }
                         }
                     }
                     activeSession.initialSettingsLoaded.complete(Unit)
@@ -385,7 +446,7 @@ object OrbitEngineRepository {
                     spectralTag = if (trackChanged) {
                         "Balanced"
                     } else {
-                        nextState.telemetry.dominantSpectralTag.ifBlank { "Balanced" }
+                        _telemetry.value.dominantSpectralTag.ifBlank { "Balanced" }
                     },
                     timestampMs = System.currentTimeMillis(),
                 )
@@ -408,30 +469,21 @@ object OrbitEngineRepository {
             val prevKey = currentDeviceKey(prev.connectedDevice)
             val newKey = currentDeviceKey(device)
             val deviceChanged = prevKey != newKey
-            val matchingBundle = if (deviceChanged) {
-                OrbitDeviceBundleCoordinator.findBundleForDevice(prev.settings, device)
-            } else {
-                null
-            }
-            if (matchingBundle != null) {
-                val updatedSettings = OrbitDeviceBundleCoordinator.applyBundleToSettings(
-                    prev.settings,
-                    matchingBundle,
-                )
-                _uiState.value = recomputeDerivedState(
-                    prev.copy(
-                        connectedDevice = device,
-                        settings = updatedSettings,
-                        autoDetectedMode = if (updatedSettings.autoProfileEnabled) prev.autoDetectedMode else null,
-                    ),
-                )
-                enqueueSettingsTransformLocked { current ->
-                    val latestBundle = OrbitDeviceBundleCoordinator.findBundleForDevice(current, device)
-                    if (latestBundle != null) {
-                        OrbitDeviceBundleCoordinator.applyBundleToSettings(current, latestBundle)
-                    } else {
-                        current
+            if (deviceChanged) {
+                val reconciled = OrbitDeviceBundleCoordinator.reconcileForDevice(prev.settings, device)
+                if (reconciled != prev.settings) {
+                    _uiState.value = recomputeDerivedState(
+                        prev.copy(
+                            connectedDevice = device,
+                            settings = reconciled,
+                            autoDetectedMode = if (reconciled.autoProfileEnabled) prev.autoDetectedMode else null,
+                        ),
+                    )
+                    enqueueSettingsTransformLocked { current ->
+                        OrbitDeviceBundleCoordinator.reconcileForDevice(current, device)
                     }
+                } else {
+                    _uiState.value = recomputeDerivedState(prev.copy(connectedDevice = device))
                 }
             } else {
                 _uiState.value = recomputeDerivedState(prev.copy(connectedDevice = device))
@@ -445,13 +497,22 @@ object OrbitEngineRepository {
             val key = currentDeviceKey(prev.connectedDevice)
             val bundle = OrbitDeviceBundleCoordinator.captureBundleFrom(prev.settings)
             val nextBundles = removeNormalizedKey(prev.settings.deviceDspBundles, key) + (key to bundle)
+            val nextBaseline = prev.settings.deviceBundleBaseline ?: bundle
             _uiState.value = recomputeDerivedState(
-                prev.copy(settings = prev.settings.copy(deviceDspBundles = nextBundles)),
+                prev.copy(
+                    settings = prev.settings.copy(
+                        deviceDspBundles = nextBundles,
+                        deviceBundleBaseline = nextBaseline,
+                        activeBundledDeviceKey = key,
+                    ),
+                ),
             )
             enqueueSettingsTransformLocked { current ->
                 val currentBundle = OrbitDeviceBundleCoordinator.captureBundleFrom(current)
                 current.copy(
                     deviceDspBundles = removeNormalizedKey(current.deviceDspBundles, key) + (key to currentBundle),
+                    deviceBundleBaseline = current.deviceBundleBaseline ?: currentBundle,
+                    activeBundledDeviceKey = key,
                 )
             }
         }
@@ -461,14 +522,40 @@ object OrbitEngineRepository {
         synchronized(stateLock) {
             val prev = _uiState.value
             val key = currentDeviceKey(prev.connectedDevice)
-            val nextBundles = removeNormalizedKey(prev.settings.deviceDspBundles, key)
-            _uiState.value = recomputeDerivedState(
-                prev.copy(settings = prev.settings.copy(deviceDspBundles = nextBundles)),
-            )
+            val clearingActive = prev.settings.activeBundledDeviceKey
+                ?.trim()
+                ?.lowercase(Locale.ROOT) == key
+            val nextSettings = clearBundleInSettings(prev.settings, key, clearingActive)
+            _uiState.value = recomputeDerivedState(prev.copy(settings = nextSettings))
             enqueueSettingsTransformLocked { current ->
-                current.copy(deviceDspBundles = removeNormalizedKey(current.deviceDspBundles, key))
+                val activeMatches = current.activeBundledDeviceKey
+                    ?.trim()
+                    ?.lowercase(Locale.ROOT) == key
+                clearBundleInSettings(current, key, activeMatches)
             }
         }
+    }
+
+    private fun clearBundleInSettings(
+        settings: OrbitSettings,
+        key: String,
+        clearingActive: Boolean,
+    ): OrbitSettings {
+        val nextBundles = removeNormalizedKey(settings.deviceDspBundles, key)
+        if (!clearingActive) {
+            return settings.copy(deviceDspBundles = nextBundles)
+        }
+        val baseline = settings.deviceBundleBaseline
+        val restored = if (baseline != null) {
+            OrbitDeviceBundleCoordinator.applyBundleToSettings(settings, baseline)
+        } else {
+            settings
+        }
+        return restored.copy(
+            deviceDspBundles = nextBundles,
+            deviceBundleBaseline = null,
+            activeBundledDeviceKey = null,
+        )
     }
 
     fun applyProtectionSettings(
@@ -480,17 +567,57 @@ object OrbitEngineRepository {
         val clampedPreamp = sanitizeAndClamp(manualPreampDb, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB)
         val normalizedPreamp = if (clampedPreamp == 0f) 0f else clampedPreamp
         mutateSettings { settings ->
-            settings.copy(
-                trueHeadroomMode = trueHeadroomMode,
-                safeDspMode = safeDspMode,
-                manualPreampDb = normalizedPreamp,
-                btCodecMode = btCodecMode,
+            OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                settings.copy(
+                    trueHeadroomMode = trueHeadroomMode,
+                    safeDspMode = safeDspMode,
+                    manualPreampDb = normalizedPreamp,
+                    btCodecMode = btCodecMode,
+                ),
             )
         }
     }
 
+    fun setBypassOverride(
+        source: BypassOverrideSource,
+        bypassed: Boolean,
+        disableLoudnessMatch: Boolean = false,
+        hideBypassIndicators: Boolean = false,
+    ) {
+        synchronized(stateLock) {
+            bypassOverrides[source] = EphemeralBypassOverride(
+                bypassed = bypassed,
+                disableLoudnessMatch = disableLoudnessMatch,
+                hideBypassIndicators = hideBypassIndicators,
+            )
+            _bypassOverride.value = resolveActiveBypassOverrideLocked()
+        }
+    }
+
+    fun clearBypassOverride(source: BypassOverrideSource) {
+        synchronized(stateLock) {
+            if (bypassOverrides.remove(source) != null) {
+                _bypassOverride.value = resolveActiveBypassOverrideLocked()
+            }
+        }
+    }
+
+    fun effectiveBypass(settingsBypassed: Boolean, autoBypassedByRule: Boolean): Boolean =
+        _bypassOverride.value?.bypassed ?: (settingsBypassed || autoBypassedByRule)
+
+    fun isBypassIndicatorsHidden(): Boolean =
+        _bypassOverride.value?.hideBypassIndicators == true
+
+    fun isLoudnessMatchSuppressed(): Boolean =
+        _bypassOverride.value?.disableLoudnessMatch == true
+
+    private fun resolveActiveBypassOverrideLocked(): EphemeralBypassOverride? =
+        bypassOverrides[BypassOverrideSource.EAR_CALIBRATION]
+            ?: bypassOverrides[BypassOverrideSource.BLIND_AB]
+
     fun updateTelemetry(telemetry: LiveAudioTelemetry) {
         synchronized(stateLock) {
+            _telemetry.value = telemetry
             val prev = _uiState.value
             var nextHistory = prev.recentActivity
             var shouldPersistHistory = false
@@ -525,12 +652,19 @@ object OrbitEngineRepository {
                 stableTagStreak = 0
             }
 
-            _uiState.value = prev.copy(
-                telemetry = telemetry,
-                recentActivity = nextHistory,
-            )
             if (shouldPersistHistory) {
+                _uiState.value = prev.copy(recentActivity = nextHistory)
                 enqueueHistorySyncLocked()
+            }
+        }
+    }
+
+    fun updateSleepTimerCountdown(remainingSec: Int) {
+        val clamped = remainingSec.coerceAtLeast(0)
+        synchronized(stateLock) {
+            val current = _telemetry.value
+            if (current.sleepTimerRemainingSec != clamped) {
+                _telemetry.value = current.copy(sleepTimerRemainingSec = clamped)
             }
         }
     }
@@ -649,7 +783,11 @@ object OrbitEngineRepository {
     }
 
     fun setTrueHeadroomMode(enabled: Boolean) {
-        mutateSettings { settings -> settings.copy(trueHeadroomMode = enabled) }
+        mutateSettings { settings ->
+            OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                settings.copy(trueHeadroomMode = enabled),
+            )
+        }
     }
 
     fun setChannelBalance(balance: Float) {
@@ -673,13 +811,21 @@ object OrbitEngineRepository {
     }
 
     fun setSafeDspMode(enabled: Boolean) {
-        mutateSettings { settings -> settings.copy(safeDspMode = enabled) }
+        mutateSettings { settings ->
+            OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                settings.copy(safeDspMode = enabled),
+            )
+        }
     }
 
     fun setManualPreampDb(db: Float) {
         val clamped = sanitizeAndClamp(db, MIN_MANUAL_PREAMP_DB, MAX_MANUAL_PREAMP_DB)
         val normalized = if (clamped == 0f) 0f else clamped
-        mutateSettings { settings -> settings.copy(manualPreampDb = normalized) }
+        mutateSettings { settings ->
+            OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                settings.copy(manualPreampDb = normalized),
+            )
+        }
     }
 
     fun setVocalClarityDb(db: Float) {
@@ -689,13 +835,19 @@ object OrbitEngineRepository {
     }
 
     fun setNightModeEnabled(enabled: Boolean) {
-        mutateSettings { settings -> settings.copy(nightModeEnabled = enabled) }
+        mutateSettings { settings ->
+            OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                settings.copy(nightModeEnabled = enabled),
+            )
+        }
     }
 
     fun setAutoProfileEnabled(enabled: Boolean) {
         synchronized(stateLock) {
             val prev = _uiState.value
-            val updatedSettings = prev.settings.copy(autoProfileEnabled = enabled)
+            val updatedSettings = OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                prev.settings.copy(autoProfileEnabled = enabled),
+            )
             _uiState.value = recomputeDerivedState(
                 prev.copy(
                     settings = updatedSettings,
@@ -704,7 +856,9 @@ object OrbitEngineRepository {
                 ),
             )
             enqueueSettingsTransformLocked { current ->
-                current.copy(autoProfileEnabled = enabled)
+                OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                    current.copy(autoProfileEnabled = enabled),
+                )
             }
         }
     }
@@ -723,7 +877,11 @@ object OrbitEngineRepository {
     }
 
     fun setBtCodecMode(mode: BluetoothCodecMode) {
-        mutateSettings { settings -> settings.copy(btCodecMode = mode) }
+        mutateSettings { settings ->
+            OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                settings.copy(btCodecMode = mode),
+            )
+        }
     }
 
     fun setUserPeqEnabled(enabled: Boolean) {
@@ -801,21 +959,21 @@ object OrbitEngineRepository {
         }
     }
 
-    fun setSleepTimerMinutes(minutes: Int, nowMs: Long = System.currentTimeMillis()) {
+    fun setSleepTimerMinutes(minutes: Int, nowMs: Long = clockMs()) {
+        val targetEndMs = if (minutes <= 0) {
+            0L
+        } else {
+            val clampedMin = minutes.coerceAtMost(240)
+            nowMs + clampedMin * 60_000L
+        }
+        val remainingSec = computeRemainingSleepSeconds(targetEndMs, nowMs)
         synchronized(stateLock) {
-            if (minutes <= 0) {
-                sleepTimerEndMs = null
-                val prev = _uiState.value
-                _uiState.value = prev.copy(
-                    telemetry = prev.telemetry.copy(sleepTimerRemainingSec = 0),
-                )
-            } else {
-                val clampedMin = minutes.coerceAtMost(240)
-                sleepTimerEndMs = nowMs + clampedMin * 60_000L
-                val prev = _uiState.value
-                _uiState.value = prev.copy(
-                    telemetry = prev.telemetry.copy(sleepTimerRemainingSec = clampedMin * 60),
-                )
+            val prev = _uiState.value
+            val nextSettings = prev.settings.copy(sleepTimerEndMs = targetEndMs)
+            _uiState.value = recomputeDerivedState(prev.copy(settings = nextSettings))
+            _telemetry.value = _telemetry.value.copy(sleepTimerRemainingSec = remainingSec)
+            enqueueSettingsTransformLocked { current ->
+                current.copy(sleepTimerEndMs = targetEndMs)
             }
         }
     }
@@ -824,16 +982,19 @@ object OrbitEngineRepository {
         setSleepTimerMinutes(0)
     }
 
-    fun remainingSleepTimerSeconds(nowMs: Long = System.currentTimeMillis()): Int {
-        val endMs = sleepTimerEndMs ?: return 0
+    fun remainingSleepTimerSeconds(nowMs: Long = clockMs()): Int =
+        computeRemainingSleepSeconds(_uiState.value.settings.sleepTimerEndMs, nowMs)
+
+    fun isSleepTimerExpired(nowMs: Long = clockMs()): Boolean {
+        val endMs = _uiState.value.settings.sleepTimerEndMs
+        return endMs > 0L && nowMs >= endMs
+    }
+
+    private fun computeRemainingSleepSeconds(endMs: Long, nowMs: Long): Int {
+        if (endMs <= 0L) return 0
         val remainingMs = endMs - nowMs
         if (remainingMs <= 0L) return 0
         return ((remainingMs + 999L) / 1000L).toInt()
-    }
-
-    fun isSleepTimerExpired(nowMs: Long = System.currentTimeMillis()): Boolean {
-        val endMs = sleepTimerEndMs ?: return false
-        return nowMs >= endMs
     }
 
     fun nudgeBandTrim(bandIndex: Int, deltaDb: Float) {
@@ -850,7 +1011,9 @@ object OrbitEngineRepository {
         val targetMode = OrbitQuickPresetApplier.targetModeFor(preset)
         synchronized(stateLock) {
             val prev = _uiState.value
-            val updatedSettings = OrbitQuickPresetApplier.apply(prev.settings, preset)
+            val updatedSettings = OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                OrbitQuickPresetApplier.apply(prev.settings, preset),
+            )
             _uiState.value = recomputeDerivedState(
                 prev.copy(
                     settings = updatedSettings,
@@ -858,7 +1021,9 @@ object OrbitEngineRepository {
                 ),
             )
             enqueueSettingsTransformLocked { current ->
-                OrbitQuickPresetApplier.apply(current, preset)
+                OrbitDeviceBundleCoordinator.syncActiveBundleOnUserEdit(
+                    OrbitQuickPresetApplier.apply(current, preset),
+                )
             }
         }
     }

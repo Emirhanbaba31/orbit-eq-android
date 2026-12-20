@@ -1,59 +1,48 @@
 package com.orbiteq.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.TrackActivityEntry
-import com.orbiteq.app.ui.OrbitGlassCard
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
+import com.orbiteq.app.ui.components.PlaneShape
+import com.orbiteq.app.ui.components.TiniSection
+import com.orbiteq.app.ui.components.WordButton
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.localizedSpectralTag
 import com.orbiteq.app.ui.modeDisplayName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
-import com.orbiteq.app.ui.theme.SpaceMonoTabularStyle
 import java.util.Locale
 
 @Composable
@@ -73,39 +62,23 @@ internal fun AppSmartRulesCard(
     }
     val activeDisplayName = uiState.nowPlaying.appName.trim().ifEmpty { activePkg.orEmpty() }
 
-    OrbitGlassCard {
+    TiniSection {
         SectionLabelText(text = stringResource(R.string.rules_section_title))
-        Spacer(modifier = Modifier.height(10.dp))
 
         if (activePkgToAdd != null) {
-            Button(
+            WordButton(
+                text = stringResource(R.string.rules_add_active_app_fmt, activeDisplayName),
                 onClick = { onAddActiveAppRule(activePkgToAdd, activeDisplayName) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryAccent,
-                    contentColor = colors.onPrimaryAccent,
-                ),
-            ) {
-                Icon(
-                    imageVector = OrbitIcons.Save,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.rules_add_active_app_fmt, activeDisplayName),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+                    .padding(top = 4.dp),
+            )
+            HorizontalDivider(color = colors.borderHairline)
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            rules.forEach { rule ->
+        Column(modifier = Modifier.padding(top = 6.dp)) {
+            rules.forEachIndexed { index, rule ->
+                if (index > 0) HorizontalDivider(color = colors.borderHairline)
                 val isBypass = rule.action == AppRuleAction.BYPASS
                 val badgeText = if (isBypass) {
                     stringResource(R.string.rule_action_bypass)
@@ -118,19 +91,11 @@ internal fun AppSmartRulesCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.borderHairline, RoundedCornerShape(12.dp))
-                        .clickable(
-                            role = Role.Button,
-                            onClick = { onEditRule(rule) },
-                        )
-                        .semantics {
-                            contentDescription = "$ruleCd: $badgeText"
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .clickable(role = Role.Button, onClick = { onEditRule(rule) })
+                        .semantics { contentDescription = "$ruleCd: $badgeText" }
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
@@ -138,27 +103,22 @@ internal fun AppSmartRulesCard(
                     ) {
                         Text(
                             text = rule.displayName,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = rule.packageName,
-                            style = SpaceMonoTabularStyle.copy(
-                                fontSize = 10.sp,
-                                color = colors.textMuted,
-                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
                     OrbitStatusChip(
                         text = badgeText,
-                        accentColor = if (isBypass) colors.danger else colors.ionAccent,
+                        accentColor = if (isBypass) colors.danger else colors.primaryAccent,
                     )
                 }
             }
@@ -176,21 +136,23 @@ internal fun PinnedTracksCard(
     val colors = LocalOrbitColors.current
     val unpinCd = stringResource(R.string.pinned_unpin_cd)
 
-    OrbitGlassCard {
+    TiniSection {
         SectionLabelText(text = stringResource(R.string.pinned_tracks_title))
-        Spacer(modifier = Modifier.height(10.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            pinnedTracks.entries.forEach { (key, mode) ->
+        Column(modifier = Modifier.padding(top = 6.dp)) {
+            pinnedTracks.entries.forEachIndexed { index, (key, mode) ->
+                if (index > 0) HorizontalDivider(color = colors.borderHairline)
                 val parts = key.split('|', limit = 2)
                 val pkg = parts.getOrElse(0) { "" }
                 val rawTitle = parts.getOrElse(1) { key }
                 val matchedEntry = historyByTrackKey[key]
                 val displayTitle = matchedEntry?.trackTitle ?: rawTitle
                 val normalizedPkg = pkg.trim().lowercase(Locale.ROOT)
-                val ruleDisplayName = (appRules[pkg] ?: appRules[normalizedPkg] ?: appRules.entries.firstOrNull { (rulePkg, _) ->
-                    rulePkg.trim().lowercase(Locale.ROOT) == normalizedPkg
-                }?.value)?.displayName?.takeIf { it.isNotBlank() }
+                val ruleDisplayName = (
+                    appRules[pkg] ?: appRules[normalizedPkg] ?: appRules.entries.firstOrNull { (rulePkg, _) ->
+                        rulePkg.trim().lowercase(Locale.ROOT) == normalizedPkg
+                    }?.value
+                    )?.displayName?.takeIf { it.isNotBlank() }
                 val displaySub = matchedEntry?.appName?.takeIf { it.isNotBlank() }
                     ?: ruleDisplayName
                     ?: pkg
@@ -199,12 +161,9 @@ internal fun PinnedTracksCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.borderActive, RoundedCornerShape(12.dp))
-                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
@@ -212,44 +171,34 @@ internal fun PinnedTracksCard(
                     ) {
                         Text(
                             text = displayTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = displaySub,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = colors.textSecondary,
-                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
                     OrbitStatusChip(
                         text = modeDisplayName(mode),
-                        accentColor = colors.ionAccent,
+                        accentColor = colors.primaryAccent,
                     )
                     Box(
                         modifier = Modifier
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClick = { onUnpin(pkg, rawTitle, mode) },
-                            )
-                            .semantics {
-                                contentDescription = "$unpinCd: $displayTitle"
-                            },
-                        contentAlignment = Alignment.Center,
+                            .clickable(role = Role.Button, onClick = { onUnpin(pkg, rawTitle, mode) })
+                            .semantics { contentDescription = "$unpinCd: $displayTitle" },
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
                         Icon(
                             imageVector = OrbitIcons.PinFilled,
                             contentDescription = null,
-                            tint = colors.ionAccent,
+                            tint = colors.primaryAccent,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -277,44 +226,37 @@ internal fun RecentActivityRowCard(
         .joinToString(" · ")
         .ifBlank { entry.packageName }
 
-    OrbitGlassCard(
-        highlighted = isPinned,
-        cornerRadius = 14.dp,
-        contentPadding = PaddingValues(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
-    ) {
+    TiniSection(highlighted = isPinned) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
                     text = entry.trackTitle,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary,
-                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = colors.textSecondary,
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OrbitStatusChip(
                         text = modeDisplayName(pinnedMode ?: entry.modeUsed),
-                        accentColor = colors.ionAccent,
+                        accentColor = colors.primaryAccent,
                     )
                     OrbitStatusChip(
                         text = localizedSpectralTag(entry.spectralTag),
@@ -323,33 +265,17 @@ internal fun RecentActivityRowCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
             Box(
                 modifier = Modifier
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (isPinned) colors.primaryAccent.copy(alpha = 0.16f) else colors.surface,
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isPinned) colors.borderActive else colors.borderHairline,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    .clickable(
-                        role = Role.Button,
-                        onClick = onTogglePin,
-                    )
-                    .semantics {
-                        contentDescription = "$pinCd: ${entry.trackTitle}"
-                    },
-                contentAlignment = Alignment.Center,
+                    .clickable(role = Role.Button, onClick = onTogglePin)
+                    .semantics { contentDescription = "$pinCd: ${entry.trackTitle}" },
+                contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
                     imageVector = if (isPinned) OrbitIcons.PinFilled else OrbitIcons.PinOutline,
                     contentDescription = null,
-                    tint = if (isPinned) colors.ionAccent else colors.textSecondary,
+                    tint = if (isPinned) colors.primaryAccent else colors.textSecondary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -373,13 +299,12 @@ internal fun AppRuleEditorDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = RoundedCornerShape(20.dp),
+        shape = PlaneShape,
         title = {
             Text(
                 text = stringResource(R.string.rules_edit_title_fmt, rule.displayName),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = colors.textPrimary,
-                ),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary,
             )
         },
         text = {
@@ -387,109 +312,63 @@ internal fun AppRuleEditorDialog(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PleasureMode.entries.forEach { mode ->
+                PleasureMode.entries.forEachIndexed { index, mode ->
+                    if (index > 0) HorizontalDivider(color = colors.borderHairline)
                     val selected = !isBypassSelected && rule.mode == mode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) colors.primaryAccent else colors.surface)
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) colors.borderActive else colors.borderHairline,
-                                shape = RoundedCornerShape(12.dp),
-                            )
                             .selectable(
                                 selected = selected,
                                 role = Role.RadioButton,
                                 onClick = { onSelectMode(mode) },
-                            )
-                            .padding(horizontal = 12.dp),
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             text = modeDisplayName(mode),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) colors.onPrimaryAccent else colors.textPrimary,
-                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (selected) colors.primaryAccent else colors.textPrimary,
                         )
-                        if (selected) {
-                            Icon(
-                                imageVector = OrbitIcons.CheckCircle,
-                                contentDescription = null,
-                                tint = colors.onPrimaryAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
                 }
+
+                HorizontalDivider(color = colors.borderHairline)
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (isBypassSelected) colors.danger.copy(alpha = 0.22f) else colors.surface,
-                        )
-                        .border(
-                            width = if (isBypassSelected) 1.5.dp else 1.dp,
-                            color = if (isBypassSelected) colors.danger else colors.borderHairline,
-                            shape = RoundedCornerShape(12.dp),
-                        )
                         .selectable(
                             selected = isBypassSelected,
                             role = Role.RadioButton,
                             onClick = onSelectBypass,
-                        )
-                        .padding(horizontal = 12.dp),
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = stringResource(R.string.rule_action_bypass),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isBypassSelected) colors.danger else colors.textPrimary,
                     )
-                    if (isBypassSelected) {
-                        Icon(
-                            imageVector = OrbitIcons.CheckCircle,
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            WordButton(
+                text = stringResource(R.string.rules_remove_action),
                 onClick = onRemoveRule,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.rules_remove_action),
-                    color = colors.danger,
-                )
-            }
+                color = colors.danger,
+            )
         },
         dismissButton = {
-            TextButton(
+            WordButton(
+                text = stringResource(R.string.preset_dialog_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.preset_dialog_cancel),
-                    color = colors.textSecondary,
-                )
-            }
+                color = colors.textSecondary,
+            )
         },
     )
 }

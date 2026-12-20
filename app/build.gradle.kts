@@ -52,8 +52,8 @@ android {
         applicationId = "com.orbiteq.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 7
-        versionName = "5.0.0"
+        versionCode = 8
+        versionName = "6.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -79,7 +79,7 @@ android {
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -114,12 +114,30 @@ android {
     }
 
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // Robolectric lower-cases "WINDOWS" with the default locale, which breaks under Turkish.
+            it.systemProperty("user.language", "en")
+            // It also cannot open its runtime jar below a home folder with spaces or non-ASCII letters.
+            if (System.getProperty("user.home").any { c -> c == ' ' || c.code > 127 }) {
+                System.getenv("PUBLIC")?.let { dir -> it.systemProperty("user.home", "$dir/robolectric-home") }
+            }
             it.systemProperty("file.encoding", "UTF-8")
             it.testLogging {
                 events("passed", "skipped", "failed")
             }
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any {
+        it.project == project && it.name in setOf("assembleRelease", "bundleRelease", "packageRelease")
+    }
+    if (buildsRelease && !hasReleaseSigning) {
+        throw GradleException(
+            "Release signing credentials are missing. Provide keystore.properties or ORBIT_KEYSTORE_* env vars.",
+        )
     }
 }
 
@@ -144,6 +162,9 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation(platform("androidx.compose:compose-bom:2025.08.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.08.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
