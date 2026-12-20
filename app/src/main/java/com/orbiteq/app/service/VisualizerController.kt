@@ -6,6 +6,7 @@ class VisualizerController {
 
     private var visualizer: Visualizer? = null
     private var fftBuffer: ByteArray = ByteArray(DEFAULT_CAPTURE_SIZE)
+    private var waveBuffer: ByteArray = ByteArray(DEFAULT_CAPTURE_SIZE)
 
     @Volatile
     var isRunning: Boolean = false
@@ -45,6 +46,18 @@ class VisualizerController {
             null
         } catch (_: RuntimeException) {
             stop()
+            null
+        }
+    }
+
+    /** Unsigned 8-bit PCM of the latest block, or null; a failure here never stops the FFT. */
+    @Synchronized
+    fun captureWaveform(): ByteArray? {
+        val current = visualizer ?: return null
+        if (!isRunning) return null
+        return try {
+            if (current.getWaveForm(waveBuffer) == Visualizer.SUCCESS) waveBuffer else null
+        } catch (_: RuntimeException) {
             null
         }
     }
@@ -92,6 +105,7 @@ class VisualizerController {
             }
 
             fftBuffer = ByteArray(captureSize)
+            waveBuffer = ByteArray(captureSize)
             visualizer = created
             activeSessionId = sessionId
             sampleRateHz = reportedRate

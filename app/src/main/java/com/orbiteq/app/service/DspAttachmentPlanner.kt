@@ -29,8 +29,9 @@ object DspAttachmentPlanner {
         if (safeDspModeChanged) return true
         if (routeChanged) return true
         // Only tear down an active DSP handle when the target session actually differs from the attached session.
-        if (targetSessionId != currentSessionId) return true
-        return false
+        // If that session refused us once we run on the global mix; asking again every tick would rebuild the
+        // effect many times a second. Only a new session broadcast is worth another try.
+        return targetSessionId != currentSessionId && (targetSessionId != lastAttemptedSessionId || sessionChanged)
     }
 
     fun shouldReattachVisualizer(

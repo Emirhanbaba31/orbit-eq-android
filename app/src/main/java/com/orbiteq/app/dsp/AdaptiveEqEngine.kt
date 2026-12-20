@@ -10,7 +10,6 @@ import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.UserParametricBand
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -30,6 +29,8 @@ data class EqEngineFrame(
     val totalEq31Db: FloatArray = FloatArray(31),
     val bypassMatchGainDb: Float = 0f,
     val autoProfileDecision: AutoProfileDecision? = null,
+    /** Band gains to send so that [totalEq31Db] is what is heard. */
+    val outputEq31Db: FloatArray = EqCompensator.compensate(totalEq31Db),
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -44,6 +45,7 @@ data class EqEngineFrame(
             displayBins36.contentEquals(other.displayBins36) &&
             spectralTag == other.spectralTag &&
             preEq31Db.contentEquals(other.preEq31Db) &&
+            outputEq31Db.contentEquals(other.outputEq31Db) &&
             leftBalanceTrimDb == other.leftBalanceTrimDb &&
             rightBalanceTrimDb == other.rightBalanceTrimDb &&
             totalEq31Db.contentEquals(other.totalEq31Db) &&
@@ -75,8 +77,9 @@ class AdaptiveEqEngine {
 
     private val smoothedDelta = FloatArray(BAND_COUNT)
     private val smoothedDisplay = FloatArray(DISPLAY_BIN_COUNT)
-    private val lastAppliedTotalEqDb = FloatArray(BAND_COUNT)
     private val profileClassifier = RealTimeProfileClassifier()
+    private val balancer = SpectralBalancer()
+    private var balance: BalanceDecision? = null
     private var lastTrackKey: String? = null
     private var silentSinceMs: Long? = null
     private var inProfileFallback: Boolean = false
@@ -104,7 +107,6 @@ class AdaptiveEqEngine {
         trueHeadroomMode: Boolean = false,
         channelBalance: Float = 0f,
         trackKey: String? = null,
-        deembedEnabled: Boolean = true,
         toneTiltDbPerOct: Float = 0f,
         deEsserMode: DeEsserMode = DeEsserMode.OFF,
         loudnessMatchedBypass: Boolean = true,
@@ -122,6 +124,10 @@ class AdaptiveEqEngine {
         earCalibrationEnabled: Boolean = false,
         earCalibrationGains31Db: List<Float> = emptyList(),
         lossyBluetoothGuard: Boolean = false,
+        /** Visualizer waveform; finer than its 8-bit FFT. Drives the autopilot's tonal balance. */
+        waveform: ByteArray? = null,
+        /** The user, a rule or a pinned track chose [mode], so autopilot only balances on top of it. */
+        autopilotKeepsMode: Boolean = false,
     ): EqEngineFrame {
         if (!powerEnabled) {
             reset()
@@ -151,7 +157,6 @@ class AdaptiveEqEngine {
         updateDisplayBins(spectral.displayBins36)
 
         if (bypassed) {
-            lastAppliedTotalEqDb.fill(0f)
             val matchGain = if (
                 loudnessMatchedBypass &&
                 !isAutoBypassed &&
@@ -196,14 +201,11 @@ class AdaptiveEqEngine {
 
         applyTrackChangeDecayIfNeeded(trackKey)
 
-        val effectiveBandEnergies = applyDeembedding(
-            bandEnergiesNorm = spectral.bandEnergiesNorm,
-            hasActiveSignal = hasActiveSignal,
-            isNoiseFloor = isNoiseFloor,
-            deembedEnabled = deembedEnabled,
-        )
+        // Visualizer sits first and DynamicsProcessing last in the effect chain (AOSP getInsertIndex_l):
+        // the capture is the music before our EQ, so it must not be corrected for it.
+        val effectiveBandEnergies = spectral.bandEnergiesNorm
 
-        val autoProfileDecision = if (autoProfileEnabled) {
+        val detectedProfile = if (autoProfileEnabled) {
             profileClassifier.observe(
                 bandEnergiesNorm = effectiveBandEnergies,
                 broadbandRms = spectral.broadbandRms,
@@ -216,7 +218,27 @@ class AdaptiveEqEngine {
             )
         } else {
             profileClassifier.reset()
+            balancer.reset()
+            balance = null
             null
+        }
+        if (detectedProfile != null && fftCaptureAvailable && waveform != null && hasActiveSignal) {
+            balance = balancer.observe(waveform, sampleRateHz, nowMs, trackKey)
+        }
+        val activeBalance = balance
+        val taste = TasteCurve.of(autopilotTaste)
+        val balanceStrength = (intensityScale / FULL_BALANCE_INTENSITY).coerceAtMost(1f)
+        val autoProfileDecision = if (detectedProfile != null && activeBalance != null) {
+            val correction = FloatArray(BAND_COUNT) { activeBalance.correctionDb[it] * balanceStrength }
+            detectedProfile.copy(
+                confidencePercent = (activeBalance.confidence * 100f).toInt(),
+                autoToneTiltDbPerOct = taste.tiltDbPerOct,
+                autoVocalClarityDb = (correction[5] + correction[6]) / 2f + taste.vocalDb,
+                autoBassMacroDb = (correction[0] + correction[1]) / 2f + taste.bassDb,
+                autoAirMacroDb = (correction[8] + correction[9]) / 2f + taste.airDb,
+            )
+        } else {
+            detectedProfile
         }
 
         val autopilotActive = autoProfileEnabled &&
@@ -233,33 +255,39 @@ class AdaptiveEqEngine {
             toneTiltDbPerOct
         }
         val effectiveVocalClarityDb = if (autopilotActive) {
-            autoProfileDecision!!.autoVocalClarityDb
+            if (activeBalance != null) taste.vocalDb else autoProfileDecision!!.autoVocalClarityDb
         } else {
             vocalClarityDb
         }
         val effectiveBassMacroDb = if (autopilotActive) {
-            autoProfileDecision!!.autoBassMacroDb
+            if (activeBalance != null) taste.bassDb else autoProfileDecision!!.autoBassMacroDb
         } else {
             bassMacroDb
         }
         val effectiveAirMacroDb = if (autopilotActive) {
-            autoProfileDecision!!.autoAirMacroDb
+            if (activeBalance != null) taste.airDb else autoProfileDecision!!.autoAirMacroDb
         } else {
             airMacroDb
         }
 
-        updateAdaptiveDelta(
-            hasActiveSignal = hasActiveSignal,
-            isNoiseFloor = isNoiseFloor,
-            bandEnergiesNorm = effectiveBandEnergies,
-            mode = mode,
-            intensityScale = intensityScale,
-            maxScaledDelta = maxScaledDelta,
-            attackAlpha = attackAlpha,
-            releaseAlpha = releaseAlpha,
-            isMediaPlaying = isMediaPlaying,
-            deEsserMode = effectiveDeEsserMode,
-        )
+        val balancing = autopilotActive && activeBalance != null
+        if (balancing) {
+            // Already limited and slew-controlled by SpectralBalancer.
+            for (i in 0 until BAND_COUNT) smoothedDelta[i] = sanitizeFinite(activeBalance!!.correctionDb[i]) * balanceStrength
+        } else {
+            updateAdaptiveDelta(
+                hasActiveSignal = hasActiveSignal,
+                isNoiseFloor = isNoiseFloor,
+                bandEnergiesNorm = effectiveBandEnergies,
+                mode = mode,
+                intensityScale = intensityScale,
+                maxScaledDelta = maxScaledDelta,
+                attackAlpha = attackAlpha,
+                releaseAlpha = releaseAlpha,
+                isMediaPlaying = isMediaPlaying,
+                deEsserMode = effectiveDeEsserMode,
+            )
+        }
 
         val preEq31Db = buildPreEq31Db(
             headphoneProfile = headphoneProfile,
@@ -288,7 +316,12 @@ class AdaptiveEqEngine {
         }
         val loudnessBoostDb = MAX_LOW_LOUDNESS_DB * loudnessScale
 
-        val modeTarget = PleasureProfiles.targetCurveFor(mode)
+        // A detected character only names the music. Adding its curve would exaggerate what the track already has.
+        val modeTarget = if (balancing && !autopilotKeepsMode) {
+            FloatArray(BAND_COUNT)
+        } else {
+            PleasureProfiles.targetCurveFor(mode)
+        }
         val safeBass = sanitizeFinite(effectiveBassMacroDb)
         val safeAir = sanitizeFinite(effectiveAirMacroDb)
         val postEqDb = FloatArray(BAND_COUNT) { i ->
@@ -305,10 +338,6 @@ class AdaptiveEqEngine {
         }
 
         val postEq31Db = PleasureProfiles.interpolate10To31(postEqDb)
-        // What the engine really plays: its ten PostEQ bands are flat steps, and the display ceilings below are not sent.
-        val playedPostEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
-            max(postEq31Db[i], postEqDb[(i - 1).coerceAtLeast(0) / 3])
-        }
         if (lossyBluetoothGuard) {
             // Smoothly protect 12.5 kHz, 16 kHz, 20 kHz against lossy AAC/SBC treble aliasing & sibilance shatter
             val ceilings = arrayOf(
@@ -323,26 +352,11 @@ class AdaptiveEqEngine {
                 }
             }
         }
-        var peakPositivePreEqDb = 0f
-        for (i in 0 until PRE_EQ_31_BAND_COUNT) {
-            val v = preEq31Db[i]
-            if (v.isFinite() && v > peakPositivePreEqDb) {
-                peakPositivePreEqDb = v
-            }
-        }
-        for (i in 0 until BAND_COUNT) {
-            val v = preEqDb[i]
-            if (v.isFinite() && v > peakPositivePreEqDb) {
-                peakPositivePreEqDb = v
-            }
-        }
-
         var peakPositiveCascadeDb = 0f
         val totalEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
             val cascade31 = preEq31Db[i] + postEq31Db[i]
-            val played = preEq31Db[i] + playedPostEq31Db[i]
-            if (played.isFinite() && played > peakPositiveCascadeDb) {
-                peakPositiveCascadeDb = played
+            if (cascade31.isFinite() && cascade31 > peakPositiveCascadeDb) {
+                peakPositiveCascadeDb = cascade31
             }
             normalizeZero(sanitizeFinite(cascade31).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
         }
@@ -354,11 +368,10 @@ class AdaptiveEqEngine {
             }
             normalizeZero(sanitizeFinite(combined).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
         }
-        totalEqDb.copyInto(lastAppliedTotalEqDb)
 
-        // Protect BOTH PreEQ->MBC and PostEQ->Limiter stages, plus adjacent-band filter skirt summation.
+        // The whole curve is applied in one stage after the compressor, so only its highest point needs room.
         val adjacentOverlapMarginDb = computeAdjacentOverlapMarginDb(totalEqDb)
-        val peakPositiveRequiredDb = max(peakPositivePreEqDb, peakPositiveCascadeDb) + adjacentOverlapMarginDb
+        val peakPositiveRequiredDb = peakPositiveCascadeDb + adjacentOverlapMarginDb
 
         val effectiveTrueHeadroom = trueHeadroomMode || safeDspMode || autopilotActive
         // Never allow planned overshoot: the platform limiter is RMS based and does not catch peaks.
@@ -434,12 +447,13 @@ class AdaptiveEqEngine {
     fun reset() {
         smoothedDelta.fill(0f)
         smoothedDisplay.fill(0f)
-        lastAppliedTotalEqDb.fill(0f)
         lastTrackKey = null
         silentSinceMs = null
         inProfileFallback = false
         lastActiveBypassMatchGainDb = 0f
         profileClassifier.reset()
+        balancer.reset()
+        balance = null
     }
 
     private fun applyTrackChangeDecayIfNeeded(trackKey: String?) {
@@ -451,45 +465,6 @@ class AdaptiveEqEngine {
             }
         }
         lastTrackKey = trackKey
-    }
-
-    /**
-     * Compensates for the previous frame's EQ curve using 0.70x damping and RMS preservation,
-     * avoiding post-effect self-cancellation while staying contractive on pre-effect OEMs.
-     */
-    private fun applyDeembedding(
-        bandEnergiesNorm: FloatArray,
-        hasActiveSignal: Boolean,
-        isNoiseFloor: Boolean,
-        deembedEnabled: Boolean,
-    ): FloatArray {
-        if (!deembedEnabled || !hasActiveSignal || isNoiseFloor) {
-            return bandEnergiesNorm
-        }
-
-        val raw = FloatArray(BAND_COUNT)
-        var inputSumSq = 0.0
-        var rawSumSq = 0.0
-        for (b in 0 until BAND_COUNT) {
-            val input = sanitizeFinite(bandEnergiesNorm.getOrElse(b) { 0f }).coerceIn(0f, 1f)
-            inputSumSq += input.toDouble() * input.toDouble()
-            val clampedEq = sanitizeFinite(lastAppliedTotalEqDb[b]).coerceIn(-DEEMBED_CLAMP_DB, DEEMBED_CLAMP_DB)
-            val deembedGain = 10f.pow(-clampedEq * DEEMBED_DAMPING / 20f)
-            val compensated = input * deembedGain
-            raw[b] = compensated
-            rawSumSq += compensated.toDouble() * compensated.toDouble()
-        }
-
-        val inputRms = sqrt(inputSumSq / BAND_COUNT.toDouble())
-        val rawRms = sqrt(rawSumSq / BAND_COUNT.toDouble())
-        if (inputRms <= 0.0 || rawRms <= 0.0 || !inputRms.isFinite() || !rawRms.isFinite()) {
-            return FloatArray(BAND_COUNT) { b -> sanitizeFinite(raw[b]).coerceIn(0f, 1f) }
-        }
-
-        val scale = (inputRms / rawRms).toFloat()
-        return FloatArray(BAND_COUNT) { b ->
-            sanitizeFinite(raw[b] * scale).coerceIn(0f, 1f)
-        }
     }
 
     private fun computeAdjacentOverlapMarginDb(totalEqDb: FloatArray): Float {
@@ -746,10 +721,9 @@ class AdaptiveEqEngine {
         private const val MIN_EQ_DB = -15f
         private const val MAX_EQ_DB = 15f
         private const val MAX_ADAPTIVE_DELTA_DB = 5.5f
+        private const val FULL_BALANCE_INTENSITY = 0.70f
         private const val SILENT_RMS_THRESHOLD = 1e-4f
         private const val NOISE_FLOOR_FLATNESS_THRESHOLD = 0.72f
-        private const val DEEMBED_DAMPING = 0.70f
-        private const val DEEMBED_CLAMP_DB = 9f
         private const val TRACK_CHANGE_DECAY_FACTOR = 0.35f
         private const val SUBSONIC_20HZ_CUT_DB = -6.0f
         private const val SUBSONIC_25HZ_CUT_DB = -2.5f
@@ -802,5 +776,17 @@ class AdaptiveEqEngine {
             spectralTag = "Balanced",
             spectralFlatness = 0f,
         )
+    }
+}
+
+/** What the listener wants on top of a balanced track. */
+private class TasteCurve(val tiltDbPerOct: Float, val bassDb: Float, val vocalDb: Float, val airDb: Float) {
+    companion object {
+        fun of(taste: AutopilotTaste): TasteCurve = when (taste) {
+            AutopilotTaste.REFERENCE -> TasteCurve(0f, 0f, 0f, 0f)
+            AutopilotTaste.WARM -> TasteCurve(-0.35f, 1.0f, 0f, -0.5f)
+            AutopilotTaste.BRIGHT -> TasteCurve(0.25f, 0f, 1.0f, 1.0f)
+            AutopilotTaste.BASS_CLEAN -> TasteCurve(0f, 3.0f, 0.5f, 0f)
+        }
     }
 }

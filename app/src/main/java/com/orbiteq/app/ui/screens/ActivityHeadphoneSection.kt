@@ -63,10 +63,11 @@ import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.components.ISO_31_LOG_FRACTIONS
-import com.orbiteq.app.ui.components.PlaneShape
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.buildCatmullRomPath
+import com.orbiteq.app.ui.components.ControlShape
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
@@ -137,7 +138,7 @@ internal fun HeadphoneCompensationCard(
         ),
     )
 
-    TiniSection(highlighted = uiState.connectedDevice.isSoundcoreQ30) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -173,7 +174,7 @@ internal fun HeadphoneCompensationCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                 )
-                WordButton(
+                TonalButton(
                     text = stringResource(R.string.q30_tip_dismiss),
                     onClick = onDismissQ30Tip,
                 )
@@ -275,7 +276,7 @@ internal fun HeadphoneCompensationCard(
 
         HorizontalDivider(color = colors.borderHairline)
 
-        WordButton(
+        TonalButton(
             text = stringResource(R.string.autoeq_import_btn),
             onClick = onOpenAutoEqImport,
             modifier = Modifier.fillMaxWidth(),
@@ -325,13 +326,13 @@ internal fun HeadphoneCompensationCard(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WordButton(
+                TonalButton(
                     text = stringResource(R.string.device_bundle_save_btn),
                     onClick = onSaveCurrentDeviceBundle,
                     modifier = Modifier.testTag("device_bundle_save_btn"),
                 )
                 if (hasSavedBundle) {
-                    WordButton(
+                    TonalButton(
                         text = stringResource(R.string.device_bundle_clear_btn),
                         onClick = onClearCurrentDeviceBundle,
                         modifier = Modifier.testTag("device_bundle_clear_btn"),
@@ -480,7 +481,7 @@ internal fun AutoEqImportDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Text(
                 text = stringResource(R.string.autoeq_dialog_title),
@@ -493,7 +494,7 @@ internal fun AutoEqImportDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                WordChoiceRow(
+                SegmentedRow(
                     options = tabs,
                     selectedOption = selectedTab,
                     onSelect = { tab ->
@@ -519,7 +520,7 @@ internal fun AutoEqImportDialog(
                     AutoEqImportTab.CATALOG -> {
                         val clearSearchCd = stringResource(R.string.autoeq_catalog_clear_search_cd)
 
-                        WordChoiceRow(
+                        SegmentedRow(
                             options = sourceOptions,
                             selectedOption = useOnlineCatalog,
                             onSelect = { useOnlineCatalog = it },
@@ -626,7 +627,7 @@ internal fun AutoEqImportDialog(
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelLarge.copy(
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                                 ),
                                                 color = if (selected) colors.textPrimary else colors.textSecondary,
                                                 maxLines = 1,
@@ -779,7 +780,7 @@ internal fun AutoEqImportDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp),
-                                shape = PlaneShape,
+                                shape = ControlShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.primaryAccent,
                                     contentColor = colors.onPrimaryAccent,
@@ -882,7 +883,7 @@ internal fun AutoEqImportDialog(
                         }
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = PlaneShape,
+                    shape = ControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
                         contentColor = colors.onPrimaryAccent,
@@ -896,7 +897,7 @@ internal fun AutoEqImportDialog(
             }
         },
         dismissButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.autoeq_import_cancel),
                 onClick = onDismiss,
                 color = colors.textSecondary,
@@ -912,35 +913,4 @@ internal fun catalogCategoryLabel(category: CatalogCategory): String = when (cat
     CatalogCategory.TWS -> stringResource(R.string.autoeq_cat_tws)
     CatalogCategory.IEM -> stringResource(R.string.autoeq_cat_iem)
     CatalogCategory.STUDIO -> stringResource(R.string.autoeq_cat_studio)
-}
-
-private fun buildCatmullRomPath(
-    xs: FloatArray,
-    ys: FloatArray,
-    minY: Float,
-    maxY: Float,
-    outPath: Path,
-) {
-    outPath.reset()
-    val count = minOf(xs.size, ys.size)
-    if (count == 0) return
-    outPath.moveTo(xs[0], ys[0].coerceIn(minY, maxY))
-    if (count == 1) return
-
-    for (i in 0 until count - 1) {
-        val p0x = xs[(i - 1).coerceAtLeast(0)]
-        val p0y = ys[(i - 1).coerceAtLeast(0)]
-        val p1x = xs[i]
-        val p1y = ys[i]
-        val p2x = xs[i + 1]
-        val p2y = ys[i + 1]
-        val p3x = xs[(i + 2).coerceAtMost(count - 1)]
-        val p3y = ys[(i + 2).coerceAtMost(count - 1)]
-
-        val cp1x = p1x + (p2x - p0x) / 6f
-        val cp1y = (p1y + (p2y - p0y) / 6f).coerceIn(minY, maxY)
-        val cp2x = p2x - (p3x - p1x) / 6f
-        val cp2y = (p2y - (p3y - p1y) / 6f).coerceIn(minY, maxY)
-        outPath.cubicTo(cp1x, cp1y, cp2x, cp2y, p2x, p2y.coerceIn(minY, maxY))
-    }
 }

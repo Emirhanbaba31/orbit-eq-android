@@ -15,35 +15,33 @@ object OrbitIcons {
     private const val STROKE_WIDTH = 1.8f
     private val DefaultBrush = SolidColor(Color.White)
 
-    val OrbitalLogo: ImageVector by lazy {
-        hudIcon("OrbitalLogo") {
-            strokePath(strokeAlpha = 0.45f) {
-                moveTo(12f, 4f)
-                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11.99f, 4f)
-                close()
-            }
-            group(rotate = -24f, pivotX = 12f, pivotY = 12f) {
-                strokePath {
-                    moveTo(2.5f, 12f)
-                    arcTo(9.5f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 21.5f, 12f)
-                    arcTo(9.5f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 2.5f, 12f)
-                    close()
-                }
-                path(fill = DefaultBrush) {
-                    moveTo(20.3f, 12f)
-                    arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 22.7f, 12f)
-                    arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 20.3f, 12f)
-                    close()
-                }
-            }
+    val Settings: ImageVector by lazy {
+        hudIcon("Settings") {
             strokePath {
-                moveTo(6.5f, 12f)
-                lineTo(9f, 12f)
-                lineTo(10.7f, 8.5f)
-                lineTo(12.8f, 15.5f)
-                lineTo(14.6f, 10f)
-                lineTo(16f, 12f)
-                lineTo(17.5f, 12f)
+                moveTo(18.2f, 12f)
+                arcTo(6.2f, 6.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 5.8f, 12f)
+                arcTo(6.2f, 6.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 18.2f, 12f)
+                close()
+                moveTo(14.4f, 12f)
+                arcTo(2.4f, 2.4f, 0f, isMoreThanHalf = true, isPositiveArc = true, 9.6f, 12f)
+                arcTo(2.4f, 2.4f, 0f, isMoreThanHalf = true, isPositiveArc = true, 14.4f, 12f)
+                close()
+                moveTo(18.20f, 12.00f)
+                lineTo(21.00f, 12.00f)
+                moveTo(16.38f, 16.38f)
+                lineTo(18.36f, 18.36f)
+                moveTo(12.00f, 18.20f)
+                lineTo(12.00f, 21.00f)
+                moveTo(7.62f, 16.38f)
+                lineTo(5.64f, 18.36f)
+                moveTo(5.80f, 12.00f)
+                lineTo(3.00f, 12.00f)
+                moveTo(7.62f, 7.62f)
+                lineTo(5.64f, 5.64f)
+                moveTo(12.00f, 5.80f)
+                lineTo(12.00f, 3.00f)
+                moveTo(16.38f, 7.62f)
+                lineTo(18.36f, 5.64f)
             }
         }
     }
@@ -117,21 +115,6 @@ object OrbitIcons {
         }
     }
 
-    val WaveStudio: ImageVector by lazy {
-        hudIcon("WaveStudio") {
-            strokePath {
-                moveTo(3f, 12f)
-                lineTo(5.8f, 12f)
-                lineTo(8.3f, 6.5f)
-                lineTo(11.3f, 17.5f)
-                lineTo(14.3f, 5f)
-                lineTo(17.2f, 14.8f)
-                lineTo(19f, 12f)
-                lineTo(21f, 12f)
-            }
-        }
-    }
-
     val MixerSliders: ImageVector by lazy {
         hudIcon("MixerSliders") {
             strokePath {
@@ -160,31 +143,6 @@ object OrbitIcons {
                 moveTo(16.7f, 8f)
                 arcTo(1.8f, 1.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 20.3f, 8f)
                 arcTo(1.8f, 1.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 16.7f, 8f)
-                close()
-            }
-        }
-    }
-
-    val ActivityOrbit: ImageVector by lazy {
-        hudIcon("ActivityOrbit") {
-            group(rotate = -32f, pivotX = 12f, pivotY = 12f) {
-                strokePath {
-                    moveTo(2.5f, 12f)
-                    arcTo(9.5f, 4.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 21.5f, 12f)
-                    arcTo(9.5f, 4.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 2.5f, 12f)
-                    close()
-                }
-            }
-            strokePath {
-                moveTo(10f, 12f)
-                arcTo(2f, 2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 14f, 12f)
-                arcTo(2f, 2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 10f, 12f)
-                close()
-            }
-            path(fill = DefaultBrush) {
-                moveTo(17.5f, 7.2f)
-                arcTo(1.3f, 1.3f, 0f, isMoreThanHalf = true, isPositiveArc = true, 20.1f, 7.2f)
-                arcTo(1.3f, 1.3f, 0f, isMoreThanHalf = true, isPositiveArc = true, 17.5f, 7.2f)
                 close()
             }
         }

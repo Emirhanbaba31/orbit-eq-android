@@ -126,7 +126,7 @@ fun EarCalibrationDialog(
     }
 
     val freqLabel = if (currentFreq >= 1000f) {
-        String.format(Locale.US, "%.0f kHz", currentFreq / 1000f)
+        String.format(Locale.getDefault(), "%.0f kHz", currentFreq / 1000f)
     } else {
         "${currentFreq.roundToInt()} Hz"
     }
@@ -139,7 +139,7 @@ fun EarCalibrationDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -199,7 +199,7 @@ fun EarCalibrationDialog(
                             text = freqLabel,
                             style = ReadoutStyle.copy(
                                 fontSize = MaterialTheme.typography.titleLarge.fontSize,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             ),
                             color = colors.primaryAccent,
                         )
@@ -211,7 +211,7 @@ fun EarCalibrationDialog(
                             color = colors.textSecondary,
                         )
                     }
-                    WordButton(
+                    TonalButton(
                         text = if (testState.isPlaying) {
                             stringResource(R.string.tool_test_stop)
                         } else {
@@ -229,7 +229,7 @@ fun EarCalibrationDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    WordButton(
+                    TonalButton(
                         text = stringResource(R.string.ear_cal_quieter_btn),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -238,7 +238,7 @@ fun EarCalibrationDialog(
                         modifier = Modifier.weight(1f),
                         color = colors.textPrimary,
                     )
-                    WordButton(
+                    TonalButton(
                         text = stringResource(R.string.ear_cal_louder_btn),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -248,7 +248,7 @@ fun EarCalibrationDialog(
                     )
                 }
 
-                TelSlider(
+                AppSlider(
                     value = currentThreshold,
                     onValueChange = { updateThreshold(it.roundToInt().toFloat()) },
                     valueRange = EarCalibrationMath.MIN_THRESHOLD_DB..EarCalibrationMath.MAX_THRESHOLD_DB,
@@ -283,10 +283,10 @@ fun EarCalibrationDialog(
                         color = colors.textMuted,
                     )
                     Text(
-                        text = String.format(Locale.US, "%+.1f .. %+.1f dB", minGain, maxGain),
+                        text = String.format(Locale.getDefault(), "%+.1f .. %+.1f dB", minGain, maxGain),
                         style = ReadoutStyle.copy(
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         color = colors.primaryAccent,
                     )
@@ -320,7 +320,7 @@ fun EarCalibrationDialog(
                 }
 
                 if (hasSavedCalibration) {
-                    WordButton(
+                    TonalButton(
                         text = stringResource(R.string.ear_cal_clear_btn),
                         onClick = {
                             player.stop()
@@ -333,7 +333,7 @@ fun EarCalibrationDialog(
             }
         },
         dismissButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.autoeq_import_cancel),
                 onClick = {
                     player.stop()
@@ -355,7 +355,7 @@ fun EarCalibrationDialog(
                     containerColor = colors.primaryAccent,
                     contentColor = colors.onPrimaryAccent,
                 ),
-                shape = PlaneShape,
+                shape = ControlShape,
             ) {
                 Text(text = stringResource(R.string.ear_cal_save_btn))
             }

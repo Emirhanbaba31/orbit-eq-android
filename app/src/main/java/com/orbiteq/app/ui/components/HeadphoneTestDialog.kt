@@ -78,7 +78,7 @@ fun HeadphoneTestDialog(
     val freqReadout = when {
         !testState.isPlaying -> stringResource(R.string.tool_test_ready)
         testState.activeMode == AudioTestMode.PINK_NOISE -> stringResource(R.string.tool_test_pink_noise)
-        liveHz >= 1000f -> String.format(Locale.US, "%.2f kHz", liveHz / 1000f)
+        liveHz >= 1000f -> String.format(Locale.getDefault(), "%.2f kHz", liveHz / 1000f)
         else -> String.format(Locale.US, "%d Hz", liveHz.roundToInt())
     }
 
@@ -101,7 +101,7 @@ fun HeadphoneTestDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -151,7 +151,7 @@ fun HeadphoneTestDialog(
                             text = freqReadout,
                             style = ReadoutStyle.copy(
                                 fontSize = MaterialTheme.typography.titleMedium.fontSize,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             ),
                             color = if (testState.isPlaying) colors.primaryAccent else colors.textSecondary,
                         )
@@ -181,7 +181,7 @@ fun HeadphoneTestDialog(
                     }
 
                     if (showTrimAction) {
-                        WordButton(
+                        TonalButton(
                             text = stringResource(R.string.tool_test_trim_band_fmt, nearestBandLabel),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -293,7 +293,7 @@ fun HeadphoneTestDialog(
                         player.stop()
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = PlaneShape,
+                    shape = ControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.danger,
                         contentColor = colors.onPrimaryAccent,
@@ -304,7 +304,7 @@ fun HeadphoneTestDialog(
             }
         },
         dismissButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.tool_test_close),
                 onClick = {
                     player.stop()
@@ -343,7 +343,7 @@ private fun TestModeWord(
             text = label,
             style = ReadoutStyle.copy(
                 fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = if (active) colors.primaryAccent else colors.textPrimary,
             maxLines = 1,

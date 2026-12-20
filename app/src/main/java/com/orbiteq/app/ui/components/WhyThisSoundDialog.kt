@@ -57,7 +57,7 @@ fun WhyThisSoundDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Text(
                 text = stringResource(R.string.why_sound_title),
@@ -148,7 +148,7 @@ fun WhyThisSoundDialog(
             Button(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp),
-                shape = PlaneShape,
+                shape = ControlShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
                     contentColor = colors.onPrimaryAccent,

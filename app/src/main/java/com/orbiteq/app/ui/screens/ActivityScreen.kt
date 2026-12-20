@@ -62,12 +62,13 @@ import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.SessionAttachmentMode
 import com.orbiteq.app.ui.OrbitPermissionState
 import com.orbiteq.app.ui.OrbitStatusChip
+import com.orbiteq.app.ui.PageTitle
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.ReadoutPair
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
@@ -136,8 +137,8 @@ fun ActivityScreen(
         uiState.recentActivity.associateBy { AppRuleResolver.trackKey(it.packageName, it.trackTitle) }
     }
 
-    val startPad = contentPadding.calculateStartPadding(layoutDirection) + 20.dp
-    val endPad = contentPadding.calculateEndPadding(layoutDirection) + 20.dp
+    val startPad = contentPadding.calculateStartPadding(layoutDirection) + 16.dp
+    val endPad = contentPadding.calculateEndPadding(layoutDirection) + 16.dp
     val topPad = contentPadding.calculateTopPadding()
     val bottomPad = contentPadding.calculateBottomPadding()
     val hasBanner = !statusBannerMessage.isNullOrBlank()
@@ -179,8 +180,12 @@ fun ActivityScreen(
                 top = if (hasBanner) 2.dp else topPad,
                 bottom = bottomPad,
             ),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item(key = "page_title") {
+                PageTitle(stringResource(R.string.nav_activity))
+            }
+
             item(key = "live_engine_telemetry") {
                 LiveEngineTelemetryCard(
                     uiState = uiState,
@@ -264,21 +269,25 @@ fun ActivityScreen(
                 }
             }
 
-            item(key = "recent_activity_header") {
-                TiniSection(contentPadding = PaddingValues(top = 18.dp, bottom = 0.dp)) {
-                    SectionLabelText(text = stringResource(R.string.activity_recent_title))
-                }
-            }
-
             if (uiState.recentActivity.isEmpty()) {
                 item(key = "recent_activity_empty") {
-                    Text(
-                        text = stringResource(R.string.activity_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LocalOrbitColors.current.textSecondary,
-                    )
+                    SectionCard {
+                        SectionLabelText(text = stringResource(R.string.activity_recent_title))
+                        Text(
+                            text = stringResource(R.string.activity_empty),
+                            modifier = Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalOrbitColors.current.textSecondary,
+                        )
+                    }
                 }
             } else {
+                item(key = "recent_activity_header") {
+                    SectionLabelText(
+                        text = stringResource(R.string.activity_recent_title),
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
                 items(
                     items = uiState.recentActivity,
                     key = { it.id },
@@ -393,11 +402,7 @@ private fun StatusFeedbackBanner(
     val colors = LocalOrbitColors.current
     val dismissCd = stringResource(R.string.banner_dismiss_cd)
 
-    TiniSection(
-        modifier = modifier,
-        highlighted = true,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 4.dp),
-    ) {
+    SectionCard(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -474,7 +479,7 @@ private fun LiveEngineTelemetryCard(
         if (khz % 1f == 0f) {
             String.format(Locale.US, "%d kHz", khz.toInt())
         } else {
-            String.format(Locale.US, "%.1f kHz", khz)
+            String.format(Locale.getDefault(), "%.1f kHz", khz)
         }
     }
 
@@ -510,7 +515,7 @@ private fun LiveEngineTelemetryCard(
         SessionAttachmentMode.GLOBAL_ONLY to stringResource(R.string.session_mode_global),
     )
 
-    TiniSection(highlighted = effectiveStatus == EngineStatus.AUTO_FFT_LOCKED) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -593,7 +598,7 @@ private fun LiveEngineTelemetryCard(
             style = MaterialTheme.typography.labelSmall,
             color = colors.textMuted,
         )
-        WordChoiceRow(
+        SegmentedRow(
             options = sessionOptions,
             selectedOption = uiState.settings.sessionMode,
             onSelect = onSessionModeChange,
@@ -611,7 +616,7 @@ private fun GuidedSetupCard(
     onRequestBatteryOptimizationExemption: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
-    TiniSection {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.setup_section_title))
 
         Column(modifier = Modifier.padding(top = 8.dp)) {
@@ -692,7 +697,7 @@ private fun PermissionSetupRow(
             color = colors.textSecondary,
         )
         if (!isGranted) {
-            WordButton(
+            TonalButton(
                 text = actionLabel,
                 onClick = onAction,
             )
@@ -719,7 +724,7 @@ private fun AppearanceThemeCard(
         ),
     )
 
-    TiniSection {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.appearance_section_title))
 
         Column(
@@ -767,7 +772,7 @@ private fun BackupDiagnosticsCard(
     onShareDiagnostics: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
-    TiniSection {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.backup_section_title))
         Text(
             text = stringResource(R.string.backup_section_desc),
@@ -782,12 +787,12 @@ private fun BackupDiagnosticsCard(
                 .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.backup_export_btn),
                 onClick = onExportBackupJson,
                 modifier = Modifier.weight(1f),
             )
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.backup_import_btn),
                 onClick = onImportBackupJson,
                 modifier = Modifier.weight(1f),
@@ -797,12 +802,12 @@ private fun BackupDiagnosticsCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.diagnostics_copy_btn),
                 onClick = onCopyDiagnostics,
                 modifier = Modifier.weight(1f),
             )
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.diagnostics_share_btn),
                 onClick = onShareDiagnostics,
                 modifier = Modifier.weight(1f),

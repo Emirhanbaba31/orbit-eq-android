@@ -1,27 +1,19 @@
 # Tını tasarım sistemi
 
-Kaynak fikir: kanun. Ekolayzer bantları tel, anahtarlar mandal. Yeni ekran önce bu benzetmeye uymalı, sonra güzel olmalı.
+Hedef: sade, profesyonel bir ses uygulaması. Kullanıcı 6.0'daki tel ve mandal benzetmesini "garip, kasıntı" buldu: benzetme, süs ve şiirsel isim yok.
 
 ## Kurallar
-- Zemin saf siyah. Kart, çerçeveli kutu, hap, gradyan, parlama, gölge, renkli durum noktası yok. Bölüm ayırma: `TiniSection` (tek ince çizgi) ve boşluk.
-- Tek vurgu rengi `primaryAccent`: çalan karakterin tel malzemesi. Aktif ya da canlı demektir. `danger` yalnız gerçek sorun için.
-- Yazı: National Park (OFL, `licenses/`). Boyutlar yalnız `MaterialTheme.typography`; canlı sayılar `ReadoutStyle` (eşit genişlikli rakam). 12sp altı, tamamı büyük harf ve eş aralıklı yazı tipi yok.
-- Dokunma alanı en az 48dp. Teller yatay sürüklenir, böylece dikey kaydırmayı yakalamaz.
-- Yatay boşluk 20dp, bölümler arası 22dp.
+- Standart kontroller: anahtar, sürgü, bölmeli seçim, ikonlu alt menü. Yeni bir etkileşim icat etme.
+- Siyah zemin, `SectionCard` ile gruplanmış koyu yüzeyler (16dp köşe). Kart içinde ince ayırıcı çizgi.
+- Tek vurgu rengi turuncu `#F0A63C`: yalnız etkin kontrol, uygulanan eğri ve canlı durum. Kırmızı `#FF6F61` yalnız sorun.
+- Yazı: Archivo Regular ve SemiBold (OFL, `licenses/`). Boyutlar yalnız `MaterialTheme.typography`, canlı sayılar `ReadoutStyle`. 11sp altı ve tamamı büyük harf yok.
+- Metin günlük Türkçe: ne işe yaradığını söyle, teknik adı değil ("DSP", "headroom", "FFT" arayüzde geçmez).
+- Yatay boşluk 16dp, kartlar arası 12dp, dokunma alanı en az 44dp.
 
 ## Renk
-| Ad | Değer | Anlam |
-|---|---|---|
-| Canlı (NOVA) | `#E0BC5A` | pirinç |
-| Gövde (GRAVITY) | `#DB9165` | bakır |
-| Hava (HORIZON) | `#A9C6D4` | çelik |
-| Keçe (ECLIPSE) | `#BFA98C` | bağırsak |
-| Söz (COMMS) | `#A9C07A` | kamış |
-| Metin | `#EDF0EF`, `#AAB1B0`, `#858D8C` | ana, ikincil, sönük |
-| Çizgi | `#2B3131`, `#3A4242` | bölüm, tel |
-| Sorun | `#FF6F61` | |
+Zemin `#000000`, yüzey `#141517`, kontrol `#212327`, çizgi `#2A2C30`, ray `#3A3D43`, metin `#F2F3F5`, `#ABAFB6`, `#878C94`.
 
 ## Parçalar (`ui/components`)
-`TelBank`, `Mandal`, `MandalRow`, `MandalSwitch`, `TelSlider`, `WordChoiceRow`, `WordButton`, `ReadoutPair`, `TiniSection`.
+`AppKit.kt`: `SectionCard`, `AppSwitch`, `SwitchRow`, `AppSlider`, `SegmentedRow`, `TonalButton`, `ReadoutPair`. `EqGraph.kt`: `ResponseGraph`, `FaderBank`.
 
-Kod içi adlar (`Orbit*`, `PleasureMode.NOVA`…) kayıtlı ayarlar bozulmasın diye değişmedi.
+Kod içi adlar (`Orbit*`, `PleasureMode.NOVA`) kayıtlı ayarlar bozulmasın diye değişmedi.

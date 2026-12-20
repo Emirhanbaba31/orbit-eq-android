@@ -1185,6 +1185,24 @@ class DspEffectControllerTest {
     }
 
     @Test
+    fun nothingIsWrittenWhileAnotherEffectHasControl() {
+        val factory = FakeDspBackendFactory()
+        val controller = DspEffectController(factory)
+        controller.attach(7)
+        val handle = factory.createdHandles.single()
+        val frame = sampleFrame(preEq31Val = 1f, postEqVal = 1f, inputGainDb = -2f)
+        repeat(3) { controller.apply(frame, mbcMode = MbcMode.OFF, active = true) }
+        val calls = handle.applyCalls.size
+        handle.simulateControlChange(false)
+        repeat(5) { controller.apply(frame, mbcMode = MbcMode.OFF, active = true) }
+        assertEquals(calls, handle.applyCalls.size)
+        assertEquals(0, handle.releaseCount)
+        handle.simulateControlChange(true)
+        controller.apply(frame, mbcMode = MbcMode.OFF, active = true)
+        assertEquals(calls + 1, handle.applyCalls.size)
+    }
+
+    @Test
     fun controlLossListenerTracksStateAndInvalidatesDirtyCacheOnRegain() {
         val factory = FakeDspBackendFactory()
         val controller = DspEffectController(factory)

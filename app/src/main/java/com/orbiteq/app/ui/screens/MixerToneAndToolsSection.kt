@@ -33,11 +33,11 @@ import com.orbiteq.app.R
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
-import com.orbiteq.app.ui.components.MandalRow
-import com.orbiteq.app.ui.components.TelSlider
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.SwitchRow
+import com.orbiteq.app.ui.components.AppSlider
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.ReadoutStyle
 import java.util.Locale
@@ -94,7 +94,7 @@ internal fun AudioToolsCard(
         60 to stringResource(R.string.tools_sleep_min_fmt, 60),
     )
 
-    TiniSection(highlighted = timerActive) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,7 +137,7 @@ internal fun AudioToolsCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.tools_headphone_test_btn),
                 onClick = onOpenHeadphoneTest,
                 modifier = Modifier.testTag("open_headphone_test_btn"),
@@ -171,10 +171,11 @@ internal fun AudioToolsCard(
                     text = stringResource(R.string.blind_ab_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            TonalButton(text = stringResource(R.string.tools_headphone_test_btn), onClick = onOpenBlindAbTest)
         }
 
         HorizontalDivider(color = colors.borderHairline)
@@ -197,7 +198,7 @@ internal fun AudioToolsCard(
             )
         }
 
-        WordChoiceRow(
+        SegmentedRow(
             options = timerOptions,
             selectedOption = selectedMinutes,
             onSelect = onSetSleepTimerMinutes,
@@ -246,8 +247,8 @@ internal fun ToneAndComfortCard(
     val resetCd = stringResource(R.string.dsp_tone_tilt_reset_cd)
     val tiltReadoutText = when {
         isFlat -> "$flatLabel 0.0 $unitLabel"
-        displayTilt < 0f -> "$warmLabel ${String.format(Locale.US, "%+.1f", displayTilt)} $unitLabel"
-        else -> "$brightLabel ${String.format(Locale.US, "%+.1f", displayTilt)} $unitLabel"
+        displayTilt < 0f -> "$warmLabel ${String.format(Locale.getDefault(), "%+.1f", displayTilt)} $unitLabel"
+        else -> "$brightLabel ${String.format(Locale.getDefault(), "%+.1f", displayTilt)} $unitLabel"
     }
 
     val deEsserOptions = listOf(
@@ -259,7 +260,7 @@ internal fun ToneAndComfortCard(
     val cardHighlighted = !isFlat || hasVocalClarity || nightModeEnabled ||
         deEsserMode != DeEsserMode.OFF || loudnessMatchedBypass
 
-    TiniSection(highlighted = cardHighlighted) {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.dsp_tone_comfort_title))
 
         Row(
@@ -323,7 +324,7 @@ internal fun ToneAndComfortCard(
                     .padding(horizontal = 8.dp),
                 style = ReadoutStyle.copy(
                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = if (!isFlat) colors.primaryAccent else colors.textSecondary,
                 maxLines = 1,
@@ -337,7 +338,7 @@ internal fun ToneAndComfortCard(
             )
         }
 
-        TelSlider(
+        AppSlider(
             value = displayTilt,
             onValueChange = { raw ->
                 val snapped = snapAndQuantizeToneTilt(raw)
@@ -390,7 +391,7 @@ internal fun ToneAndComfortCard(
             }
             SectionActionText(
                 text = if (hasVocalClarity) {
-                    String.format(Locale.US, "+%.1f dB", clampedVocalClarity)
+                    String.format(Locale.getDefault(), "+%.1f dB", clampedVocalClarity)
                 } else {
                     stringResource(R.string.dsp_vocal_clarity_reset)
                 },
@@ -402,7 +403,7 @@ internal fun ToneAndComfortCard(
             )
         }
 
-        TelSlider(
+        AppSlider(
             value = clampedVocalClarity,
             onValueChange = { raw ->
                 val quantized = ((raw * 2f).roundToInt() / 2f).coerceIn(VOCAL_CLARITY_MIN_DB, VOCAL_CLARITY_MAX_DB)
@@ -421,7 +422,7 @@ internal fun ToneAndComfortCard(
             color = colors.borderHairline,
         )
 
-        MandalRow(
+        SwitchRow(
             title = stringResource(R.string.dsp_night_mode_title),
             description = stringResource(R.string.dsp_night_mode_desc),
             checked = nightModeEnabled,
@@ -451,7 +452,7 @@ internal fun ToneAndComfortCard(
             )
         }
 
-        WordChoiceRow(
+        SegmentedRow(
             options = deEsserOptions,
             selectedOption = deEsserMode,
             onSelect = onDeEsserModeChange,
@@ -459,7 +460,7 @@ internal fun ToneAndComfortCard(
             optionTestTag = { mode -> "deesser_mode_${mode.name.lowercase(Locale.ROOT)}" },
         )
 
-        MandalRow(
+        SwitchRow(
             title = stringResource(R.string.dsp_loudness_ab_title),
             description = stringResource(R.string.dsp_loudness_ab_desc),
             checked = loudnessMatchedBypass,

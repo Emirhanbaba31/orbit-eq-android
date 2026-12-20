@@ -1,10 +1,13 @@
 package com.orbiteq.app.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import com.orbiteq.app.ui.components.AppSwitch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +50,6 @@ import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.DeEsserMode
-import com.orbiteq.app.model.DetectedBluetoothCodec
 import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.LiveAudioTelemetry
@@ -61,15 +61,14 @@ import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.collectTelemetryOrFallback
-import com.orbiteq.app.ui.components.Mandal
-import com.orbiteq.app.ui.components.MandalRow
-import com.orbiteq.app.ui.components.PlaneShape
+import com.orbiteq.app.ui.components.SwitchRow
+import com.orbiteq.app.ui.components.ControlShape
 import com.orbiteq.app.ui.components.ReadoutPair
-import com.orbiteq.app.ui.components.TelBank
-import com.orbiteq.app.ui.components.TelSlider
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.ResponseGraph
+import com.orbiteq.app.ui.components.AppSlider
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.formatPreampAttenuation
 import com.orbiteq.app.ui.formatSignedDbWithUnit
 import com.orbiteq.app.ui.modeDisplayName
@@ -99,7 +98,6 @@ fun StudioScreen(
     onBassMacroChange: (Float) -> Unit,
     onAirMacroChange: (Float) -> Unit,
     onDynamicLoudnessChange: (Boolean) -> Unit,
-    onBandTrimChange: (Int, Float) -> Unit = { _, _ -> },
     onApplyQuickPreset: (QuickSoundPreset) -> Unit = {},
     onAutoProfileChange: (Boolean) -> Unit = {},
     onAutopilotTasteChange: (AutopilotTaste) -> Unit = {},
@@ -124,12 +122,12 @@ fun StudioScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
         contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection) + 20.dp,
-            end = contentPadding.calculateEndPadding(layoutDirection) + 20.dp,
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "wordmark") {
             Wordmark(settings.powerEnabled) {
@@ -154,15 +152,17 @@ fun StudioScreen(
                 },
             )
         }
-        item(key = "strings") {
+        item(key = "response_graph") {
             val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
-            TelBank(
-                spectrumBins36 = telemetry.spectrumBins36,
-                liveCurveDb = telemetry.liveEqCurveDb,
-                trimsDb = settings.manualTrimsDb,
-                sounding = settings.powerEnabled && !effectiveBypass && telemetry.engineStatus != EngineStatus.IDLE,
-                onTrimChange = onBandTrimChange,
-            )
+            SectionCard {
+                ResponseGraph(
+                    spectrumBins36 = telemetry.spectrumBins36,
+                    liveCurveDb = telemetry.liveEqCurveDb,
+                    liveCurve31Db = telemetry.liveEqCurve31Db,
+                    active = settings.powerEnabled && !effectiveBypass && telemetry.engineStatus != EngineStatus.IDLE,
+                    description = stringResource(R.string.graph_cd),
+                )
+            }
         }
         item(key = "modes") {
             ModeWords(uiState.activeMode, settings.intensityPercent, onIntensityChange) {
@@ -182,10 +182,18 @@ fun StudioScreen(
             )
         }
         item(key = "body_and_air") {
-            TiniSection {
-                MacroDbSlider(stringResource(R.string.macro_sub_impact), settings.bassMacroDb, onBassMacroChange)
-                MacroDbSlider(stringResource(R.string.macro_starlight_air), settings.airMacroDb, onAirMacroChange)
-                MandalRow(
+            SectionCard {
+                if (settings.autoProfileEnabled) {
+                    Text(
+                        stringResource(R.string.macro_autopilot_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalOrbitColors.current.textSecondary,
+                    )
+                } else {
+                    MacroDbSlider(stringResource(R.string.macro_sub_impact), settings.bassMacroDb, onBassMacroChange)
+                    MacroDbSlider(stringResource(R.string.macro_starlight_air), settings.airMacroDb, onAirMacroChange)
+                }
+                SwitchRow(
                     title = stringResource(R.string.toggle_dynamic_loudness),
                     description = stringResource(R.string.toggle_dynamic_loudness_sub),
                     checked = settings.dynamicLoudness,
@@ -200,13 +208,11 @@ fun StudioScreen(
             }
         }
         item(key = "headphone_test") {
-            TiniSection(contentPadding = PaddingValues(0.dp)) {
-                WordButton(
-                    text = stringResource(R.string.tools_headphone_test_title),
-                    onClick = { tap(); onOpenHeadphoneTest() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            TonalButton(
+                text = stringResource(R.string.tools_headphone_test_title),
+                onClick = { tap(); onOpenHeadphoneTest() },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -219,18 +225,14 @@ private fun Wordmark(powerEnabled: Boolean, onTogglePower: () -> Unit) {
         Text(
             text = stringResource(R.string.app_name),
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.headlineLarge,
             color = colors.textPrimary,
         )
-        Box(
-            modifier = Modifier
-                .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
-                .toggleable(value = powerEnabled, role = Role.Switch, onValueChange = { onTogglePower() })
-                .semantics { contentDescription = powerDesc },
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Mandal(powerEnabled)
-        }
+        AppSwitch(
+            checked = powerEnabled,
+            onCheckedChange = { onTogglePower() },
+            modifier = Modifier.semantics { contentDescription = powerDesc },
+        )
     }
 }
 
@@ -252,11 +254,11 @@ private fun NowPlaying(
     val autoBypassed = !hideBypass && uiState.autoBypassedByRule
     val abDesc = stringResource(if (autoBypassed) R.string.ab_bypass_auto_cd else R.string.ab_bypass_cd)
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val cover = artwork?.takeIf { !it.isRecycled }
             if (cover != null) {
@@ -264,22 +266,22 @@ private fun NowPlaying(
                     bitmap = remember(cover) { cover.asImageBitmap() },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp).clip(PlaneShape),
+                    modifier = Modifier.size(56.dp).clip(ControlShape),
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = if (hasTrack) track.trackTitle else stringResource(R.string.now_playing_idle_title),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = if (hasTrack) subtitle.ifBlank { idleSub } else idleSub,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -292,17 +294,20 @@ private fun NowPlaying(
                         role = Role.Switch,
                         onValueChange = { onToggleBypass() },
                     )
-                    .semantics { contentDescription = abDesc },
-                contentAlignment = Alignment.CenterEnd,
+                    .semantics { contentDescription = abDesc }
+                    .clip(ControlShape)
+                    .background(if (effectiveBypass) colors.danger.copy(alpha = 0.22f) else colors.surfaceElevated),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = stringResource(if (autoBypassed) R.string.ab_bypass_auto_label else R.string.ab_bypass_label),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.labelLarge,
                     color = if (effectiveBypass) colors.danger else colors.textPrimary,
                     maxLines = 1,
                 )
             }
         }
+        Spacer(Modifier.height(12.dp))
         FactLine(uiState, telemetryFlow, effectiveBypass, hideBypass)
         Notices(uiState, telemetryFlow, hideBypass, onSaveForApp)
     }
@@ -323,7 +328,9 @@ private fun FactLine(
 
     val facts = buildList {
         add(resolveOutputDeviceName(uiState.connectedDevice) to colors.textSecondary)
-        add(modeSourceLabel(uiState.modeSource) to colors.textSecondary)
+        if (uiState.modeSource != ModeResolutionSource.GLOBAL_DEFAULT) {
+            add(modeSourceLabel(uiState.modeSource) to colors.textSecondary)
+        }
         if (showBypass) add(stringResource(R.string.hud_status_bypassed) to colors.danger)
         if (showBypass && !uiState.autoBypassedByRule && uiState.settings.loudnessMatchedBypass &&
             telemetry.bypassMatchGainDb < -0.05f
@@ -334,15 +341,6 @@ private fun FactLine(
             val preamp = formatPreampAttenuation(telemetry.preampAttenuationDb, true)
             add("${stringResource(R.string.hud_preamp_label)} $preamp" to colors.textSecondary)
             if (uiState.settings.safeDspMode) add(stringResource(R.string.hud_safe_dsp_badge) to colors.primaryAccent)
-            if (uiState.connectedDevice.isBluetooth) {
-                val codec = when {
-                    telemetry.btCodecTrebleGuardActive -> R.string.hud_bt_codec_aac_badge
-                    telemetry.activeBtCodec == DetectedBluetoothCodec.HIRES_LDAC_APTX -> R.string.hud_bt_codec_ldac_badge
-                    telemetry.activeBtCodec == DetectedBluetoothCodec.BLE_LC3 -> R.string.hud_bt_codec_ble_badge
-                    else -> null
-                }
-                if (codec != null) add(stringResource(codec) to colors.textSecondary)
-            }
         }
         if (telemetry.sleepTimerRemainingSec > 0) {
             val left = telemetry.sleepTimerRemainingSec
@@ -399,7 +397,7 @@ private fun Notices(
             )
         }
         if (canSave) {
-            WordButton(
+            TonalButton(
                 text = "$app · ${stringResource(R.string.save_for_app_chip)}: ${modeDisplayName(uiState.activeMode)}",
                 onClick = onSaveForApp,
                 modifier = Modifier.fillMaxWidth(),
@@ -417,32 +415,18 @@ private fun ModeWords(
 ) {
     val colors = LocalOrbitColors.current
     val intensityLabel = stringResource(R.string.dial_caption)
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PleasureMode.entries.forEach { mode ->
-                val selected = mode == activeMode
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 52.dp)
-                        .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelectMode(mode) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = modeDisplayName(mode),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = if (selected) colors.modeTint(mode) else colors.textMuted,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        Text(modeTagline(activeMode), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-        LabelledValue(intensityLabel, "$intensityPercent%", Modifier.padding(top = 14.dp))
-        TelSlider(
+    SectionCard {
+        SectionLabelText(stringResource(R.string.studio_section_modes))
+        Spacer(Modifier.height(12.dp))
+        SegmentedRow(
+            options = PleasureMode.entries.map { it to modeDisplayName(it) },
+            selectedOption = activeMode,
+            onSelect = onSelectMode,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(modeTagline(activeMode), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        LabelledValue(intensityLabel, "$intensityPercent%", Modifier.padding(top = 16.dp))
+        AppSlider(
             value = intensityPercent.toFloat(),
             onValueChange = { onIntensityChange(it.roundToInt()) },
             valueRange = 0f..100f,
@@ -467,8 +451,8 @@ private fun AutopilotSection(
     val live = uiState.settings.powerEnabled && !effectiveBypass &&
         telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED
 
-    TiniSection(highlighted = enabled && live, contentPadding = PaddingValues(top = 10.dp)) {
-        MandalRow(
+    SectionCard {
+        SwitchRow(
             title = stringResource(R.string.auto_profile_title),
             description = stringResource(R.string.auto_profile_desc),
             checked = enabled,
@@ -504,7 +488,7 @@ private fun AutopilotSection(
                 Text(
                     text = state,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (live) colors.primaryAccent else colors.textSecondary,
+                    color = if (live) colors.textPrimary else colors.textSecondary,
                 )
                 if (live) AutopilotReadouts(telemetry)
                 Text(
@@ -512,7 +496,7 @@ private fun AutopilotSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
-                WordChoiceRow(
+                SegmentedRow(
                     options = listOf(
                         AutopilotTaste.REFERENCE to stringResource(R.string.auto_taste_reference),
                         AutopilotTaste.WARM to stringResource(R.string.auto_taste_warm),
@@ -531,64 +515,46 @@ private fun AutopilotSection(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            WordButton(
+        Row(
+            modifier = Modifier.padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TonalButton(
                 stringResource(R.string.why_sound_btn),
                 onOpenWhyThisSound,
-                Modifier.testTag("why_this_sound_btn"),
+                Modifier.weight(1f).testTag("why_this_sound_btn"),
             )
-            WordButton(stringResource(R.string.blind_ab_btn), onOpenBlindAbTest, Modifier.testTag("blind_ab_test_btn"))
+            TonalButton(stringResource(R.string.blind_ab_btn), onOpenBlindAbTest, Modifier.weight(1f).testTag("blind_ab_test_btn"))
         }
     }
 }
 
+/** What autopilot is changing right now; dynamics only show up while they act. */
 @Composable
 private fun AutopilotReadouts(telemetry: LiveAudioTelemetry) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ReadoutPair(
-            stringResource(R.string.auto_profile_param_tilt),
-            String.format(Locale.US, "%+.2f", telemetry.autoToneTiltDbPerOct),
-            active = abs(telemetry.autoToneTiltDbPerOct) >= 0.05f,
-        )
-        ReadoutPair(
-            stringResource(R.string.auto_profile_param_vocal),
-            formatSignedDbWithUnit(telemetry.autoVocalClarityDb),
-            active = telemetry.autoVocalClarityDb >= 0.25f,
-        )
-        ReadoutPair(
-            stringResource(R.string.auto_profile_param_sub),
-            formatSignedDbWithUnit(telemetry.autoBassMacroDb),
-            active = abs(telemetry.autoBassMacroDb) >= 0.25f,
-        )
-        ReadoutPair(
-            stringResource(R.string.auto_profile_param_air),
-            formatSignedDbWithUnit(telemetry.autoAirMacroDb),
-            active = abs(telemetry.autoAirMacroDb) >= 0.25f,
-        )
-        ReadoutPair(
-            stringResource(R.string.auto_profile_param_deess),
-            stringResource(
-                when (telemetry.autoDeEsserMode) {
-                    DeEsserMode.OFF -> R.string.deesser_mode_off
-                    DeEsserMode.GENTLE -> R.string.deesser_mode_gentle
-                    DeEsserMode.STRONG -> R.string.deesser_mode_strong
-                },
-            ),
-            active = telemetry.autoDeEsserMode != DeEsserMode.OFF,
-        )
-        ReadoutPair(
-            stringResource(R.string.auto_profile_param_mbc),
-            stringResource(
-                when (telemetry.autoMbcMode) {
-                    MbcMode.OFF -> R.string.auto_profile_mbc_pure
-                    MbcMode.SUBTLE -> R.string.mbc_mode_subtle
-                    MbcMode.PUNCHY -> R.string.mbc_mode_punchy
-                },
-            ),
-            active = telemetry.autoMbcMode != MbcMode.OFF,
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            R.string.auto_profile_param_sub to telemetry.autoBassMacroDb,
+            R.string.auto_profile_param_vocal to telemetry.autoVocalClarityDb,
+            R.string.auto_profile_param_air to telemetry.autoAirMacroDb,
+        ).forEach { (label, db) ->
+            ReadoutPair(
+                label = stringResource(label),
+                value = formatSignedDbWithUnit(db),
+                modifier = Modifier.weight(1f),
+                active = abs(db) >= 0.25f,
+            )
+        }
+    }
+    val dynamics = listOfNotNull(
+        stringResource(R.string.auto_profile_param_deess).takeIf { telemetry.autoDeEsserMode != DeEsserMode.OFF },
+        stringResource(R.string.auto_profile_param_mbc).takeIf { telemetry.autoMbcMode != MbcMode.OFF },
+    )
+    if (dynamics.isNotEmpty()) {
+        Text(
+            text = dynamics.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalOrbitColors.current.textSecondary,
         )
     }
 }
@@ -608,9 +574,10 @@ private fun reasonText(reason: AutoProfileReason): String = stringResource(
 @Composable
 private fun QuickSounds(settings: OrbitSettings, onApplyPreset: (QuickSoundPreset) -> Unit) {
     val colors = LocalOrbitColors.current
-    TiniSection {
+    SectionCard {
         SectionLabelText(stringResource(R.string.studio_section_quick_quality))
-        QuickSoundPreset.entries.forEach { preset ->
+        QuickSoundPreset.entries.forEachIndexed { index, preset ->
+            if (index > 0) HorizontalDivider(color = colors.borderHairline)
             val (title, sub) = when (preset) {
                 QuickSoundPreset.HIFI_PURE -> R.string.quick_preset_hifi_title to R.string.quick_preset_hifi_sub
                 QuickSoundPreset.BT_CRYSTAL -> R.string.quick_preset_bt_title to R.string.quick_preset_bt_sub
@@ -660,9 +627,9 @@ internal fun LabelledValue(label: String, value: String, modifier: Modifier = Mo
             value,
             style = ReadoutStyle.copy(
                 fontSize = MaterialTheme.typography.titleSmall.fontSize,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
             ),
-            color = if (active) colors.primaryAccent else colors.textSecondary,
+            color = if (active) colors.textPrimary else colors.textSecondary,
         )
     }
 }
@@ -674,7 +641,7 @@ private fun MacroDbSlider(label: String, valueDb: Float, onValueChange: (Float) 
     val value = quantize(valueDb)
     val valueText = formatSignedDbWithUnit(value)
     LabelledValue(label, valueText, active = abs(value) > 0.05f)
-    TelSlider(
+    AppSlider(
         value = value,
         onValueChange = { raw ->
             val next = quantize(raw)

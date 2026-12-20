@@ -128,9 +128,9 @@ class OrbitWidgetProvider : AppWidgetProvider() {
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private const val COLOR_BRASS = 0xFFE0BC5A.toInt()
-        private const val COLOR_TEXT_PRIMARY = 0xFFEDF0EF.toInt()
-        private const val COLOR_TEXT_SECONDARY = 0xFFAAB1B0.toInt()
+        private const val COLOR_ACCENT = 0xFFF0A63C.toInt()
+        private const val COLOR_TEXT_PRIMARY = 0xFFF2F3F5.toInt()
+        private const val COLOR_TEXT_SECONDARY = 0xFFABAFB6.toInt()
         private const val COLOR_WARNING = 0xFFFF6F61.toInt()
 
         internal fun updateWidgets(
@@ -166,17 +166,17 @@ class OrbitWidgetProvider : AppWidgetProvider() {
 
                 telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED -> {
                     statusText = context.getString(R.string.widget_status_live_fft)
-                    statusColor = COLOR_BRASS
+                    statusColor = COLOR_ACCENT
                 }
 
                 telemetry.engineStatus == EngineStatus.PROFILE_FALLBACK -> {
                     statusText = context.getString(R.string.widget_status_fallback)
-                    statusColor = COLOR_BRASS
+                    statusColor = COLOR_ACCENT
                 }
 
                 else -> {
                     statusText = context.getString(R.string.widget_status_active)
-                    statusColor = COLOR_BRASS
+                    statusColor = COLOR_ACCENT
                 }
             }
 
@@ -230,7 +230,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_mode_pill, state.activeMode.name)
                 setTextColor(
                     R.id.widget_mode_pill,
-                    if (powerOn && !effectiveBypass) COLOR_BRASS else COLOR_TEXT_SECONDARY,
+                    if (powerOn && !effectiveBypass) COLOR_ACCENT else COLOR_TEXT_SECONDARY,
                 )
                 setInt(
                     R.id.widget_mode_pill,
@@ -250,7 +250,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 )
                 setTextColor(
                     R.id.btn_widget_power,
-                    if (powerOn) COLOR_BRASS else COLOR_TEXT_SECONDARY,
+                    if (powerOn) COLOR_ACCENT else COLOR_TEXT_SECONDARY,
                 )
                 setInt(
                     R.id.btn_widget_power,

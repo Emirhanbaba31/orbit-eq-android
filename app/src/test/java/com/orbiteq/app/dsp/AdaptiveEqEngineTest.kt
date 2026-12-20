@@ -639,130 +639,6 @@ class AdaptiveEqEngineTest {
     }
 
     @Test
-    fun closedLoopDeembeddingConvergesSmoothlyForPostEffectAndPreEffectWithoutOscillation() {
-        // (a) Simulated post-effect feedback with GRAVITY + Q30_CLEAN_BASE over 200 frames
-        val postEffectEngine = AdaptiveEqEngine()
-        val postDeltas = mutableListOf<FloatArray>()
-        var prevTotalEq = FloatArray(10)
-        lateinit var lastPostFrame: EqEngineFrame
-
-        for (step in 0 until 200) {
-            val postFft = syntheticPinkMusicFftWithBandGainDb(prevTotalEq)
-            lastPostFrame = postEffectEngine.processFrame(
-                fftBytes = postFft,
-                nowMs = step * 50L,
-                isMediaPlaying = true,
-                powerEnabled = true,
-                bypassed = false,
-                mode = PleasureMode.GRAVITY,
-                intensityPercent = 100,
-                speed = ResponseSpeed.REACTIVE,
-                bassMacroDb = 2.0f,
-                airMacroDb = 1.0f,
-                dynamicLoudness = false,
-                volumeRatio = 0.8f,
-                headphoneProfile = HeadphoneProfile.Q30_CLEAN_BASE,
-                manualTrimsDb = List(10) { 0f },
-                deembedEnabled = true,
-            )
-            assertEquals(EngineStatus.AUTO_FFT_LOCKED, lastPostFrame.engineStatus)
-            assertTrue(lastPostFrame.adaptiveDeltaDb.all { it.isFinite() && it in -5.5f..5.5f })
-            assertTrue(lastPostFrame.totalEqDb.all { it.isFinite() })
-            postDeltas += lastPostFrame.adaptiveDeltaDb.copyOf()
-            prevTotalEq = lastPostFrame.totalEqDb
-        }
-
-        var postTailMaxJitter = 0f
-        for (i in 181 until 200) {
-            for (b in 0 until 10) {
-                val diff = abs(postDeltas[i][b] - postDeltas[i - 1][b])
-                if (diff > postTailMaxJitter) postTailMaxJitter = diff
-            }
-        }
-        assertTrue(
-            "Post-effect closed-loop final 20 frames max jitter ($postTailMaxJitter dB) must be < 0.15 dB",
-            postTailMaxJitter < 0.15f,
-        )
-
-        // Compare against post-effect feedback with deembedEnabled = false
-        val noDeembedEngine = AdaptiveEqEngine()
-        var noDeembedPrevEq = FloatArray(10)
-        lateinit var lastNoDeembedFrame: EqEngineFrame
-        for (step in 0 until 200) {
-            val postFft = syntheticPinkMusicFftWithBandGainDb(noDeembedPrevEq)
-            lastNoDeembedFrame = noDeembedEngine.processFrame(
-                fftBytes = postFft,
-                nowMs = step * 50L,
-                isMediaPlaying = true,
-                powerEnabled = true,
-                bypassed = false,
-                mode = PleasureMode.GRAVITY,
-                intensityPercent = 100,
-                speed = ResponseSpeed.REACTIVE,
-                bassMacroDb = 2.0f,
-                airMacroDb = 1.0f,
-                dynamicLoudness = false,
-                volumeRatio = 0.8f,
-                headphoneProfile = HeadphoneProfile.Q30_CLEAN_BASE,
-                manualTrimsDb = List(10) { 0f },
-                deembedEnabled = false,
-            )
-            noDeembedPrevEq = lastNoDeembedFrame.totalEqDb
-        }
-
-        val netBassWithDeembed = lastPostFrame.totalEqDb[0] + lastPostFrame.totalEqDb[1]
-        val netBassWithoutDeembed = lastNoDeembedFrame.totalEqDb[0] + lastNoDeembedFrame.totalEqDb[1]
-        assertTrue(
-            "De-embedded GRAVITY net bass ($netBassWithDeembed dB) must retain significantly more bass than without de-embedding ($netBassWithoutDeembed dB)",
-            netBassWithDeembed > netBassWithoutDeembed + 0.5f,
-        )
-        assertTrue(
-            "De-embedded 31 Hz adaptive delta (${lastPostFrame.adaptiveDeltaDb[0]} dB) must avoid self-cancellation compared to non-deembedded (${lastNoDeembedFrame.adaptiveDeltaDb[0]} dB)",
-            lastPostFrame.adaptiveDeltaDb[0] > lastNoDeembedFrame.adaptiveDeltaDb[0] + 0.4f,
-        )
-
-        // (b) Pre-effect constant spectrum with GRAVITY + Q30_CLEAN_BASE over 200 frames
-        val preEffectEngine = AdaptiveEqEngine()
-        val preDeltas = mutableListOf<FloatArray>()
-        val constantPinkFft = syntheticPinkMusicFftWithBandGainDb(FloatArray(10))
-
-        for (step in 0 until 200) {
-            val frame = preEffectEngine.processFrame(
-                fftBytes = constantPinkFft,
-                nowMs = step * 50L,
-                isMediaPlaying = true,
-                powerEnabled = true,
-                bypassed = false,
-                mode = PleasureMode.GRAVITY,
-                intensityPercent = 100,
-                speed = ResponseSpeed.REACTIVE,
-                bassMacroDb = 2.0f,
-                airMacroDb = 1.0f,
-                dynamicLoudness = false,
-                volumeRatio = 0.8f,
-                headphoneProfile = HeadphoneProfile.Q30_CLEAN_BASE,
-                manualTrimsDb = List(10) { 0f },
-                deembedEnabled = true,
-            )
-            assertEquals(EngineStatus.AUTO_FFT_LOCKED, frame.engineStatus)
-            assertTrue(frame.adaptiveDeltaDb.all { it.isFinite() && it in -5.5f..5.5f })
-            preDeltas += frame.adaptiveDeltaDb.copyOf()
-        }
-
-        var preTailMaxJitter = 0f
-        for (i in 181 until 200) {
-            for (b in 0 until 10) {
-                val diff = abs(preDeltas[i][b] - preDeltas[i - 1][b])
-                if (diff > preTailMaxJitter) preTailMaxJitter = diff
-            }
-        }
-        assertTrue(
-            "Pre-effect constant-spectrum final 20 frames max jitter ($preTailMaxJitter dB) must be < 0.15 dB",
-            preTailMaxJitter < 0.15f,
-        )
-    }
-
-    @Test
     fun noiseFloorFlatnessGuardDecaysAdaptiveDeltaWhileKeepingAutoFftLocked() {
         val engine = AdaptiveEqEngine()
         val muddyFft = syntheticFftForFrequencyRange(minHz = 125f, maxHz = 250f, re = 100, im = 20)
@@ -1062,7 +938,6 @@ class AdaptiveEqEngineTest {
                 volumeRatio = 0.8f,
                 headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
                 manualTrimsDb = List(10) { 0f },
-                deembedEnabled = false,
             )
             commsBassFrame = commsEngine.processFrame(
                 fftBytes = bassHeavyFft,
@@ -1079,7 +954,6 @@ class AdaptiveEqEngineTest {
                 volumeRatio = 0.8f,
                 headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
                 manualTrimsDb = List(10) { 0f },
-                deembedEnabled = false,
             )
         }
 
@@ -1114,7 +988,6 @@ class AdaptiveEqEngineTest {
                 volumeRatio = 0.8f,
                 headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
                 manualTrimsDb = List(10) { 0f },
-                deembedEnabled = false,
             )
             eclipseAirFrame = eclipseEngine.processFrame(
                 fftBytes = brightFft,
@@ -1131,7 +1004,6 @@ class AdaptiveEqEngineTest {
                 volumeRatio = 0.8f,
                 headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
                 manualTrimsDb = List(10) { 0f },
-                deembedEnabled = false,
             )
         }
 
@@ -1284,7 +1156,7 @@ class AdaptiveEqEngineTest {
             floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 3.5f, 4.0f, 4.5f, 4.5f),
         )
 
-        fun runWithDeEsser(mode: DeEsserMode, deembed: Boolean): EqEngineFrame {
+        fun runWithDeEsser(mode: DeEsserMode): EqEngineFrame {
             val engine = AdaptiveEqEngine()
             lateinit var lastFrame: EqEngineFrame
             repeat(12) { step ->
@@ -1303,16 +1175,15 @@ class AdaptiveEqEngineTest {
                     volumeRatio = 0.8f,
                     headphoneProfile = HeadphoneProfile.FLAT_GENERIC,
                     manualTrimsDb = List(10) { 0f },
-                    deembedEnabled = deembed,
                     deEsserMode = mode,
                 )
             }
             return lastFrame
         }
 
-        val offFrame = runWithDeEsser(DeEsserMode.OFF, deembed = false)
-        val gentleFrame = runWithDeEsser(DeEsserMode.GENTLE, deembed = false)
-        val strongFrame = runWithDeEsser(DeEsserMode.STRONG, deembed = false)
+        val offFrame = runWithDeEsser(DeEsserMode.OFF)
+        val gentleFrame = runWithDeEsser(DeEsserMode.GENTLE)
+        val strongFrame = runWithDeEsser(DeEsserMode.STRONG)
 
         assertTrue("Expected negative 4 kHz delta in OFF baseline: ${offFrame.adaptiveDeltaDb[7]}", offFrame.adaptiveDeltaDb[7] < -0.5f)
         assertTrue("Expected negative 8 kHz delta in OFF baseline: ${offFrame.adaptiveDeltaDb[8]}", offFrame.adaptiveDeltaDb[8] < -0.5f)
@@ -1342,15 +1213,6 @@ class AdaptiveEqEngineTest {
         // 16 kHz (band 9) must never receive increased cut sensitivity
         assertEquals(offFrame.adaptiveDeltaDb[9], gentleFrame.adaptiveDeltaDb[9], 0.0001f)
         assertEquals(offFrame.adaptiveDeltaDb[9], strongFrame.adaptiveDeltaDb[9], 0.0001f)
-
-        val deembedOff = runWithDeEsser(DeEsserMode.OFF, deembed = true)
-        val deembedStrong = runWithDeEsser(DeEsserMode.STRONG, deembed = true)
-        assertTrue(deembedStrong.adaptiveDeltaDb[7] < deembedOff.adaptiveDeltaDb[7] - 0.1f)
-        assertTrue(deembedStrong.adaptiveDeltaDb[8] < deembedOff.adaptiveDeltaDb[8] - 0.1f)
-        assertTrue(
-            "With de-embedding, STRONG 16 kHz (${deembedStrong.adaptiveDeltaDb[9]}) must not dull more than OFF (${deembedOff.adaptiveDeltaDb[9]})",
-            deembedStrong.adaptiveDeltaDb[9] >= deembedOff.adaptiveDeltaDb[9] - 0.0001f,
-        )
     }
 
     @Test
@@ -1648,7 +1510,6 @@ class AdaptiveEqEngineTest {
                 volumeRatio = 0.8f,
                 headphoneProfile = HeadphoneProfile.Q30_CLEAN_BASE,
                 manualTrimsDb = List(10) { 0f },
-                deembedEnabled = true,
                 toneTiltDbPerOct = 0.5f,
                 deEsserMode = DeEsserMode.STRONG,
             )

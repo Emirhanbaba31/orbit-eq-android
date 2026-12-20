@@ -34,12 +34,12 @@ import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.DetectedBluetoothCodec
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
-import com.orbiteq.app.ui.components.MandalRow
-import com.orbiteq.app.ui.components.MandalSwitch
-import com.orbiteq.app.ui.components.TelSlider
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.SwitchRow
+import com.orbiteq.app.ui.components.AppSwitch
+import com.orbiteq.app.ui.components.AppSlider
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.formatPreampAttenuation
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.ReadoutStyle
@@ -47,7 +47,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val MAX_PREAMP_BAR_CUT_DB = 12f
 private const val MANUAL_PREAMP_MIN_DB = -6.0f
 private const val MANUAL_PREAMP_MAX_DB = 0.0f
 
@@ -80,9 +79,7 @@ internal fun ClarityPsychoacousticsCard(
         else -> stringResource(R.string.precision_bt_codec_desc_idle)
     }
 
-    TiniSection(
-        highlighted = (userPeqEnabled && peqBandCount > 0) || earCalibrationEnabled || btCodecTrebleGuardActive,
-    ) {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.precision_section_title))
 
         Row(
@@ -124,12 +121,12 @@ internal fun ClarityPsychoacousticsCard(
                 )
             }
             if (peqBandCount > 0) {
-                MandalSwitch(
+                AppSwitch(
                     checked = userPeqEnabled,
                     onCheckedChange = onToggleUserPeq,
                 )
             }
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.precision_peq_edit_btn),
                 onClick = onOpenPeqEditor,
             )
@@ -176,12 +173,12 @@ internal fun ClarityPsychoacousticsCard(
                 )
             }
             if (hasSavedEarCalibration) {
-                MandalSwitch(
+                AppSwitch(
                     checked = earCalibrationEnabled,
                     onCheckedChange = onToggleEarCalibration,
                 )
             }
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.precision_ear_cal_btn),
                 onClick = onOpenEarCalibration,
             )
@@ -217,7 +214,7 @@ internal fun ClarityPsychoacousticsCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            WordChoiceRow(
+            SegmentedRow(
                 options = codecOptions,
                 selectedOption = btCodecMode,
                 onSelect = onBtCodecModeChange,
@@ -231,7 +228,6 @@ internal fun ClarityPsychoacousticsCard(
 internal fun LimiterPreampCard(
     preampAttenuationDb: Float,
     isLiveProcessing: Boolean,
-    bluetoothProtected: Boolean,
     trueHeadroomMode: Boolean,
     subsonicFilterEnabled: Boolean,
     safeDspMode: Boolean,
@@ -252,7 +248,7 @@ internal fun LimiterPreampCard(
         manualPreampDb = manualPreampDb,
         btCodecMode = btCodecMode,
     )
-    var showFineTune by rememberSaveable { mutableStateOf(true) }
+    var showFineTune by rememberSaveable { mutableStateOf(false) }
     var crackleNoted by rememberSaveable { mutableStateOf(false) }
 
     val protectionOptions = listOf(
@@ -267,13 +263,7 @@ internal fun LimiterPreampCard(
         AudioProtectionLevel.CUSTOM -> stringResource(R.string.protection_level_desc_custom)
     }
 
-    val safeCut = abs(if (preampAttenuationDb.isFinite()) preampAttenuationDb else 0f)
     val preampText = formatPreampAttenuation(preampAttenuationDb, isLiveProcessing)
-    val fillFraction = if (isLiveProcessing) {
-        (safeCut / MAX_PREAMP_BAR_CUT_DB).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
     val clampedManualPreamp = if (manualPreampDb.isFinite()) {
         manualPreampDb.coerceIn(MANUAL_PREAMP_MIN_DB, MANUAL_PREAMP_MAX_DB)
     } else {
@@ -281,7 +271,7 @@ internal fun LimiterPreampCard(
     }
     val hasManualPreamp = abs(clampedManualPreamp) >= 0.05f
 
-    TiniSection(highlighted = safeDspMode || activeLevel != AudioProtectionLevel.STANDARD) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -300,56 +290,15 @@ internal fun LimiterPreampCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                OrbitStatusChip(
-                    text = if (isLiveProcessing) {
-                        stringResource(R.string.dsp_limiter_active)
-                    } else {
-                        stringResource(R.string.dsp_limiter_standby)
-                    },
-                    accentColor = if (isLiveProcessing) colors.primaryAccent else colors.textMuted,
-                )
-                if (bluetoothProtected && isLiveProcessing) {
-                    OrbitStatusChip(
-                        text = stringResource(R.string.hud_bt_safe_badge),
-                        accentColor = colors.textSecondary,
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             Text(
-                text = "${stringResource(R.string.hud_preamp_label)} $preampText",
+                text = preampText,
                 style = ReadoutStyle.copy(
-                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                    fontWeight = FontWeight.SemiBold,
                 ),
-                color = if (isLiveProcessing && safeCut >= 0.05f) colors.primaryAccent else colors.textSecondary,
+                color = if (isLiveProcessing) colors.textPrimary else colors.textMuted,
                 maxLines = 1,
             )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(colors.gridMajor),
-        ) {
-            if (fillFraction > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fillFraction)
-                        .background(colors.primaryAccent),
-                )
-            }
         }
 
         HorizontalDivider(
@@ -375,7 +324,7 @@ internal fun LimiterPreampCard(
             }
         }
 
-        WordChoiceRow(
+        SegmentedRow(
             options = protectionOptions,
             selectedOption = activeLevel,
             onSelect = { level ->
@@ -395,7 +344,7 @@ internal fun LimiterPreampCard(
             modifier = Modifier.padding(top = 6.dp),
         )
 
-        WordButton(
+        TonalButton(
             text = stringResource(R.string.crackle_heard_btn),
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -414,7 +363,7 @@ internal fun LimiterPreampCard(
             )
         }
 
-        WordButton(
+        TonalButton(
             text = stringResource(
                 if (showFineTune) R.string.protection_advanced_hide else R.string.protection_advanced_show,
             ),
@@ -425,24 +374,23 @@ internal fun LimiterPreampCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("protection_fine_tune_toggle"),
-            color = if (showFineTune) colors.primaryAccent else colors.textSecondary,
         )
 
         if (showFineTune) {
-            MandalRow(
+            SwitchRow(
                 title = stringResource(R.string.dsp_safe_mode_title),
                 description = stringResource(R.string.dsp_safe_mode_desc),
                 checked = safeDspMode,
                 onCheckedChange = onSafeDspModeChange,
                 modifier = Modifier.testTag("safe_dsp_mode_toggle"),
             )
-            MandalRow(
+            SwitchRow(
                 title = stringResource(R.string.dsp_true_headroom_title),
                 description = stringResource(R.string.dsp_true_headroom_desc),
                 checked = trueHeadroomMode || safeDspMode,
                 onCheckedChange = onTrueHeadroomChange,
             )
-            MandalRow(
+            SwitchRow(
                 title = stringResource(R.string.dsp_subsonic_title),
                 description = stringResource(R.string.dsp_subsonic_desc),
                 checked = subsonicFilterEnabled,
@@ -480,7 +428,7 @@ internal fun LimiterPreampCard(
                 }
                 SectionActionText(
                     text = if (hasManualPreamp) {
-                        String.format(Locale.US, "%.1f dB", clampedManualPreamp)
+                        String.format(Locale.getDefault(), "%.1f dB", clampedManualPreamp)
                     } else {
                         stringResource(R.string.dsp_manual_preamp_reset)
                     },
@@ -492,7 +440,7 @@ internal fun LimiterPreampCard(
                 )
             }
 
-            TelSlider(
+            AppSlider(
                 value = clampedManualPreamp,
                 onValueChange = { raw ->
                     val quantized = ((raw * 2f).roundToInt() / 2f).coerceIn(MANUAL_PREAMP_MIN_DB, MANUAL_PREAMP_MAX_DB)

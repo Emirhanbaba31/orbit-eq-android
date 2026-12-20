@@ -77,7 +77,7 @@ private fun logUnitToFreq(unit: Float): Float {
 }
 
 private fun formatFreqCompact(freqHz: Float): String = if (freqHz >= 1000f) {
-    String.format(Locale.US, "%.2fk", freqHz / 1000f).replace(".00k", "k")
+    String.format(Locale.getDefault(), "%.2fk", freqHz / 1000f).replace(Regex("[.,]00k"), "k")
 } else {
     "${freqHz.roundToInt()} Hz"
 }
@@ -152,7 +152,7 @@ fun ParametricEqEditorDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -175,7 +175,7 @@ fun ParametricEqEditorDialog(
                         color = colors.primaryAccent,
                     )
                 }
-                MandalSwitch(
+                AppSwitch(
                     checked = enabled,
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -335,11 +335,11 @@ fun ParametricEqEditorDialog(
                         ) {
                             Text(
                                 text = "#${index + 1} ${formatFreqCompact(band.freqHz)} ${
-                                    String.format(Locale.US, "%+.1f", band.gainDb)
+                                    String.format(Locale.getDefault(), "%+.1f", band.gainDb)
                                 }",
                                 style = ReadoutStyle.copy(
                                     fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
                                 color = when {
                                     !band.enabled -> colors.textMuted
@@ -351,7 +351,7 @@ fun ParametricEqEditorDialog(
                     }
 
                     if (bands.size < HistoryCodec.MAX_USER_PEQ_BANDS) {
-                        WordButton(
+                        TonalButton(
                             text = stringResource(R.string.peq_add_band_btn),
                             onClick = { addBand() },
                         )
@@ -366,7 +366,7 @@ fun ParametricEqEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        WordChoiceRow(
+                        SegmentedRow(
                             options = listOf(
                                 ParametricFilterType.PK to stringResource(R.string.peq_type_pk),
                                 ParametricFilterType.LS to stringResource(R.string.peq_type_ls),
@@ -376,7 +376,7 @@ fun ParametricEqEditorDialog(
                             onSelect = { updateBand(selectedBand.copy(type = it)) },
                             modifier = Modifier.weight(1f),
                         )
-                        WordButton(
+                        TonalButton(
                             text = stringResource(R.string.peq_delete_band_btn),
                             onClick = { deleteBand(selectedBand.id) },
                             color = colors.danger,
@@ -395,7 +395,7 @@ fun ParametricEqEditorDialog(
 
                     PeqParamSlider(
                         label = stringResource(R.string.peq_param_gain),
-                        valueText = String.format(Locale.US, "%+.1f dB", selectedBand.gainDb),
+                        valueText = String.format(Locale.getDefault(), "%+.1f dB", selectedBand.gainDb),
                         value = selectedBand.gainDb,
                         valueRange = PEQ_MIN_GAIN_DB..PEQ_MAX_GAIN_DB,
                         onValueChange = { raw ->
@@ -406,7 +406,7 @@ fun ParametricEqEditorDialog(
 
                     PeqParamSlider(
                         label = stringResource(R.string.peq_param_q),
-                        valueText = String.format(Locale.US, "Q %.2f", selectedBand.q),
+                        valueText = String.format(Locale.getDefault(), "Q %.2f", selectedBand.q),
                         value = selectedBand.q,
                         valueRange = PEQ_MIN_Q..PEQ_MAX_Q,
                         onValueChange = { raw ->
@@ -466,7 +466,7 @@ fun ParametricEqEditorDialog(
                     containerColor = colors.primaryAccent,
                     contentColor = colors.onPrimaryAccent,
                 ),
-                shape = PlaneShape,
+                shape = ControlShape,
             ) {
                 Text(text = stringResource(R.string.tool_test_close))
             }
@@ -498,12 +498,12 @@ private fun PeqParamSlider(
                 text = valueText,
                 style = ReadoutStyle.copy(
                     fontSize = MaterialTheme.typography.titleSmall.fontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = colors.primaryAccent,
             )
         }
-        TelSlider(
+        AppSlider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,

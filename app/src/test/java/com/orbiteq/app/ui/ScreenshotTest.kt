@@ -52,10 +52,10 @@ class ScreenshotTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun shoot(name: String, pages: List<Int>, mode: PleasureMode, content: @Composable () -> Unit) {
+    private fun shoot(name: String, pages: List<Int>, content: @Composable () -> Unit) {
         rule.setContent {
             CompositionLocalProvider(LocalReducedMotion provides true) {
-                OrbitTheme(activeMode = mode) {
+                OrbitTheme {
                     Box(Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) { content() }
                 }
             }
@@ -112,7 +112,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun setup() = shoot("setup", listOf(0, 1, 2, 4, 6), PleasureMode.ECLIPSE) {
+    fun setup() = shoot("setup", listOf(0, 1, 2, 4, 6)) {
         ActivityScreen(
             uiState = playing(PleasureMode.ECLIPSE),
             permissionState = OrbitPermissionState(),
@@ -132,7 +132,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun play() = shoot("play", listOf(0, 5), PleasureMode.GRAVITY) {
+    fun play() = shoot("play", listOf(0, 5)) {
         StudioScreen(
             uiState = playing(PleasureMode.GRAVITY),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -148,7 +148,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun tune() = shoot("tune", listOf(0, 1, 3, 5, 7), PleasureMode.HORIZON) {
+    fun tune() = shoot("tune", listOf(0, 1, 3, 5, 7)) {
         MixerScreen(
             uiState = playing(PleasureMode.HORIZON),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),

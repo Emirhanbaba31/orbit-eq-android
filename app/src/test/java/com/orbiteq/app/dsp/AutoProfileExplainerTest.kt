@@ -13,143 +13,104 @@ import org.junit.Test
 
 class AutoProfileExplainerTest {
 
-    @Test
-    fun buildsTurkishAndEnglishReportsWithoutEmojisForAllAutopilotReasons() {
-        val baseSettings = OrbitSettings(autoProfileEnabled = true)
-
-        for (reason in AutoProfileReason.values()) {
-            val telemetry = LiveAudioTelemetry(
-                autoProfileReason = reason,
-                autoLowEnergyRatio = 0.45f,
-                autoMidEnergyRatio = 0.35f,
-                autoHighEnergyRatio = 0.20f,
-            )
-
-            val trReport = AutoProfileExplainer.build(
-                telemetry = telemetry,
-                settings = baseSettings,
-                activeMode = PleasureMode.GRAVITY,
-                isTurkish = true,
-            )
-            val enReport = AutoProfileExplainer.build(
-                telemetry = telemetry,
-                settings = baseSettings,
-                activeMode = PleasureMode.GRAVITY,
-                isTurkish = false,
-            )
-
-            assertTrue(trReport.headline.isNotBlank())
-            assertTrue(trReport.summary.isNotBlank())
-            assertTrue(enReport.headline.isNotBlank())
-            assertTrue(enReport.summary.isNotBlank())
-            assertFalse("TR and EN headlines should differ for $reason", trReport.headline == enReport.headline)
-            assertEquals(100, trReport.lowPct + trReport.midPct + trReport.highPct)
-            assertEquals(45, trReport.lowPct)
-            assertEquals(35, trReport.midPct)
-            assertEquals(20, trReport.highPct)
-
-            assertNoEmojis(trReport)
-            assertNoEmojis(enReport)
-        }
-    }
+    private val bannedTerms = listOf(
+        "TIER", "CACHE", "DSP", "FFT", "MBC", "PEQ", "BT GUARD",
+        "acoustic signature", "akustik imza", "headroom", "makro", "macro",
+    )
 
     @Test
-    fun includesDspControlLostTier2StandbyAndTrackCacheItems() {
+    fun autopilotExplainsBalanceCorrectionsWithoutJargon() {
         val settings = OrbitSettings(autoProfileEnabled = true)
         val telemetry = LiveAudioTelemetry(
-            dspControlLost = true,
-            profileOnlyTier = true,
-            autoFromTrackCache = true,
-            autoProfileReason = AutoProfileReason.VOCAL_SPEECH,
-        )
-
-        val enReport = AutoProfileExplainer.build(
-            telemetry = telemetry,
-            settings = settings,
-            activeMode = PleasureMode.COMMS,
-            isTurkish = false,
-        )
-
-        assertTrue(enReport.items.any { it.tone == ExplanationTone.WARNING && it.badge == "WARNING" })
-        assertTrue(enReport.items.any { it.tone == ExplanationTone.WARNING && it.badge == "TIER 2" })
-        assertTrue(enReport.items.any { it.tone == ExplanationTone.POSITIVE && it.badge == "0s CACHE" })
-
-        val trReport = AutoProfileExplainer.build(
-            telemetry = telemetry,
-            settings = settings,
-            activeMode = PleasureMode.COMMS,
-            isTurkish = true,
-        )
-        assertTrue(trReport.items.any { it.tone == ExplanationTone.WARNING && it.badge == "UYARI" })
-        assertTrue(trReport.items.any { it.tone == ExplanationTone.WARNING && it.badge == "TIER 2" })
-        assertTrue(trReport.items.any { it.tone == ExplanationTone.POSITIVE && it.badge == "0s CACHE" })
-
-        // Tier 2 standby notice should NOT appear when autopilot is off
-        val manualReport = AutoProfileExplainer.build(
-            telemetry = telemetry,
-            settings = settings.copy(autoProfileEnabled = false),
-            activeMode = PleasureMode.COMMS,
-            isTurkish = false,
-        )
-        assertFalse(manualReport.items.any { it.badge == "TIER 2" })
-    }
-
-    @Test
-    fun listsAllActiveDspAdjustmentBullets() {
-        val settings = OrbitSettings(
-            autoProfileEnabled = true,
-            userPeqEnabled = true,
-            userParametricBands = listOf(
-                UserParametricBand(id = "b1", enabled = true, freqHz = 250f, gainDb = -2.5f, q = 2.0f),
-                UserParametricBand(id = "b2", enabled = false, freqHz = 4000f, gainDb = 3.0f, q = 1.4f),
-                UserParametricBand(id = "b3", enabled = true, freqHz = 6000f, gainDb = -1.5f, q = 4.0f),
-            ),
-            earCalibrationEnabled = true,
-            earCalibrationGains31Db = List(31) { if (it % 5 == 0) 1.5f else 0f },
-        )
-        val telemetry = LiveAudioTelemetry(
-            autoProfileReason = AutoProfileReason.BALANCED_MIX,
-            autoToneTiltDbPerOct = -0.35f,
-            autoVocalClarityDb = 1.6f,
-            autoBassMacroDb = 1.2f,
-            autoAirMacroDb = -0.6f,
-            autoDeEsserMode = DeEsserMode.STRONG,
+            autoProfileReason = AutoProfileReason.SUB_RHYTHMIC,
+            autoProfileConfidence = 80,
+            autoLowEnergyRatio = 0.45f,
+            autoMidEnergyRatio = 0.35f,
+            autoHighEnergyRatio = 0.20f,
+            autoBassMacroDb = -2.1f,
+            autoVocalClarityDb = -0.8f,
+            autoAirMacroDb = 1.4f,
+            autoDeEsserMode = DeEsserMode.GENTLE,
             autoMbcMode = MbcMode.SUBTLE,
             mbcBandCount = 5,
             btCodecTrebleGuardActive = true,
             preampAttenuationDb = -3.4f,
         )
 
-        val report = AutoProfileExplainer.build(
-            telemetry = telemetry,
-            settings = settings,
-            activeMode = PleasureMode.NOVA,
-            isTurkish = false,
-        )
+        val tr = AutoProfileExplainer.build(telemetry, settings, PleasureMode.GRAVITY, isTurkish = true)
+        val en = AutoProfileExplainer.build(telemetry, settings, PleasureMode.GRAVITY, isTurkish = false)
 
-        assertTrue(report.items.any { it.title.contains("Tone Tilt") && it.badge == "-0.35 dB/oct" })
-        assertTrue(report.items.any { it.title.contains("Vocal Clarity") && it.badge == "+1.6 dB" })
-        assertTrue(report.items.any { it.title.contains("Sub-Bass") && it.badge == "+1.2 dB" })
-        assertTrue(report.items.any { it.title.contains("Air") && it.badge == "-0.6 dB" })
-        assertTrue(report.items.any { it.title.contains("De-Esser") && it.badge == "STRONG" })
-        assertTrue(report.items.any { it.title.contains("MBC") && it.badge == "SUBTLE" })
-        assertTrue(report.items.any { it.badge == "BT GUARD" })
-        assertTrue(report.items.any { it.badge == "EAR CAL" })
-        assertTrue(report.items.any { it.badge == "2 PEQ" })
-        assertTrue(report.items.any { it.title.contains("Preamp") && it.badge == "-3.4 dB" })
-        assertNoEmojis(report)
+        assertEquals(45, tr.lowPct)
+        assertEquals(35, tr.midPct)
+        assertEquals(20, tr.highPct)
+        assertTrue(tr.summary.contains("80"))
+        assertTrue(tr.items.any { it.detail == "Bu kayıtta bas fazla, 2,1 dB kısıldı." && it.badge == "-2,1 dB" })
+        assertTrue(tr.items.any { it.detail.contains("0,8 dB kısıldı") && it.badge == "-0,8 dB" })
+        assertTrue(tr.items.any { it.detail.contains("1,4 dB açıldı") && it.badge == "+1,4 dB" })
+        assertTrue(tr.items.any { it.title == "Seviye koruması" && it.badge == "-3,4 dB" })
+
+        assertTrue(en.summary.contains("80%"))
+        assertTrue(en.items.any { it.detail.contains("cut by 2.1 dB") && it.badge == "-2.1 dB" })
+        assertTrue(en.items.any { it.detail.contains("cut by 0.8 dB") && it.badge == "-0.8 dB" })
+        assertTrue(en.items.any { it.detail.contains("lifted by 1.4 dB") && it.badge == "+1.4 dB" })
+        assertTrue(en.items.any { it.badge == "AAC/SBC" })
+        assertTrue(en.items.any { it.badge == "Natural" })
+        assertTrue(en.items.any { it.badge == "Gentle" })
+
+        assertClean(tr)
+        assertClean(en)
     }
 
     @Test
-    fun handlesManualTiltAndSanitizesNonFiniteTriBandRatios() {
+    fun handlesAnalyzingZeroConfidenceAndStatusWarnings() {
+        val settings = OrbitSettings(autoProfileEnabled = true)
+        val telemetry = LiveAudioTelemetry(
+            autoProfileReason = AutoProfileReason.BALANCED_MIX,
+            autoProfileConfidence = 0,
+            dspControlLost = true,
+            profileOnlyTier = true,
+            autoFromTrackCache = true,
+        )
+
+        val tr = AutoProfileExplainer.build(telemetry, settings, PleasureMode.NOVA, isTurkish = true)
+        val en = AutoProfileExplainer.build(telemetry, settings, PleasureMode.NOVA, isTurkish = false)
+
+        assertTrue(tr.headline.contains("ölçüyor"))
+        assertTrue(en.headline.contains("measuring"))
+        assertTrue(tr.items.any { it.tone == ExplanationTone.WARNING && it.badge == "Uyarı" })
+        assertTrue(tr.items.any { it.tone == ExplanationTone.WARNING && it.badge == "Bekliyor" })
+        assertTrue(tr.items.any { it.tone == ExplanationTone.POSITIVE && it.badge == "Kayıtlı" })
+        assertClean(tr)
+        assertClean(en)
+
+        val manual = AutoProfileExplainer.build(
+            telemetry = telemetry,
+            settings = settings.copy(autoProfileEnabled = false),
+            activeMode = PleasureMode.COMMS,
+            isTurkish = false,
+        )
+        assertTrue(manual.headline.contains("Vocal"))
+        assertFalse(manual.items.any { it.badge == "Paused" })
+    }
+
+    @Test
+    fun includesManualFiltersCalibrationAndSanitizesRatios() {
         val settings = OrbitSettings(
             autoProfileEnabled = false,
             toneTiltDbPerOct = 0.4f,
+            bassMacroDb = 2.0f,
             vocalClarityDb = 0f,
-            bassMacroDb = 0f,
             airMacroDb = 0f,
             deEsserMode = DeEsserMode.OFF,
             mbcEnabled = false,
+            userPeqEnabled = true,
+            userParametricBands = listOf(
+                UserParametricBand(id = "1", enabled = true, freqHz = 250f, gainDb = -2.5f, q = 2f),
+                UserParametricBand(id = "2", enabled = false, freqHz = 4000f, gainDb = 3f, q = 1.4f),
+                UserParametricBand(id = "3", enabled = true, freqHz = 6000f, gainDb = -1.5f, q = 4f),
+            ),
+            earCalibrationEnabled = true,
+            earCalibrationGains31Db = List(31) { if (it % 5 == 0) 1.5f else 0f },
         )
         val telemetry = LiveAudioTelemetry(
             autoLowEnergyRatio = Float.NaN,
@@ -157,30 +118,42 @@ class AutoProfileExplainerTest {
             autoHighEnergyRatio = Float.POSITIVE_INFINITY,
         )
 
-        val report = AutoProfileExplainer.build(
-            telemetry = telemetry,
-            settings = settings,
-            activeMode = PleasureMode.HORIZON,
-            isTurkish = false,
-        )
+        val report = AutoProfileExplainer.build(telemetry, settings, PleasureMode.HORIZON, isTurkish = false)
 
         assertEquals(100, report.lowPct + report.midPct + report.highPct)
-        assertTrue(report.items.any { it.title.contains("Tone Tilt (Manual)") && it.badge == "+0.40 dB/oct" })
+        assertTrue(report.items.any { it.title == "Tone tilt" && it.badge == "+0.40 dB/oct" })
+        assertTrue(report.items.any { it.title == "Bass" && it.detail == "Bass set to +2.0 dB." })
+        assertTrue(report.items.any { it.title == "Ear calibration" && it.badge == "7 bands" })
+        assertTrue(report.items.any { it.title == "Fine filters" && it.badge == "2 bands" })
+        assertClean(report)
     }
 
-    private fun assertNoEmojis(report: WhyThisSoundReport) {
+    @Test
+    fun bypassedReportIsShortAndPlain() {
+        val report = AutoProfileExplainer.build(
+            telemetry = LiveAudioTelemetry(),
+            settings = OrbitSettings(bypassed = true),
+            activeMode = PleasureMode.ECLIPSE,
+            isTurkish = true,
+        )
+        assertEquals("Efekt kapalı", report.headline)
+        assertClean(report)
+    }
+
+    private fun assertClean(report: WhyThisSoundReport) {
         val allText = buildString {
-            append(report.headline)
-            append(report.summary)
+            append(report.headline).append(' ').append(report.summary)
             for (item in report.items) {
-                append(item.title)
-                append(item.detail)
-                append(item.badge)
+                append(' ').append(item.title).append(' ').append(item.detail).append(' ').append(item.badge)
             }
         }
-        val hasSurrogateOrSymbolEmoji = allText.codePoints().anyMatch { cp ->
-            cp >= 0x1F000 || (cp in 0x2600..0x27BF)
+        val lower = allText.lowercase()
+        for (term in bannedTerms) {
+            assertFalse("Forbidden term '$term' in: $allText", lower.contains(term.lowercase()))
         }
-        assertFalse("Report must not contain emojis: $allText", hasSurrogateOrSymbolEmoji)
+        assertFalse(
+            "Emoji found in: $allText",
+            allText.codePoints().anyMatch { it >= 0x1F000 || it in 0x2600..0x27BF },
+        )
     }
 }

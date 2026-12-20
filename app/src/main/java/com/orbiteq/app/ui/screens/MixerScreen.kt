@@ -59,17 +59,18 @@ import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.UserParametricBand
 import com.orbiteq.app.ui.OrbitStatusChip
+import com.orbiteq.app.ui.PageTitle
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.EarCalibrationDialog
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
 import com.orbiteq.app.ui.components.ParametricEqEditorDialog
-import com.orbiteq.app.ui.components.PlaneShape
-import com.orbiteq.app.ui.components.TelBank
-import com.orbiteq.app.ui.components.TelSlider
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.ControlShape
+import com.orbiteq.app.ui.components.FaderBank
+import com.orbiteq.app.ui.components.AppSlider
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.modeDisplayName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
@@ -157,20 +158,24 @@ fun MixerScreen(
             .widthIn(max = 720.dp)
             .testTag("mixer_list"),
         contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection) + 20.dp,
-            end = contentPadding.calculateEndPadding(layoutDirection) + 20.dp,
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "page_title") {
+            PageTitle(stringResource(R.string.nav_mixer))
+        }
+
         item(key = "ten_band_fader_bank") {
             val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
             val isLiveProcessing = uiState.settings.powerEnabled &&
                 !effectiveBypass &&
                 telemetry.engineStatus != EngineStatus.IDLE &&
                 (hideBypassIndicators || telemetry.engineStatus != EngineStatus.BYPASSED)
-            TiniSection(highlighted = isLiveProcessing) {
+            SectionCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -199,14 +204,12 @@ fun MixerScreen(
                     )
                 }
 
-                TelBank(
-                    spectrumBins36 = telemetry.spectrumBins36,
-                    liveCurveDb = telemetry.liveEqCurveDb,
+                FaderBank(
                     trimsDb = uiState.settings.manualTrimsDb,
-                    sounding = isLiveProcessing,
+                    liveCurveDb = telemetry.liveEqCurveDb,
+                    active = isLiveProcessing,
                     onTrimChange = onBandTrimChange,
-                    modifier = Modifier.padding(top = 12.dp),
-                    rowHeight = 48.dp,
+                    modifier = Modifier.padding(top = 14.dp),
                 )
             }
         }
@@ -220,7 +223,6 @@ fun MixerScreen(
             LimiterPreampCard(
                 preampAttenuationDb = telemetry.preampAttenuationDb,
                 isLiveProcessing = isLiveProcessing,
-                bluetoothProtected = uiState.connectedDevice.isBluetooth,
                 trueHeadroomMode = uiState.settings.trueHeadroomMode,
                 subsonicFilterEnabled = uiState.settings.subsonicFilterEnabled,
                 safeDspMode = uiState.settings.safeDspMode,
@@ -425,7 +427,7 @@ private fun MbcPunchCard(
         MbcMode.PUNCHY to stringResource(R.string.mbc_mode_punchy),
     )
 
-    TiniSection(highlighted = isActive) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -450,7 +452,7 @@ private fun MbcPunchCard(
             )
         }
 
-        WordChoiceRow(
+        SegmentedRow(
             options = options,
             selectedOption = mbcMode,
             onSelect = onMbcModeChange,
@@ -485,7 +487,7 @@ private fun ChannelBalanceCard(
     }
     val balanceTitle = stringResource(R.string.dsp_balance_title)
 
-    TiniSection(highlighted = !isCentered) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -527,7 +529,7 @@ private fun ChannelBalanceCard(
                 text = "L",
                 style = ReadoutStyle.copy(
                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = if (displayBalance < 0f) colors.primaryAccent else colors.textMuted,
             )
@@ -535,7 +537,7 @@ private fun ChannelBalanceCard(
                 text = readoutText,
                 style = ReadoutStyle.copy(
                     fontSize = MaterialTheme.typography.titleSmall.fontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = if (!isCentered) colors.primaryAccent else colors.textSecondary,
                 maxLines = 1,
@@ -544,13 +546,13 @@ private fun ChannelBalanceCard(
                 text = "R",
                 style = ReadoutStyle.copy(
                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = if (displayBalance > 0f) colors.primaryAccent else colors.textMuted,
             )
         }
 
-        TelSlider(
+        AppSlider(
             value = displayBalance,
             onValueChange = { raw ->
                 val snapped = snapAndQuantizeChannelBalance(raw)
@@ -584,7 +586,7 @@ private fun ResponseSpeedCard(
         ResponseSpeed.REACTIVE to stringResource(R.string.speed_reactive),
     )
 
-    TiniSection {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -603,7 +605,7 @@ private fun ResponseSpeedCard(
             )
         }
 
-        WordChoiceRow(
+        SegmentedRow(
             options = options,
             selectedOption = selectedSpeed,
             onSelect = onSelectSpeed,
@@ -622,7 +624,7 @@ private fun CustomPresetsCard(
     val colors = LocalOrbitColors.current
     val deleteCd = stringResource(R.string.preset_delete_cd)
 
-    TiniSection {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -633,7 +635,7 @@ private fun CustomPresetsCard(
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
             )
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.preset_save_btn),
                 onClick = onOpenSaveDialog,
             )
@@ -714,7 +716,7 @@ private fun SavePresetDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Text(
                 text = stringResource(R.string.preset_dialog_title),
@@ -748,7 +750,7 @@ private fun SavePresetDialog(
                 onClick = { onSave(nameInput.trim()) },
                 enabled = canSave,
                 modifier = Modifier.heightIn(min = 48.dp),
-                shape = PlaneShape,
+                shape = ControlShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
                     contentColor = colors.onPrimaryAccent,
@@ -758,7 +760,7 @@ private fun SavePresetDialog(
             }
         },
         dismissButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.preset_dialog_cancel),
                 onClick = onDismiss,
                 color = colors.textSecondary,

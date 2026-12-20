@@ -86,6 +86,8 @@ class OrbitUiSmokeTest {
         }
 
         val trueHeadroomTitle = str(R.string.dsp_true_headroom_title)
+        composeRule.onNodeWithTag("mixer_list").performScrollToNode(hasTestTag("protection_fine_tune_toggle"))
+        composeRule.onNodeWithTag("protection_fine_tune_toggle").performClick()
         composeRule.onNodeWithTag("mixer_list")
             .performScrollToNode(hasText(trueHeadroomTitle))
         composeRule.onNodeWithText(trueHeadroomTitle).assertIsDisplayed().performClick()

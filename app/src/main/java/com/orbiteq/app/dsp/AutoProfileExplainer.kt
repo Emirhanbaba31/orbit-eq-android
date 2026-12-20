@@ -36,12 +36,12 @@ data class WhyThisSoundReport(
 
 object AutoProfileExplainer {
 
-    private const val TILT_THRESHOLD_DB_PER_OCT = 0.05f
-    private const val CLARITY_THRESHOLD_DB = 0.1f
-    private const val MACRO_THRESHOLD_DB = 0.15f
+    private const val TILT_THRESHOLD = 0.05f
+    private const val BAND_THRESHOLD_DB = 0.15f
     private const val PREAMP_THRESHOLD_DB = 0.1f
-    private const val PEQ_GAIN_THRESHOLD_DB = 0.05f
+    private const val FILTER_THRESHOLD_DB = 0.05f
     private const val EAR_CAL_THRESHOLD_DB = 0.1f
+    private val TR_LOCALE = Locale.forLanguageTag("tr-TR")
 
     fun build(
         telemetry: LiveAudioTelemetry,
@@ -49,494 +49,381 @@ object AutoProfileExplainer {
         activeMode: PleasureMode,
         isTurkish: Boolean,
     ): WhyThisSoundReport {
-        val (lowPct, midPct, highPct) = computeTriBandPercentages(telemetry)
-        val (headline, summary) = buildHeadlineAndSummary(telemetry, settings, activeMode, isTurkish)
-        val items = ArrayList<SoundExplanationItem>()
+        val (lowPct, midPct, highPct) = bandPercentages(telemetry)
+        val (headline, summary) = headlineAndSummary(telemetry, settings, activeMode, isTurkish)
+        val items = mutableListOf<SoundExplanationItem>()
 
         if (telemetry.dspControlLost) {
-            items.add(
-                if (isTurkish) {
-                    SoundExplanationItem(
-                        title = "DSP kontrolü başka bir uygulamaya geçti",
-                        detail = "Başka bir ses efekti veya sistem ekolayzırı bu ses oturumunu devraldı. Tını işlemesini geri almak için motoru yeniden bağlayın.",
-                        badge = "UYARI",
-                        tone = ExplanationTone.WARNING,
-                    )
-                } else {
-                    SoundExplanationItem(
-                        title = "DSP control taken by another effect",
-                        detail = "Another audio effect or system equalizer claimed this audio session. Re-engage the engine to restore Tını processing.",
-                        badge = "WARNING",
-                        tone = ExplanationTone.WARNING,
-                    )
-                },
-            )
+            items += if (isTurkish) {
+                SoundExplanationItem(
+                    title = "Başka bir ses efekti etkin",
+                    detail = "Kontrol başka bir uygulamada. Tını için o efekti kapatın.",
+                    badge = "Uyarı",
+                    tone = ExplanationTone.WARNING,
+                )
+            } else {
+                SoundExplanationItem(
+                    title = "Another audio effect is active",
+                    detail = "Control moved to another app. Turn it off to restore Tını.",
+                    badge = "Alert",
+                    tone = ExplanationTone.WARNING,
+                )
+            }
         }
 
         if (settings.autoProfileEnabled && telemetry.profileOnlyTier) {
-            items.add(
-                if (isTurkish) {
-                    SoundExplanationItem(
-                        title = "Arka plan bekleme modu (Tier 2)",
-                        detail = "Canlı FFT analizi pil ve kararlılık için arka planda duraklatıldı; Parça Akustik Belleği aktif kalmaya devam eder. Canlı FFT için uygulamayı açın.",
-                        badge = "TIER 2",
-                        tone = ExplanationTone.WARNING,
-                    )
-                } else {
-                    SoundExplanationItem(
-                        title = "Background standby (Tier 2)",
-                        detail = "Live FFT capture is paused in the background; Track Acoustic Memory remains active. Open the app to resume live FFT tracking.",
-                        badge = "TIER 2",
-                        tone = ExplanationTone.WARNING,
-                    )
-                },
-            )
+            items += if (isTurkish) {
+                SoundExplanationItem(
+                    title = "Canlı analiz arka planda durdu",
+                    detail = "Canlı dengeleme için uygulamayı açın.",
+                    badge = "Bekliyor",
+                    tone = ExplanationTone.WARNING,
+                )
+            } else {
+                SoundExplanationItem(
+                    title = "Live analysis paused in background",
+                    detail = "Open the app to resume live balancing.",
+                    badge = "Paused",
+                    tone = ExplanationTone.WARNING,
+                )
+            }
         }
 
         if (telemetry.autoFromTrackCache) {
-            items.add(
-                if (isTurkish) {
+            items += if (isTurkish) {
+                SoundExplanationItem(
+                    title = "Kayıtlı şarkı",
+                    detail = "Bu şarkının önceki ayarı hatırlandı.",
+                    badge = "Kayıtlı",
+                    tone = ExplanationTone.POSITIVE,
+                )
+            } else {
+                SoundExplanationItem(
+                    title = "Saved song",
+                    detail = "This song's previous setting was recalled.",
+                    badge = "Saved",
+                    tone = ExplanationTone.POSITIVE,
+                )
+            }
+        }
+
+        val auto = settings.autoProfileEnabled
+        addTiltItem(items, if (auto) telemetry.autoToneTiltDbPerOct else settings.toneTiltDbPerOct, isTurkish)
+        addChangeItem(
+            items = items,
+            valueDb = if (auto) telemetry.autoBassMacroDb else settings.bassMacroDb,
+            trTitle = "Bas",
+            enTitle = "Bass",
+            trCut = "Bu kayıtta bas fazla, %s kısıldı.",
+            trBoost = "Bu kayıtta bas hafif, %s açıldı.",
+            enCut = "Bass is heavy in this track, cut by %s.",
+            enBoost = "Bass is light in this track, lifted by %s.",
+            trManual = "Bas %s ayarlandı.",
+            enManual = "Bass set to %s.",
+            isAuto = auto,
+            isTurkish = isTurkish,
+        )
+        addChangeItem(
+            items = items,
+            valueDb = if (auto) telemetry.autoVocalClarityDb else settings.vocalClarityDb,
+            trTitle = "Vokal",
+            enTitle = "Vocals",
+            trCut = "Bu kayıtta orta sesler baskın, %s kısıldı.",
+            trBoost = "Bu kayıtta vokal geride, %s açıldı.",
+            enCut = "Midrange is strong in this track, cut by %s.",
+            enBoost = "Vocals sit back in this track, lifted by %s.",
+            trManual = "Vokal netliği %s ayarlandı.",
+            enManual = "Vocal clarity set to %s.",
+            isAuto = auto,
+            isTurkish = isTurkish,
+        )
+        addChangeItem(
+            items = items,
+            valueDb = if (auto) telemetry.autoAirMacroDb else settings.airMacroDb,
+            trTitle = "Tiz",
+            enTitle = "Treble",
+            trCut = "Bu kayıtta tiz sert, %s kısıldı.",
+            trBoost = "Bu kayıtta tiz kapalı, %s açıldı.",
+            enCut = "Treble is sharp in this track, cut by %s.",
+            enBoost = "Treble is dull in this track, lifted by %s.",
+            trManual = "Tiz %s ayarlandı.",
+            enManual = "Treble set to %s.",
+            isAuto = auto,
+            isTurkish = isTurkish,
+        )
+        addDeEsserItem(items, if (auto) telemetry.autoDeEsserMode else settings.deEsserMode, isTurkish)
+        addCompressionItem(
+            items = items,
+            mode = when {
+                auto -> telemetry.autoMbcMode
+                settings.mbcEnabled -> settings.mbcMode
+                else -> MbcMode.OFF
+            },
+            bandCount = telemetry.mbcBandCount,
+            isTurkish = isTurkish,
+        )
+        if (telemetry.btCodecTrebleGuardActive) {
+            items += if (isTurkish) {
+                SoundExplanationItem(
+                    title = "Bluetooth tiz sınırı",
+                    detail = "AAC/SBC bağlantısında sertliği önlemek için üst tizler sınırlandı.",
+                    badge = "AAC/SBC",
+                    tone = ExplanationTone.POSITIVE,
+                )
+            } else {
+                SoundExplanationItem(
+                    title = "Bluetooth treble limit",
+                    detail = "Top treble is limited on AAC/SBC to prevent harshness.",
+                    badge = "AAC/SBC",
+                    tone = ExplanationTone.POSITIVE,
+                )
+            }
+        }
+        if (settings.earCalibrationEnabled) {
+            val count = settings.earCalibrationGains31Db.count { it.isFinite() && abs(it) >= EAR_CAL_THRESHOLD_DB }
+            if (count > 0) {
+                items += if (isTurkish) {
                     SoundExplanationItem(
-                        title = "Parça Akustik Belleği anında eşleşti",
-                        detail = "Bu parça için kayıtlı akustik imza yeniden analiz beklemeden 0 saniyede geri yüklendi.",
-                        badge = "0s CACHE",
+                        title = "Kulak kalibrasyonu",
+                        detail = "Kişisel işitme düzeltmesi $count bantta etkin.",
+                        badge = "$count bant",
                         tone = ExplanationTone.POSITIVE,
                     )
                 } else {
                     SoundExplanationItem(
-                        title = "Track Acoustic Memory instant hit",
-                        detail = "The learned acoustic signature for this track was recalled in 0s without waiting for re-analysis.",
-                        badge = "0s CACHE",
+                        title = "Ear calibration",
+                        detail = "Hearing correction is active on $count bands.",
+                        badge = "$count bands",
                         tone = ExplanationTone.POSITIVE,
                     )
-                },
-            )
+                }
+            }
+        }
+        if (settings.userPeqEnabled) {
+            val count = settings.userParametricBands.count {
+                it.enabled && it.gainDb.isFinite() && abs(it.gainDb) >= FILTER_THRESHOLD_DB
+            }
+            if (count > 0) {
+                items += if (isTurkish) {
+                    SoundExplanationItem(
+                        title = "İnce filtreler",
+                        detail = "$count özel filtre uygulanıyor.",
+                        badge = "$count bant",
+                    )
+                } else {
+                    SoundExplanationItem(
+                        title = "Fine filters",
+                        detail = "$count custom filters are active.",
+                        badge = "$count bands",
+                    )
+                }
+            }
+        }
+        val preamp = telemetry.preampAttenuationDb
+        if (preamp.isFinite() && abs(preamp) >= PREAMP_THRESHOLD_DB) {
+            val cut = abs(preamp)
+            val signed = formatDb(-cut, isTurkish, signed = true)
+            val plain = formatDb(cut, isTurkish, signed = false)
+            items += if (isTurkish) {
+                SoundExplanationItem(
+                    title = "Seviye koruması",
+                    detail = "Bozulmayı önlemek için ses $plain kısıldı.",
+                    badge = signed,
+                    tone = ExplanationTone.POSITIVE,
+                )
+            } else {
+                SoundExplanationItem(
+                    title = "Level protection",
+                    detail = "Level is lowered by $plain to prevent distortion.",
+                    badge = signed,
+                    tone = ExplanationTone.POSITIVE,
+                )
+            }
         }
 
-        addToneTiltItem(items, telemetry, settings, isTurkish)
-        addVocalClarityItem(items, telemetry, settings, isTurkish)
-        addMacroItems(items, telemetry, settings, isTurkish)
-        addDeEsserItem(items, telemetry, settings, isTurkish)
-        addMbcItem(items, telemetry, settings, isTurkish)
-        addBtTrebleGuardItem(items, telemetry, isTurkish)
-        addEarCalibrationItem(items, settings, isTurkish)
-        addSurgicalPeqItem(items, settings, isTurkish)
-        addPreampHeadroomItem(items, telemetry, isTurkish)
-
-        return WhyThisSoundReport(
-            headline = headline,
-            summary = summary,
-            lowPct = lowPct,
-            midPct = midPct,
-            highPct = highPct,
-            items = items,
-        )
+        return WhyThisSoundReport(headline, summary, lowPct, midPct, highPct, items)
     }
 
-    private fun computeTriBandPercentages(telemetry: LiveAudioTelemetry): Triple<Int, Int, Int> {
-        val rawLow = telemetry.autoLowEnergyRatio.takeIf { it.isFinite() && it >= 0f } ?: 0.33f
-        val rawMid = telemetry.autoMidEnergyRatio.takeIf { it.isFinite() && it >= 0f } ?: 0.34f
-        val rawHigh = telemetry.autoHighEnergyRatio.takeIf { it.isFinite() && it >= 0f } ?: 0.33f
-        val sum = rawLow + rawMid + rawHigh
-        if (sum <= 1e-4f) return Triple(33, 34, 33)
-        val lowPct = ((rawLow / sum) * 100f).roundToInt().coerceIn(0, 100)
-        val midPct = ((rawMid / sum) * 100f).roundToInt().coerceIn(0, 100 - lowPct)
-        val highPct = (100 - lowPct - midPct).coerceIn(0, 100)
-        return Triple(lowPct, midPct, highPct)
-    }
-
-    private fun buildHeadlineAndSummary(
+    private fun headlineAndSummary(
         telemetry: LiveAudioTelemetry,
         settings: OrbitSettings,
         activeMode: PleasureMode,
         isTurkish: Boolean,
     ): Pair<String, String> {
-        val modeName = activeMode.name
         if (settings.bypassed) {
-            return if (isTurkish) {
-                "Bypass aktif — ham sinyal çalıyor" to
-                    "Tını ses işleme zinciri geçici olarak devre dışı bırakıldı."
-            } else {
-                "Bypass active — unprocessed signal" to
-                    "Tını processing is temporarily bypassed for direct A/B reference."
-            }
+            return if (isTurkish) "Efekt kapalı" to "Ham ses çalıyor."
+            else "Effect off" to "Unprocessed sound is playing."
         }
-
         if (!settings.autoProfileEnabled) {
+            val name = modeLabel(activeMode, isTurkish)
             return if (isTurkish) {
-                "Manuel $modeName ses profili aktif" to
-                    "Otopilot kapalı. Sistem şu anda seçili $modeName hedef eğrisini ve aktif DSP katmanlarını uyguluyor."
+                "Manuel profil: $name" to "Otopilot kapalı; seçtiğiniz $name eğrisi uygulanıyor."
             } else {
-                "Manual $modeName sound profile active" to
-                    "Autopilot is off. The engine is applying the selected $modeName target curve with your active DSP stages."
+                "Manual profile: $name" to "Autopilot is off; your selected $name curve is applied."
             }
         }
 
-        return when (telemetry.autoProfileReason) {
-            AutoProfileReason.SUB_RHYTHMIC -> if (isTurkish) {
-                "Derin bas ve ritim odaklı karakter" to
-                    "Alt frekans ve ritim enerjisi baskın. Otopilot, basları kontrollü tutup vokalleri temiz bırakmak için $modeName profilini uyguluyor."
+        val conf = telemetry.autoProfileConfidence.coerceIn(0, 100)
+        val reason = telemetry.autoProfileReason
+        if (conf == 0 || reason == AutoProfileReason.ANALYZING) {
+            return if (isTurkish) {
+                "Otopilot şarkıyı ölçüyor" to "Dengeyi ölçmek için birkaç saniye müzik gerekiyor."
             } else {
-                "Deep sub-bass and rhythmic character" to
-                    "Low-frequency weight and rhythmic drive lead the mix. Autopilot applies $modeName to keep bass tight while preserving vocal clarity."
+                "Autopilot is measuring the song" to "A few seconds of music are needed to read its balance."
             }
-
-            AutoProfileReason.VOCAL_SPEECH -> if (isTurkish) {
-                "Vokal ve konuşma odaklı karakter" to
-                    "Orta frekanslarda insan sesi belirgin. Otopilot, anlaşılırlığı öne çıkarmak ve alt çamuru temizlemek için $modeName profilini seçti."
-            } else {
-                "Vocal and speech-forward character" to
-                    "Midrange voice presence leads the track. Autopilot selected $modeName to lift vocal intelligibility and keep lower mids clean."
-            }
-
-            AutoProfileReason.AIRY_STAGE -> if (isTurkish) {
-                "Ferah sahne ve yüksek detay karakteri" to
-                    "Üst frekans uzantısı ve enstrüman ayrımı güçlü. Otopilot, sahne açıklığını sertlik yaratmadan korumak için $modeName profilini kullanıyor."
-            } else {
-                "Open soundstage and airy detail" to
-                    "Upper-frequency extension and spatial detail stand out. Autopilot pairs the mix with $modeName to preserve stage width without harshness."
-            }
-
-            AutoProfileReason.WARM_MELLOW -> if (isTurkish) {
-                "Sıcak ve yumuşak akustik karakter" to
-                    "Alt-orta sıcaklık önde ve tizler sakin. Otopilot, uzun dinlemede yormayan dengeli bir ton için $modeName profilini devreye aldı."
-            } else {
-                "Warm and mellow acoustic character" to
-                    "Lower-mid warmth leads with relaxed treble. Autopilot engaged $modeName for a smooth, fatigue-free presentation."
-            }
-
-            AutoProfileReason.BALANCED_MIX -> if (isTurkish) {
-                "Dengeli tam spektrum miks" to
-                    "Bas, orta ve tiz enerjisi dengeli dağılıyor. Otopilot, doğal tonal bütünlüğü koruyarak $modeName profilini uyguluyor."
-            } else {
-                "Balanced full-spectrum mix" to
-                    "Bass, midrange, and treble energy sit in even proportion. Autopilot applies $modeName to maintain cohesive tonal balance."
-            }
-
-            AutoProfileReason.ANALYZING -> if (isTurkish) {
-                "Canlı akustik analiz sürüyor" to
-                    "Otopilot çalan parçanın spektrumunu örnekliyor; kararlı kilitleme tamamlanana kadar $modeName profili temel alınıyor."
-            } else {
-                "Analyzing live acoustic signature" to
-                    "Autopilot is sampling the track spectrum and holding $modeName as the baseline until profile lock stabilizes."
-            }
+        }
+        val charLabel = reasonLabel(reason, isTurkish)
+        return if (isTurkish) {
+            val state = if (conf >= 100) "Denge oturdu" else "Ölçüm sürüyor (%$conf)"
+            "Otopilot · $charLabel" to "$state. Mod eğrisi eklenmez; yalnız sapmalar düzeltilir."
+        } else {
+            val state = if (conf >= 100) "Balance settled" else "Measuring ($conf%)"
+            "Autopilot · $charLabel" to "$state. No mode curve is added; only deviations are corrected."
         }
     }
 
-    private fun addToneTiltItem(
+    private fun addTiltItem(
         items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
-        settings: OrbitSettings,
+        tilt: Float,
         isTurkish: Boolean,
     ) {
-        val useAuto = settings.autoProfileEnabled && abs(telemetry.autoToneTiltDbPerOct) >= TILT_THRESHOLD_DB_PER_OCT
-        val tilt = if (useAuto) telemetry.autoToneTiltDbPerOct else settings.toneTiltDbPerOct
-        if (!tilt.isFinite() || abs(tilt) < TILT_THRESHOLD_DB_PER_OCT) return
+        if (!tilt.isFinite() || abs(tilt) < TILT_THRESHOLD) return
+        val formatted = formatDb(tilt, isTurkish, signed = true, decimals = 2) + "/okt"
+        val enFormatted = formatDb(tilt, false, signed = true, decimals = 2) + "/oct"
+        items += if (isTurkish) {
+            val dir = if (tilt < 0f) "sıcak" else "parlak"
+            SoundExplanationItem("Ton eğimi", "Genel ses daha $dir yöne eğildi ($formatted).", formatted)
+        } else {
+            val dir = if (tilt < 0f) "warmer" else "brighter"
+            SoundExplanationItem("Tone tilt", "Overall sound leans $dir ($enFormatted).", enFormatted)
+        }
+    }
 
-        val badge = "${formatSignedDb(tilt, decimals = 2)}/oct"
-        val warmer = tilt < 0f
-        items.add(
-            if (isTurkish) {
-                val source = if (useAuto) "Otopilot" else "Manuel"
-                val direction = if (warmer) "daha sıcak ve yumuşak" else "daha parlak ve açık"
-                SoundExplanationItem(
-                    title = "Ton Eğimi ($source)",
-                    detail = "Spektrum eğimi $badge olarak ayarlandı; genel karakter $direction yöne taşındı.",
-                    badge = badge,
-                    tone = ExplanationTone.NEUTRAL,
-                )
-            } else {
-                val source = if (useAuto) "Autopilot" else "Manual"
-                val direction = if (warmer) "warmer and smoother" else "brighter and more open"
-                SoundExplanationItem(
-                    title = "Tone Tilt ($source)",
-                    detail = "Spectral tilt is set to $badge, gently shifting overall balance toward a $direction signature.",
-                    badge = badge,
-                    tone = ExplanationTone.NEUTRAL,
-                )
-            },
+    private fun addChangeItem(
+        items: MutableList<SoundExplanationItem>,
+        valueDb: Float,
+        trTitle: String,
+        enTitle: String,
+        trCut: String,
+        trBoost: String,
+        enCut: String,
+        enBoost: String,
+        trManual: String,
+        enManual: String,
+        isAuto: Boolean,
+        isTurkish: Boolean,
+    ) {
+        if (!valueDb.isFinite() || abs(valueDb) < BAND_THRESHOLD_DB) return
+        val badge = formatDb(valueDb, isTurkish, signed = true)
+        val amount = formatDb(abs(valueDb), isTurkish, signed = false)
+        val detail = if (isTurkish) {
+            if (!isAuto) trManual.format(badge) else if (valueDb < 0f) trCut.format(amount) else trBoost.format(amount)
+        } else {
+            if (!isAuto) enManual.format(badge) else if (valueDb < 0f) enCut.format(amount) else enBoost.format(amount)
+        }
+        items += SoundExplanationItem(
+            title = if (isTurkish) trTitle else enTitle,
+            detail = detail,
+            badge = badge,
+            tone = if (valueDb > 0f) ExplanationTone.POSITIVE else ExplanationTone.NEUTRAL,
         )
-    }
-
-    private fun addVocalClarityItem(
-        items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
-        settings: OrbitSettings,
-        isTurkish: Boolean,
-    ) {
-        val useAuto = settings.autoProfileEnabled && abs(telemetry.autoVocalClarityDb) >= CLARITY_THRESHOLD_DB
-        val clarity = if (useAuto) telemetry.autoVocalClarityDb else settings.vocalClarityDb
-        if (!clarity.isFinite() || abs(clarity) < CLARITY_THRESHOLD_DB) return
-
-        val badge = formatSignedDb(clarity)
-        items.add(
-            if (isTurkish) {
-                val source = if (useAuto) "Otopilot" else "Manuel"
-                SoundExplanationItem(
-                    title = "Vokal Netliği ($source)",
-                    detail = "Orta-üst vokal varlığı $badge ile desteklenerek insan sesi ve detay ayrımı belirginleştirildi.",
-                    badge = badge,
-                    tone = ExplanationTone.POSITIVE,
-                )
-            } else {
-                val source = if (useAuto) "Autopilot" else "Manual"
-                SoundExplanationItem(
-                    title = "Vocal Clarity ($source)",
-                    detail = "Upper-mid vocal presence is lifted by $badge to bring voice detail forward cleanly.",
-                    badge = badge,
-                    tone = ExplanationTone.POSITIVE,
-                )
-            },
-        )
-    }
-
-    private fun addMacroItems(
-        items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
-        settings: OrbitSettings,
-        isTurkish: Boolean,
-    ) {
-        val bass = if (settings.autoProfileEnabled) telemetry.autoBassMacroDb else settings.bassMacroDb
-        if (bass.isFinite() && abs(bass) >= MACRO_THRESHOLD_DB) {
-            val badge = formatSignedDb(bass)
-            val isBoost = bass > 0f
-            items.add(
-                if (isTurkish) {
-                    SoundExplanationItem(
-                        title = "Sub-Bas Makrosu",
-                        detail = if (isBoost) {
-                            "Alt bas gövdesi $badge ile dolgunlaştırıldı."
-                        } else {
-                            "Fazla bas yığılmasını önlemek için alt frekanslar $badge sıkılaştırıldı."
-                        },
-                        badge = badge,
-                        tone = ExplanationTone.NEUTRAL,
-                    )
-                } else {
-                    SoundExplanationItem(
-                        title = "Sub-Bass Macro",
-                        detail = if (isBoost) {
-                            "Sub-bass body is reinforced by $badge for deeper low-end weight."
-                        } else {
-                            "Low-end energy is trimmed by $badge to prevent boominess."
-                        },
-                        badge = badge,
-                        tone = ExplanationTone.NEUTRAL,
-                    )
-                },
-            )
-        }
-
-        val air = if (settings.autoProfileEnabled) telemetry.autoAirMacroDb else settings.airMacroDb
-        if (air.isFinite() && abs(air) >= MACRO_THRESHOLD_DB) {
-            val badge = formatSignedDb(air)
-            val isBoost = air > 0f
-            items.add(
-                if (isTurkish) {
-                    SoundExplanationItem(
-                        title = "Hava (Air) Makrosu",
-                        detail = if (isBoost) {
-                            "Üst tiz parlaklığı ve sahne ferahlığı $badge ile açıldı."
-                        } else {
-                            "Keskinliği azaltmak için en üst frekanslar $badge yumuşatıldı."
-                        },
-                        badge = badge,
-                        tone = ExplanationTone.NEUTRAL,
-                    )
-                } else {
-                    SoundExplanationItem(
-                        title = "Air Macro",
-                        detail = if (isBoost) {
-                            "Upper-treble extension and sparkle are lifted by $badge."
-                        } else {
-                            "Top-end sheen is attenuated by $badge to keep highs smooth."
-                        },
-                        badge = badge,
-                        tone = ExplanationTone.NEUTRAL,
-                    )
-                },
-            )
-        }
     }
 
     private fun addDeEsserItem(
         items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
-        settings: OrbitSettings,
+        mode: DeEsserMode,
         isTurkish: Boolean,
     ) {
-        val mode = if (settings.autoProfileEnabled) telemetry.autoDeEsserMode else settings.deEsserMode
         if (mode == DeEsserMode.OFF) return
-
-        val badge = mode.name
-        items.add(
-            if (isTurkish) {
-                val strength = if (mode == DeEsserMode.STRONG) "güçlü" else "nazik"
-                SoundExplanationItem(
-                    title = "De-Esser Aktif",
-                    detail = "Keskin 's/ş' ıslıklamalarını yumuşatmak için $strength de-esser koruması devrede.",
-                    badge = badge,
-                    tone = ExplanationTone.POSITIVE,
-                )
-            } else {
-                val strength = if (mode == DeEsserMode.STRONG) "strong" else "gentle"
-                SoundExplanationItem(
-                    title = "De-Esser Active",
-                    detail = "Applying $strength sibilance control to tame harsh vocal and cymbal peaks.",
-                    badge = badge,
-                    tone = ExplanationTone.POSITIVE,
-                )
-            },
-        )
+        val strong = mode == DeEsserMode.STRONG
+        items += if (isTurkish) {
+            val label = if (strong) "Güçlü" else "Yumuşak"
+            SoundExplanationItem("S sesi yumuşatma", "Keskin S ve zil sesleri azaltılıyor.", label, ExplanationTone.POSITIVE)
+        } else {
+            val label = if (strong) "Strong" else "Gentle"
+            SoundExplanationItem("S-sound smoothing", "Sharp S and cymbal peaks are softened.", label, ExplanationTone.POSITIVE)
+        }
     }
 
-    private fun addMbcItem(
+    private fun addCompressionItem(
         items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
-        settings: OrbitSettings,
+        mode: MbcMode,
+        bandCount: Int,
         isTurkish: Boolean,
     ) {
-        val mode = when {
-            settings.autoProfileEnabled -> telemetry.autoMbcMode
-            settings.mbcEnabled -> settings.mbcMode
-            else -> MbcMode.OFF
-        }
         if (mode == MbcMode.OFF) return
-
-        val badge = mode.name
-        items.add(
-            if (isTurkish) {
-                SoundExplanationItem(
-                    title = "Çok Bantlı Dinamik Kontrol (MBC)",
-                    detail = "${telemetry.mbcBandCount} bantlı dinamik sıkıştırma ($badge) geçişleri dengeliyor.",
-                    badge = badge,
-                    tone = ExplanationTone.NEUTRAL,
-                )
-            } else {
-                SoundExplanationItem(
-                    title = "Multi-Band Dynamics (MBC)",
-                    detail = "${telemetry.mbcBandCount}-band dynamic control ($badge) is stabilizing dense transients.",
-                    badge = badge,
-                    tone = ExplanationTone.NEUTRAL,
-                )
-            },
-        )
-    }
-
-    private fun addBtTrebleGuardItem(
-        items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
-        isTurkish: Boolean,
-    ) {
-        if (!telemetry.btCodecTrebleGuardActive) return
-        items.add(
-            if (isTurkish) {
-                SoundExplanationItem(
-                    title = "Bluetooth Kodek Tiz Koruması",
-                    detail = "Kayıplı Bluetooth kodeklerinde (AAC/SBC) sıkıştırma bozulmasını önlemek için üst tiz artışı sınırlandırıldı.",
-                    badge = "BT GUARD",
-                    tone = ExplanationTone.POSITIVE,
-                )
-            } else {
-                SoundExplanationItem(
-                    title = "Bluetooth Codec Treble Guard",
-                    detail = "Upper-treble boost is constrained for lossy Bluetooth codecs (AAC/SBC) to prevent compression harshness.",
-                    badge = "BT GUARD",
-                    tone = ExplanationTone.POSITIVE,
-                )
-            },
-        )
-    }
-
-    private fun addEarCalibrationItem(
-        items: MutableList<SoundExplanationItem>,
-        settings: OrbitSettings,
-        isTurkish: Boolean,
-    ) {
-        if (!settings.earCalibrationEnabled) return
-        val activeBands = settings.earCalibrationGains31Db.count { it.isFinite() && abs(it) >= EAR_CAL_THRESHOLD_DB }
-        if (activeBands == 0) return
-
-        items.add(
-            if (isTurkish) {
-                SoundExplanationItem(
-                    title = "Kişisel Kulak Kalibrasyonu",
-                    detail = "$activeBands frekans bandında kişisel işitme telafisi aktif eğriye eklendi.",
-                    badge = "EAR CAL",
-                    tone = ExplanationTone.POSITIVE,
-                )
-            } else {
-                SoundExplanationItem(
-                    title = "Personal Ear Calibration",
-                    detail = "Personalized hearing compensation is active across $activeBands frequency bands.",
-                    badge = "EAR CAL",
-                    tone = ExplanationTone.POSITIVE,
-                )
-            },
-        )
-    }
-
-    private fun addSurgicalPeqItem(
-        items: MutableList<SoundExplanationItem>,
-        settings: OrbitSettings,
-        isTurkish: Boolean,
-    ) {
-        if (!settings.userPeqEnabled) return
-        val activeCount = settings.userParametricBands.count {
-            it.enabled && it.gainDb.isFinite() && abs(it.gainDb) >= PEQ_GAIN_THRESHOLD_DB
+        val strong = mode == MbcMode.PUNCHY
+        val bands = bandCount.coerceAtLeast(0)
+        items += if (isTurkish) {
+            val label = if (strong) "Güçlü" else "Doğal"
+            val detail = if (bands > 0) "$bands bantta yüksek ve kısık yerler dengeleniyor."
+            else "Yüksek ve kısık yerler dengeleniyor."
+            SoundExplanationItem("Sıkıştırma", detail, label)
+        } else {
+            val label = if (strong) "Strong" else "Natural"
+            val detail = if (bands > 0) "Loud and quiet parts are evened across $bands bands."
+            else "Loud and quiet parts are evened out."
+            SoundExplanationItem("Compression", detail, label)
         }
-        if (activeCount == 0) return
-
-        items.add(
-            if (isTurkish) {
-                SoundExplanationItem(
-                    title = "Cerrahi Parametrik EQ",
-                    detail = "$activeCount adet aktif parametrik filtre hassas frekans düzeltmesi uyguluyor.",
-                    badge = "$activeCount PEQ",
-                    tone = ExplanationTone.NEUTRAL,
-                )
-            } else {
-                SoundExplanationItem(
-                    title = "Surgical Parametric EQ",
-                    detail = "$activeCount active parametric filter(s) are sculpting targeted frequencies.",
-                    badge = "$activeCount PEQ",
-                    tone = ExplanationTone.NEUTRAL,
-                )
-            },
-        )
     }
 
-    private fun addPreampHeadroomItem(
-        items: MutableList<SoundExplanationItem>,
-        telemetry: LiveAudioTelemetry,
+    private fun bandPercentages(telemetry: LiveAudioTelemetry): Triple<Int, Int, Int> {
+        val l = telemetry.autoLowEnergyRatio.takeIf { it.isFinite() && it >= 0f } ?: 0.33f
+        val m = telemetry.autoMidEnergyRatio.takeIf { it.isFinite() && it >= 0f } ?: 0.34f
+        val h = telemetry.autoHighEnergyRatio.takeIf { it.isFinite() && it >= 0f } ?: 0.33f
+        val sum = l + m + h
+        if (sum <= 1e-4f) return Triple(33, 34, 33)
+        val low = ((l / sum) * 100f).roundToInt().coerceIn(0, 100)
+        val mid = ((m / sum) * 100f).roundToInt().coerceIn(0, 100 - low)
+        return Triple(low, mid, (100 - low - mid).coerceIn(0, 100))
+    }
+
+    private fun modeLabel(mode: PleasureMode, isTurkish: Boolean): String = if (isTurkish) {
+        when (mode) {
+            PleasureMode.NOVA -> "Dengeli"
+            PleasureMode.GRAVITY -> "Bas"
+            PleasureMode.HORIZON -> "Detay"
+            PleasureMode.ECLIPSE -> "Yumuşak"
+            PleasureMode.COMMS -> "Vokal"
+        }
+    } else {
+        when (mode) {
+            PleasureMode.NOVA -> "Balanced"
+            PleasureMode.GRAVITY -> "Bass"
+            PleasureMode.HORIZON -> "Detail"
+            PleasureMode.ECLIPSE -> "Soft"
+            PleasureMode.COMMS -> "Vocal"
+        }
+    }
+
+    private fun reasonLabel(reason: AutoProfileReason, isTurkish: Boolean): String = if (isTurkish) {
+        when (reason) {
+            AutoProfileReason.SUB_RHYTHMIC -> "ritmik"
+            AutoProfileReason.VOCAL_SPEECH -> "vokal önde"
+            AutoProfileReason.AIRY_STAGE -> "açık tizli"
+            AutoProfileReason.WARM_MELLOW -> "yumuşak"
+            AutoProfileReason.BALANCED_MIX -> "dengeli"
+            AutoProfileReason.ANALYZING -> "ölçülüyor"
+        }
+    } else {
+        when (reason) {
+            AutoProfileReason.SUB_RHYTHMIC -> "rhythmic"
+            AutoProfileReason.VOCAL_SPEECH -> "vocal-forward"
+            AutoProfileReason.AIRY_STAGE -> "open treble"
+            AutoProfileReason.WARM_MELLOW -> "mellow"
+            AutoProfileReason.BALANCED_MIX -> "balanced"
+            AutoProfileReason.ANALYZING -> "measuring"
+        }
+    }
+
+    private fun formatDb(
+        value: Float,
         isTurkish: Boolean,
-    ) {
-        val raw = telemetry.preampAttenuationDb
-        if (!raw.isFinite() || abs(raw) < PREAMP_THRESHOLD_DB) return
-
-        val attenuationDb = -abs(raw)
-        val badge = formatSignedDb(attenuationDb)
-        items.add(
-            if (isTurkish) {
-                SoundExplanationItem(
-                    title = "Preamp Headroom Koruması",
-                    detail = "Dijital kırpılmayı (clipping) önlemek için giriş kazancı $badge düşürüldü.",
-                    badge = badge,
-                    tone = ExplanationTone.POSITIVE,
-                )
-            } else {
-                SoundExplanationItem(
-                    title = "Preamp Headroom Protection",
-                    detail = "Input gain is attenuated by $badge to preserve peak headroom without digital clipping.",
-                    badge = badge,
-                    tone = ExplanationTone.POSITIVE,
-                )
-            },
-        )
-    }
-
-    private fun formatSignedDb(value: Float, decimals: Int = 1): String {
-        val formatted = String.format(Locale.US, "%+.${decimals}f", value)
-        return "$formatted dB"
+        signed: Boolean,
+        decimals: Int = 1,
+    ): String {
+        val locale = if (isTurkish) TR_LOCALE else Locale.US
+        val pattern = if (signed) "%+.${decimals}f" else "%.${decimals}f"
+        return "${String.format(locale, pattern, value)} dB"
     }
 }

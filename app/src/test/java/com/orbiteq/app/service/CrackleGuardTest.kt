@@ -15,20 +15,17 @@ class CrackleGuardTest {
     private class RecordingPort : DynamicsPort {
         val log = mutableListOf<String>()
         val gain = floatArrayOf(0f, 0f)
-        val pre = FloatArray(31)
-        val post = FloatArray(10)
+        val eq = FloatArray(31)
         var worstOvershootDb = Float.NEGATIVE_INFINITY
 
         private fun track(entry: String) {
             log += entry
-            worstOvershootDb = max(worstOvershootDb, pre.max() + post.max() + gain.max())
+            worstOvershootDb = max(worstOvershootDb, eq.max() + gain.max())
         }
 
         override fun setInputGain(channel: Int, gainDb: Float) { gain[channel] = gainDb; track("gain$channel") }
-        override fun setAllPreEq(gainsDb: FloatArray) { gainsDb.copyInto(pre); track("preAll") }
-        override fun setPreEqBand(band: Int, gainDb: Float) { pre[band] = gainDb; track("pre") }
-        override fun setAllPostEq(gainsDb: FloatArray) { gainsDb.copyInto(post); track("postAll") }
-        override fun setPostEqBand(band: Int, gainDb: Float) { post[band] = gainDb; track("post") }
+        override fun setAllEq(gainsDb: FloatArray) { gainsDb.copyInto(eq); track("eqAll") }
+        override fun setEqBand(band: Int, gainDb: Float) { eq[band] = gainDb; track("eq") }
         override fun setMbc(mbcMode: MbcMode, deEsserMode: DeEsserMode, nightMode: Boolean) = track("mbc")
         override fun setEnabled(enabled: Boolean) = track("enabled=$enabled")
     }
@@ -63,16 +60,6 @@ class CrackleGuardTest {
     }
 
     @Test
-    fun movingGainBetweenEqStagesNeverPlaysBothBoosts() {
-        val port = RecordingPort()
-        val writer = DynamicsFrameWriter(port, 31)
-        writer.write(frame(0f, 4f, -4f), ramp = true, nowMs = 0)
-        writer.write(frame(4f, 0f, -4f), ramp = true, nowMs = 35)
-        writer.write(frame(0f, 4f, -4f), ramp = true, nowMs = 70)
-        assertTrue("Cascade overshoots by ${port.worstOvershootDb} dB between writes", port.worstOvershootDb <= 0.001f)
-    }
-
-    @Test
     fun balancedChannelsMoveIndependentlyInSafeOrder() {
         val port = RecordingPort()
         val writer = DynamicsFrameWriter(port, 31)
@@ -80,7 +67,7 @@ class CrackleGuardTest {
         port.log.clear()
         // Left falls, right rises.
         writer.write(frame(3f, 0f, -8f), ramp = true, nowMs = 35)
-        assertTrue(port.log.indexOf("gain0") < port.log.indexOf("pre"))
+        assertTrue(port.log.indexOf("gain0") < port.log.indexOf("eq"))
         assertTrue(port.log.indexOf("gain1") > port.log.lastIndexOf("pre"))
     }
 
@@ -107,8 +94,8 @@ class CrackleGuardTest {
         val base = frame(0f, 0f, 0f)
         writer.write(base, ramp = false, nowMs = 0)
         port.log.clear()
-        writer.write(base.copy(preEq31Db = FloatArray(31).also { it[7] = -2f }), ramp = false, nowMs = 1000)
-        assertEquals(listOf("pre"), port.log)
+        writer.write(base.copy(outputEq31Db = FloatArray(31).also { it[7] = -2f }), ramp = false, nowMs = 1000)
+        assertEquals(listOf("eq"), port.log)
     }
 
     @Test
@@ -120,7 +107,7 @@ class CrackleGuardTest {
         port.log.clear()
         Thread { writer.invalidate() }.apply { start(); join() }
         writer.write(f, ramp = false, nowMs = 10)
-        assertTrue(port.log.containsAll(listOf("gain0", "gain1", "preAll", "postAll", "mbc", "enabled=true")))
+        assertTrue(port.log.containsAll(listOf("gain0", "gain1", "eqAll", "mbc", "enabled=true")))
     }
 
     @Test
@@ -129,7 +116,7 @@ class CrackleGuardTest {
         // Q30 + GRAVITY style: boost split over both EQ stages, preamp covers the sum.
         val states = listOf(frame(6f, 6f, -12f), frame(1f, 1f, -2f), frame(-5f, 9f, -9f), frame(6f, 6f, -12f))
         fun check(f: EqEngineFrame, label: String) {
-            val over = f.preEq31Db.max() + f.postEqDb.max() + f.inputGainDb
+            val over = f.outputEq31Db.max() + f.inputGainDb
             assertTrue("$label overshoots by $over dB", over <= 0.01f)
         }
         states.forEachIndexed { i, s ->

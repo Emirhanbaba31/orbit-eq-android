@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -74,7 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orbiteq.app.R
-import com.orbiteq.app.ui.components.WordChoiceRow
+import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.ModeResolutionSource
@@ -131,7 +134,7 @@ fun OrbitApp(
     val reducedMotion = rememberReducedMotionEnabled()
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
-        OrbitTheme(themeMode = uiState.settings.themeMode, activeMode = uiState.activeMode) {
+        OrbitTheme(themeMode = uiState.settings.themeMode) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     modifier = Modifier
@@ -140,7 +143,7 @@ fun OrbitApp(
                     containerColor = LocalOrbitColors.current.background,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
-                        TiniNavBar(
+                        AppNavBar(
                             activeTab = activeTab,
                             onSelectTab = { activeTab = it },
                         )
@@ -175,7 +178,6 @@ fun OrbitApp(
                                         onIntensityChange = viewModel::setIntensityPercent,
                                         onBassMacroChange = viewModel::setBassMacroDb,
                                         onAirMacroChange = viewModel::setAirMacroDb,
-                                        onBandTrimChange = viewModel::setBandTrim,
                                         onDynamicLoudnessChange = viewModel::setDynamicLoudness,
                                         onApplyQuickPreset = viewModel::applyQuickSoundPreset,
                                         onAutoProfileChange = viewModel::setAutoProfileEnabled,
@@ -296,33 +298,45 @@ fun OrbitApp(
 
 
 @Composable
-private fun TiniNavBar(
-    activeTab: OrbitTab,
-    onSelectTab: (OrbitTab) -> Unit,
-) {
+private fun AppNavBar(activeTab: OrbitTab, onSelectTab: (OrbitTab) -> Unit) {
     val colors = LocalOrbitColors.current
     val haptic = LocalHapticFeedback.current
-    WordChoiceRow(
-        options = listOf(
-            OrbitTab.STUDIO to stringResource(R.string.nav_studio),
-            OrbitTab.MIXER to stringResource(R.string.nav_mixer),
-            OrbitTab.ACTIVITY to stringResource(R.string.nav_activity),
-        ),
-        selectedOption = activeTab,
-        onSelect = { tab ->
-            if (tab != activeTab) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSelectTab(tab)
-            }
-        },
-        modifier = Modifier
-            .background(colors.background)
-            .windowInsetsPadding(
-                WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+    val tabs = listOf(
+        Triple(OrbitTab.STUDIO, OrbitIcons.Headphones, stringResource(R.string.nav_studio)),
+        Triple(OrbitTab.MIXER, OrbitIcons.MixerSliders, stringResource(R.string.nav_mixer)),
+        Triple(OrbitTab.ACTIVITY, OrbitIcons.Settings, stringResource(R.string.nav_activity)),
+    )
+    NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
+        tabs.forEach { (tab, icon, label) ->
+            NavigationBarItem(
+                selected = tab == activeTab,
+                onClick = {
+                    if (tab != activeTab) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectTab(tab)
+                    }
+                },
+                icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = colors.textPrimary,
+                    selectedTextColor = colors.textPrimary,
+                    indicatorColor = colors.gridMajor,
+                    unselectedIconColor = colors.textSecondary,
+                    unselectedTextColor = colors.textSecondary,
+                ),
             )
-            .padding(horizontal = 20.dp),
-        role = Role.Tab,
-        minHeight = 56.dp,
+        }
+    }
+}
+
+@Composable
+internal fun PageTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier.padding(vertical = 6.dp),
+        style = MaterialTheme.typography.headlineLarge,
+        color = LocalOrbitColors.current.textPrimary,
     )
 }
 
@@ -331,7 +345,7 @@ internal fun SectionLabelText(text: String, modifier: Modifier = Modifier, maxLi
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.titleMedium,
         color = LocalOrbitColors.current.textPrimary,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -468,8 +482,8 @@ internal fun outputDeviceIcon(device: ConnectedOutputDevice): ImageVector = when
 }
 
 internal fun formatSignedDbWithUnit(db: Float): String {
-    if (!db.isFinite() || abs(db) < 0.05f) return "0.0 dB"
-    return String.format(Locale.US, "%+.1f dB", db)
+    if (!db.isFinite() || abs(db) < 0.05f) return String.format(Locale.getDefault(), "%.1f dB", 0f)
+    return String.format(Locale.getDefault(), "%+.1f dB", db)
 }
 
 @Composable
@@ -488,8 +502,8 @@ internal fun collectTelemetryOrFallback(
 internal fun formatPreampAttenuation(preampDb: Float, isActive: Boolean): String {
     val cut = abs(if (preampDb.isFinite()) preampDb else 0f)
     return if (isActive && cut >= 0.05f) {
-        String.format(Locale.US, "-%.1f dB", cut)
+        String.format(Locale.getDefault(), "-%.1f dB", cut)
     } else {
-        "0.0 dB"
+        String.format(Locale.getDefault(), "%.1f dB", 0f)
     }
 }

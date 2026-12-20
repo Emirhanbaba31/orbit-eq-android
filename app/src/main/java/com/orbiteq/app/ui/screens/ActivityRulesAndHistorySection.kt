@@ -36,9 +36,9 @@ import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.TrackActivityEntry
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.SectionLabelText
-import com.orbiteq.app.ui.components.PlaneShape
-import com.orbiteq.app.ui.components.TiniSection
-import com.orbiteq.app.ui.components.WordButton
+import com.orbiteq.app.ui.components.ControlShape
+import com.orbiteq.app.ui.components.SectionCard
+import com.orbiteq.app.ui.components.TonalButton
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.localizedSpectralTag
 import com.orbiteq.app.ui.modeDisplayName
@@ -62,11 +62,11 @@ internal fun AppSmartRulesCard(
     }
     val activeDisplayName = uiState.nowPlaying.appName.trim().ifEmpty { activePkg.orEmpty() }
 
-    TiniSection {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.rules_section_title))
 
         if (activePkgToAdd != null) {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.rules_add_active_app_fmt, activeDisplayName),
                 onClick = { onAddActiveAppRule(activePkgToAdd, activeDisplayName) },
                 modifier = Modifier
@@ -136,7 +136,7 @@ internal fun PinnedTracksCard(
     val colors = LocalOrbitColors.current
     val unpinCd = stringResource(R.string.pinned_unpin_cd)
 
-    TiniSection {
+    SectionCard {
         SectionLabelText(text = stringResource(R.string.pinned_tracks_title))
 
         Column(modifier = Modifier.padding(top = 6.dp)) {
@@ -226,7 +226,7 @@ internal fun RecentActivityRowCard(
         .joinToString(" · ")
         .ifBlank { entry.packageName }
 
-    TiniSection(highlighted = isPinned) {
+    SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -299,7 +299,7 @@ internal fun AppRuleEditorDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Text(
                 text = stringResource(R.string.rules_edit_title_fmt, rule.displayName),
@@ -357,14 +357,14 @@ internal fun AppRuleEditorDialog(
             }
         },
         confirmButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.rules_remove_action),
                 onClick = onRemoveRule,
                 color = colors.danger,
             )
         },
         dismissButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.preset_dialog_cancel),
                 onClick = onDismiss,
                 color = colors.textSecondary,

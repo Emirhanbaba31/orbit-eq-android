@@ -1,9 +1,7 @@
 package com.orbiteq.app.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -24,15 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -44,82 +40,50 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.orbiteq.app.ui.LocalReducedMotion
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.ReadoutStyle
 
-/** The only corner in the app: a planed edge, not a pill. */
-internal val PlaneShape = RoundedCornerShape(3.dp)
+internal val CardShape = RoundedCornerShape(16.dp)
+internal val ControlShape = RoundedCornerShape(10.dp)
 
-/** A stretch of the page under one hairline. Replaces cards: no fill, no frame. */
+/** One group of settings on a raised surface. */
 @Composable
-internal fun TiniSection(
+internal fun SectionCard(
     modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(top = 18.dp, bottom = 6.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = LocalOrbitColors.current
-    val line = if (highlighted) colors.borderActive else colors.borderHairline
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+            .clip(CardShape)
+            .background(LocalOrbitColors.current.surface)
             .padding(contentPadding),
         content = content,
     )
 }
 
-/** On/off as a kanun lever: lifted against the string when on, lying flat when off. */
+/** Pass null for [onCheckedChange] when the whole row is the touch target. */
 @Composable
-internal fun Mandal(checked: Boolean, modifier: Modifier = Modifier) {
+internal fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
     val colors = LocalOrbitColors.current
-    val reduced = LocalReducedMotion.current
-    val lift by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.62f, stiffness = 700f),
-        label = "mandal",
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = colors.onPrimaryAccent,
+            checkedTrackColor = colors.primaryAccent,
+            checkedBorderColor = colors.primaryAccent,
+            uncheckedThumbColor = colors.textSecondary,
+            uncheckedTrackColor = colors.surfaceElevated,
+            uncheckedBorderColor = colors.gridMajor,
+        ),
     )
-    Canvas(modifier = modifier.size(width = 46.dp, height = 28.dp)) {
-        val y = size.height * 0.72f
-        val pivot = Offset(size.width * 0.5f, y)
-        drawLine(
-            color = if (checked) colors.primaryAccent else colors.gridMajor,
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
-            strokeWidth = 1.5.dp.toPx(),
-        )
-        val angle = Math.toRadians(-90.0 * lift)
-        val length = 17.dp.toPx()
-        drawLine(
-            color = if (checked) colors.primaryAccent else colors.textMuted,
-            start = pivot,
-            end = Offset(
-                pivot.x + (length * kotlin.math.cos(angle)).toFloat(),
-                pivot.y + (length * kotlin.math.sin(angle)).toFloat(),
-            ),
-            strokeWidth = 6.dp.toPx(),
-            cap = StrokeCap.Butt,
-        )
-    }
 }
 
-/** A lever that is its own touch target. */
 @Composable
-internal fun MandalSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        Mandal(checked)
-    }
-}
-
-/** A labelled lever row. */
-@Composable
-internal fun MandalRow(
+internal fun SwitchRow(
     title: String,
     description: String,
     checked: Boolean,
@@ -148,14 +112,13 @@ internal fun MandalRow(
             Text(title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
             Text(description, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
         }
-        Mandal(checked)
+        AppSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
-/** Material slider behaviour and semantics, drawn as a string with a sliding lever. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TelSlider(
+internal fun AppSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -167,8 +130,8 @@ internal fun TelSlider(
     val colors = LocalOrbitColors.current
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    // Ranges around zero fill from zero, so "no change" looks empty.
     val origin = if (valueRange.start < 0f && valueRange.endInclusive > 0f) -valueRange.start / span else 0f
-    val accent = if (enabled) colors.primaryAccent else colors.textMuted
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -178,47 +141,47 @@ internal fun TelSlider(
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         thumb = {
-            Canvas(Modifier.size(width = 12.dp, height = 26.dp)) {
-                drawRoundRect(
-                    color = if (enabled) colors.textPrimary else colors.textMuted,
-                    topLeft = Offset(size.width / 2 - 3.5.dp.toPx(), 0f),
-                    size = Size(7.dp.toPx(), size.height),
-                    cornerRadius = CornerRadius(1.5.dp.toPx()),
-                )
-            }
+            Canvas(Modifier.size(20.dp)) { drawCircle(if (enabled) colors.textPrimary else colors.textMuted) }
         },
         track = {
-            Canvas(Modifier.fillMaxWidth().height(26.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(20.dp)) {
                 val y = size.height / 2
-                drawLine(colors.gridMajor, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
-                drawLine(
-                    color = accent,
-                    start = Offset(size.width * origin, y),
-                    end = Offset(size.width * fraction, y),
-                    strokeWidth = 3.dp.toPx(),
-                )
-                if (origin > 0f) {
-                    val x = size.width * origin
-                    drawLine(colors.textMuted, Offset(x, y - 6.dp.toPx()), Offset(x, y + 6.dp.toPx()), 1.5.dp.toPx())
+                val stroke = 4.dp.toPx()
+                drawLine(colors.gridMajor, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
+                if (fraction != origin) {
+                    drawLine(
+                        color = if (enabled) colors.primaryAccent else colors.textMuted,
+                        start = Offset(size.width * origin, y),
+                        end = Offset(size.width * fraction, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
         },
     )
 }
 
-/** One choice of a few: words on a shared string, the chosen one underlined thick. */
 @Composable
-internal fun <T> WordChoiceRow(
+internal fun <T> SegmentedRow(
     options: List<Pair<T, String>>,
     selectedOption: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     optionTestTag: ((T) -> String)? = null,
-    minHeight: Dp = 48.dp,
+    minHeight: Dp = 44.dp,
     role: Role = Role.RadioButton,
 ) {
     val colors = LocalOrbitColors.current
-    Row(modifier = modifier.fillMaxWidth().selectableGroup()) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ControlShape)
+            .background(colors.surfaceElevated)
+            .padding(2.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         options.forEach { (option, label) ->
             val selected = option == selectedOption
             Box(
@@ -226,23 +189,16 @@ internal fun <T> WordChoiceRow(
                     .weight(1f)
                     .heightIn(min = minHeight)
                     .then(optionTestTag?.let { Modifier.testTag(it(option)) } ?: Modifier)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) colors.gridMajor else Color.Transparent)
                     .selectable(selected = selected, role = role, onClick = { onSelect(option) })
-                    .drawBehind {
-                        val stroke = if (selected) 4.dp.toPx() else 1.dp.toPx()
-                        drawLine(
-                            color = if (selected) colors.primaryAccent else colors.gridMajor,
-                            start = Offset(0f, size.height - 2.dp.toPx()),
-                            end = Offset(size.width, size.height - 2.dp.toPx()),
-                            strokeWidth = stroke,
-                        )
-                    }
-                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
                     ),
                     color = if (selected) colors.textPrimary else colors.textSecondary,
@@ -254,36 +210,49 @@ internal fun <T> WordChoiceRow(
     }
 }
 
-/** Plain text action, 48dp tall, accent coloured. */
+/** Secondary action. */
 @Composable
-internal fun WordButton(
+internal fun TonalButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = LocalOrbitColors.current.primaryAccent,
+    color: Color = LocalOrbitColors.current.textPrimary,
+    enabled: Boolean = true,
 ) {
+    val colors = LocalOrbitColors.current
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
+            .padding(vertical = 4.dp)
+            .heightIn(min = 44.dp)
+            .clip(ControlShape)
+            .background(colors.surfaceElevated)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) color else colors.textMuted,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
-/** A fact: quiet name, live value. */
 @Composable
 internal fun ReadoutPair(label: String, value: String, modifier: Modifier = Modifier, active: Boolean = true) {
     val colors = LocalOrbitColors.current
-    Column(modifier = modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1)
         Text(
             text = value,
-            style = ReadoutStyle.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize, fontWeight = FontWeight.Bold),
+            style = ReadoutStyle.copy(
+                fontSize = MaterialTheme.typography.titleSmall.fontSize,
+                fontWeight = FontWeight.SemiBold,
+            ),
             color = if (active) colors.textPrimary else colors.textMuted,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

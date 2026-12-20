@@ -8,6 +8,23 @@ import org.junit.Test
 class DspAttachmentPlannerTest {
 
     @Test
+    fun refusedSessionIsNotRetriedOnEveryLoopTick() {
+        fun reattach(sessionChanged: Boolean, target: Int = 42) = DspAttachmentPlanner.shouldReattachDsp(
+            currentBackend = DspBackend.DYNAMICS_PROCESSING,
+            currentSessionId = 0, // fell back to the global mix
+            lastAttemptedSessionId = 42,
+            targetSessionId = target,
+            routeChanged = false,
+            sessionChanged = sessionChanged,
+            safeDspModeChanged = false,
+            retryDue = false,
+        )
+        assertFalse(reattach(sessionChanged = false))
+        assertTrue(reattach(sessionChanged = true))
+        assertTrue(reattach(sessionChanged = false, target = 43))
+    }
+
+    @Test
     fun activeDspIsNeverTornDownWhenUnrelatedSessionChangesSameTargetSession() {
         val shouldReattach = DspAttachmentPlanner.shouldReattachDsp(
             currentBackend = DspBackend.DYNAMICS_PROCESSING,

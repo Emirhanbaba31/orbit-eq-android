@@ -81,7 +81,7 @@ fun BlindAbTestDialog(
         containerColor = colors.surfaceElevated,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
-        shape = PlaneShape,
+        shape = ControlShape,
         title = {
             Text(
                 text = stringResource(R.string.blind_ab_title),
@@ -245,7 +245,7 @@ fun BlindAbTestDialog(
                         state = BlindAbSessionEngine.createSession(originalBypassed = state.originalBypassed)
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = PlaneShape,
+                    shape = ControlShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
                         contentColor = colors.onPrimaryAccent,
@@ -256,7 +256,7 @@ fun BlindAbTestDialog(
             }
         },
         dismissButton = {
-            WordButton(
+            TonalButton(
                 text = stringResource(R.string.blind_ab_done),
                 onClick = {
                     onClearBlindBypass()
@@ -294,7 +294,7 @@ private fun BlindAbSlotWord(
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = if (selected) colors.primaryAccent else colors.textPrimary,
             textAlign = TextAlign.Center,

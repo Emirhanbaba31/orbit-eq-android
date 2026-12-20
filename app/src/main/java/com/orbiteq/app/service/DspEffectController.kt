@@ -5,6 +5,7 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.os.SystemClock
+import com.orbiteq.app.dsp.EqCompensator
 import com.orbiteq.app.dsp.EqEngineFrame
 import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.model.DeEsserMode
@@ -94,23 +95,21 @@ class DspEffectController(
         currentMbcBandCount = handle?.mbcBandCount ?: 0
         currentSafeDspMode = preferSafe10Band
         isControlLost = handle != null && !handle.hasControl
-        handle?.setControlStatusListener { granted ->
-            if (activeHandle !== handle) return@setControlStatusListener
-            val lost = !granted
-            val changed = isControlLost != lost
-            isControlLost = lost
-            if (granted) {
-                handle.invalidateWrittenState()
-            }
-            if (changed) {
-                DspEventLog.record(if (granted) "control regained" else "control LOST to another effect")
-                onControlStatusChanged?.invoke(granted)
-            }
-        }
+        handle?.setControlStatusListener { granted -> onNativeControlChanged(handle, granted) }
         smoother.reset()
         isRampActive = false
         DspEventLog.record("attach session=$currentSessionId backend=$currentBackend bands=$currentPreEqBandCount")
         return currentBackend
+    }
+
+    @Synchronized
+    private fun onNativeControlChanged(source: DspSessionHandle, granted: Boolean) {
+        if (activeHandle !== source) return
+        if (granted) source.invalidateWrittenState()
+        if (isControlLost == !granted) return
+        isControlLost = !granted
+        DspEventLog.record(if (granted) "control regained" else "control LOST to another effect")
+        onControlStatusChanged?.invoke(granted)
     }
 
     @Synchronized
@@ -145,6 +144,8 @@ class DspEffectController(
         nightMode: Boolean = false,
     ) {
         val handle = activeHandle ?: return
+        // Another effect owns the session: writes would fail, and reacting to that by rebuilding would fight it.
+        if (isControlLost) return
         val isMatchedBypass = !active &&
             frame.bypassMatchGainDb.isFinite() &&
             frame.bypassMatchGainDb < BYPASS_MATCH_ACTIVATION_THRESHOLD_DB
@@ -248,6 +249,7 @@ internal class DspGainSmoother {
     private var eqRamp: Float = 0f
     private var inMatchedBypass: Boolean = false
     private val currentPreEq31 = FloatArray(PRE_EQ_31_BAND_COUNT)
+    private val currentOutputEq31 = FloatArray(PRE_EQ_31_BAND_COUNT)
     private val currentPreEq10 = FloatArray(BAND_COUNT_10)
     private val currentPostEq10 = FloatArray(BAND_COUNT_10)
     private val currentTotalEq10 = FloatArray(BAND_COUNT_10)
@@ -260,6 +262,7 @@ internal class DspGainSmoother {
         eqRamp = 0f
         inMatchedBypass = false
         currentPreEq31.fill(0f)
+        currentOutputEq31.fill(0f)
         currentPreEq10.fill(0f)
         currentPostEq10.fill(0f)
         currentTotalEq10.fill(0f)
@@ -307,6 +310,7 @@ internal class DspGainSmoother {
                     leftBalanceTrimDb = 0f,
                     rightBalanceTrimDb = 0f,
                     totalEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT),
+                    outputEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT),
                 ),
                 effectiveActive = false,
                 isRampActive = false,
@@ -349,6 +353,7 @@ internal class DspGainSmoother {
 
         val arrays = arrayOf(
             currentPreEq31 to targetFrame.preEq31Db,
+            currentOutputEq31 to targetFrame.outputEq31Db,
             currentPreEq10 to targetFrame.preEqDb,
             currentPostEq10 to targetFrame.postEqDb,
             currentTotalEq10 to targetFrame.totalEqDb,
@@ -393,6 +398,7 @@ internal class DspGainSmoother {
                 totalEqDb = currentTotalEq10.copyOf(),
                 inputGainDb = currentInputGainDb,
                 preEq31Db = currentPreEq31.copyOf(),
+                outputEq31Db = currentOutputEq31.copyOf(),
                 leftBalanceTrimDb = currentLeftTrimDb,
                 rightBalanceTrimDb = currentRightTrimDb,
             ),
@@ -511,23 +517,13 @@ internal class DspDirtyTracker(
     fun preBandDiffers(band: Int, gainDb: Float): Boolean =
         !hasPreEqWritten || abs(gainDb - lastPreEq[band]) >= effectiveThreshold
 
-    fun postBandDiffers(band: Int, gainDb: Float): Boolean =
-        !hasPostEqWritten || abs(gainDb - lastPostEq[band]) >= effectiveThreshold
-
     fun isPreBoost(band: Int, gainDb: Float): Boolean = gainDb > lastPreEq[band]
-
-    fun isPostBoost(band: Int, gainDb: Float): Boolean = gainDb > lastPostEq[band]
 
     fun markPreBandWritten(band: Int, gainDb: Float) {
         lastPreEq[band] = gainDb
     }
 
-    fun markPostBandWritten(band: Int, gainDb: Float) {
-        lastPostEq[band] = gainDb
-    }
-
     val preEqKnown: Boolean get() = hasPreEqWritten
-    val postEqKnown: Boolean get() = hasPostEqWritten
 
     /** Input gain last written, or null when the engine may hold anything (fresh, or used by another app). */
     fun knownInputGainDb(channel: Int): Float? =
@@ -608,10 +604,8 @@ internal class DspDirtyTracker(
 /** The native calls [DynamicsFrameWriter] needs; every call is at least one Binder transaction per channel. */
 internal interface DynamicsPort {
     fun setInputGain(channel: Int, gainDb: Float)
-    fun setAllPreEq(gainsDb: FloatArray)
-    fun setPreEqBand(band: Int, gainDb: Float)
-    fun setAllPostEq(gainsDb: FloatArray)
-    fun setPostEqBand(band: Int, gainDb: Float)
+    fun setAllEq(gainsDb: FloatArray)
+    fun setEqBand(band: Int, gainDb: Float)
     fun setMbc(mbcMode: MbcMode, deEsserMode: DeEsserMode, nightMode: Boolean)
     fun setEnabled(enabled: Boolean)
 }
@@ -624,10 +618,9 @@ internal interface DynamicsPort {
  */
 internal class DynamicsFrameWriter(
     private val port: DynamicsPort,
-    private val preEqBandCount: Int,
-    private val postEqBandCount: Int = 10,
+    private val eqBandCount: Int,
 ) {
-    private val tracker = DspDirtyTracker(preEqBandCount, postEqBandCount)
+    private val tracker = DspDirtyTracker(eqBandCount, postEqBandCount = 0)
     private val invalidated = AtomicBoolean(false)
     private var lastSteadyWriteMs: Long? = null
 
@@ -649,12 +642,11 @@ internal class DynamicsFrameWriter(
             tracker.reset()
             lastSteadyWriteMs = null
         }
-        val pre = if (preEqBandCount == DspEffectController.HIGH_RES_PRE_EQ_BAND_COUNT) frame.preEq31Db else frame.preEqDb
-        val post = frame.postEqDb
+        val eq = if (eqBandCount == DspEffectController.HIGH_RES_PRE_EQ_BAND_COUNT) frame.outputEq31Db else frame.totalEqDb
         val (left, right) = DspEffectController.effectiveChannelInputGains(frame)
         val plan = tracker.evaluate(
-            preEq = pre,
-            postEq = post,
+            preEq = eq,
+            postEq = NO_BANDS,
             leftInputGainDb = left,
             rightInputGainDb = right,
             mbcMode = mbcMode,
@@ -674,18 +666,14 @@ internal class DynamicsFrameWriter(
         val lastWriteMs = lastSteadyWriteMs
         val mayWriteLevels = isRampActive || plan.writeEnabled || lastWriteMs == null ||
             nowMs - lastWriteMs >= STEADY_WRITE_INTERVAL_MS
-        val levelsDirty = plan.writePreEq || plan.writePostEq || plan.writeLeftInputGain || plan.writeRightInputGain
+        val levelsDirty = plan.writePreEq || plan.writeLeftInputGain || plan.writeRightInputGain
         if (levelsDirty && mayWriteLevels) {
             val gains = floatArrayOf(left, right)
             for (ch in gains.indices) {
                 val known = tracker.knownInputGainDb(ch)
                 if (known == null || gains[ch] < known) writeGain(ch, gains[ch])
             }
-            // Gain may move from one EQ stage to the other: all cuts first, then boosts.
-            writePreEq(pre, boosts = false)
-            writePostEq(post, boosts = false)
-            writePreEq(pre, boosts = true)
-            writePostEq(post, boosts = true)
+            writeEq(eq)
             for (ch in gains.indices) {
                 val known = tracker.knownInputGainDb(ch)
                 if (known != null && gains[ch] > known) writeGain(ch, gains[ch])
@@ -707,38 +695,28 @@ internal class DynamicsFrameWriter(
         if (channel == 0) tracker.markLeftInputGainWritten(gainDb) else tracker.markRightInputGainWritten(gainDb)
     }
 
-    private fun writePreEq(gains: FloatArray, boosts: Boolean) {
+    private fun writeEq(gains: FloatArray) {
         if (!tracker.preEqKnown) {
-            port.setAllPreEq(FloatArray(preEqBandCount) { sanitizeDb(gains.getOrElse(it) { 0f }) })
+            port.setAllEq(FloatArray(eqBandCount) { sanitizeDb(gains.getOrElse(it) { 0f }) })
             tracker.markPreEqWritten(gains)
             return
         }
-        for (i in 0 until preEqBandCount) {
-            val gain = sanitizeDb(gains.getOrElse(i) { 0f })
-            if (tracker.preBandDiffers(i, gain) && tracker.isPreBoost(i, gain) == boosts) {
-                port.setPreEqBand(i, gain)
-                tracker.markPreBandWritten(i, gain)
-            }
-        }
-    }
-
-    private fun writePostEq(gains: FloatArray, boosts: Boolean) {
-        if (!tracker.postEqKnown) {
-            port.setAllPostEq(FloatArray(postEqBandCount) { sanitizeDb(gains.getOrElse(it) { 0f }) })
-            tracker.markPostEqWritten(gains)
-            return
-        }
-        for (i in 0 until postEqBandCount) {
-            val gain = sanitizeDb(gains.getOrElse(i) { 0f })
-            if (tracker.postBandDiffers(i, gain) && tracker.isPostBoost(i, gain) == boosts) {
-                port.setPostEqBand(i, gain)
-                tracker.markPostBandWritten(i, gain)
+        // Cuts first, so overlapping bands never add up on the way.
+        for (boosts in BOOSTS_LAST) {
+            for (i in 0 until eqBandCount) {
+                val gain = sanitizeDb(gains.getOrElse(i) { 0f })
+                if (tracker.preBandDiffers(i, gain) && tracker.isPreBoost(i, gain) == boosts) {
+                    port.setEqBand(i, gain)
+                    tracker.markPreBandWritten(i, gain)
+                }
             }
         }
     }
 
     internal companion object {
         const val STEADY_WRITE_INTERVAL_MS = 250L
+        private val NO_BANDS = FloatArray(0)
+        private val BOOSTS_LAST = booleanArrayOf(false, true)
     }
 }
 
@@ -839,7 +817,7 @@ object AndroidDspBackendFactory : DspBackendFactory {
 
     private const val EFFECT_PRIORITY = 0
     private const val CHANNEL_COUNT = 2
-    private const val POST_EQ_BAND_COUNT = 10
+    private const val PRE_STAGE_BAND_COUNT = 10
     private const val DE_ESSER_BAND_INDEX = 3
 
     // Upper band edges centered geometrically around ISO_FREQUENCIES_HZ (31..16000 Hz)
@@ -1019,8 +997,8 @@ object AndroidDspBackendFactory : DspBackendFactory {
         preEqBandCount: Int,
         mbcBandCount: Int,
     ): DspSessionHandle {
-        val preCutoffs = when (preEqBandCount) {
-            DspEffectController.HIGH_RES_PRE_EQ_BAND_COUNT -> PleasureProfiles.ISO_31_UPPER_CUTOFFS_HZ
+        val eqCutoffs = when (preEqBandCount) {
+            DspEffectController.HIGH_RES_PRE_EQ_BAND_COUNT -> EqCompensator.BAND_CUTOFFS_HZ
             DspEffectController.STANDARD_PRE_EQ_BAND_COUNT -> EQ_UPPER_CUTOFFS_HZ
             else -> throw IllegalArgumentException("Unsupported PreEQ band count: $preEqBandCount")
         }
@@ -1030,8 +1008,10 @@ object AndroidDspBackendFactory : DspBackendFactory {
             else -> throw IllegalArgumentException("Unsupported MBC band count: $mbcBandCount")
         }
 
-        val preEq = createIsoEqStage(preCutoffs)
-        val postEq = createIsoEqStage(EQ_UPPER_CUTOFFS_HZ)
+        // The curve runs after the compressor: the compressor then reacts to the music, not to our boosts.
+        // The unused pre stage stays in the architecture because effect vendors are tested with it.
+        val preEq = createIsoEqStage(EQ_UPPER_CUTOFFS_HZ)
+        val postEq = createIsoEqStage(eqCutoffs)
         val mbcBands = createMbcBands(MbcMode.OFF, DeEsserMode.OFF, mbcBandCount, mbcCutoffs)
         val mbc = DynamicsProcessing.Mbc(true, false, mbcBandCount).apply {
             for (i in 0 until mbcBandCount) {
@@ -1053,11 +1033,11 @@ object AndroidDspBackendFactory : DspBackendFactory {
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
             CHANNEL_COUNT,
             true,
-            preEqBandCount,
+            PRE_STAGE_BAND_COUNT,
             true,
             mbcBandCount,
             true,
-            POST_EQ_BAND_COUNT,
+            preEqBandCount,
             true,
         )
             .setPreferredFrameDuration(FRAME_DURATION_MS)
@@ -1082,9 +1062,8 @@ object AndroidDspBackendFactory : DspBackendFactory {
                 sessionId = sessionId,
                 preEqBandCount = preEqBandCount,
                 mbcBandCount = mbcBandCount,
-                preCutoffsHz = preCutoffs,
-                preEq = preEq,
-                postEq = postEq,
+                eqCutoffsHz = eqCutoffs,
+                eq = postEq,
                 mbc = mbc,
                 mbcBands = mbcBands,
             )
@@ -1187,22 +1166,16 @@ object AndroidDspBackendFactory : DspBackendFactory {
         override val sessionId: Int,
         override val preEqBandCount: Int,
         override val mbcBandCount: Int,
-        preCutoffsHz: FloatArray,
-        private val preEq: DynamicsProcessing.Eq,
-        private val postEq: DynamicsProcessing.Eq,
+        eqCutoffsHz: FloatArray,
+        private val eq: DynamicsProcessing.Eq,
         private val mbc: DynamicsProcessing.Mbc,
         private val mbcBands: Array<DynamicsProcessing.MbcBand>,
     ) : DspSessionHandle, DynamicsPort {
 
         override val backend: DspBackend = DspBackend.DYNAMICS_PROCESSING
 
-        private val preBands = Array(preEqBandCount) { i ->
-            DynamicsProcessing.EqBand(true, preCutoffsHz[i], 0f)
-        }
-        private val postBands = Array(POST_EQ_BAND_COUNT) { i ->
-            DynamicsProcessing.EqBand(true, EQ_UPPER_CUTOFFS_HZ[i], 0f)
-        }
-        private val writer = DynamicsFrameWriter(this, preEqBandCount, POST_EQ_BAND_COUNT)
+        private val eqBands = Array(preEqBandCount) { i -> DynamicsProcessing.EqBand(true, eqCutoffsHz[i], 0f) }
+        private val writer = DynamicsFrameWriter(this, preEqBandCount)
         @Volatile
         private var controlGranted: Boolean = true
         @Volatile
@@ -1261,30 +1234,17 @@ object AndroidDspBackendFactory : DspBackendFactory {
 
         override fun setInputGain(channel: Int, gainDb: Float) = dp.setInputGainbyChannel(channel, gainDb)
 
-        override fun setAllPreEq(gainsDb: FloatArray) {
-            for (i in preBands.indices) {
-                preBands[i].gain = gainsDb[i]
-                preEq.setBand(i, preBands[i])
+        override fun setAllEq(gainsDb: FloatArray) {
+            for (i in eqBands.indices) {
+                eqBands[i].gain = gainsDb[i]
+                eq.setBand(i, eqBands[i])
             }
-            dp.setPreEqAllChannelsTo(preEq)
+            dp.setPostEqAllChannelsTo(eq)
         }
 
-        override fun setPreEqBand(band: Int, gainDb: Float) {
-            preBands[band].gain = gainDb
-            dp.setPreEqBandAllChannelsTo(band, preBands[band])
-        }
-
-        override fun setAllPostEq(gainsDb: FloatArray) {
-            for (i in postBands.indices) {
-                postBands[i].gain = gainsDb[i]
-                postEq.setBand(i, postBands[i])
-            }
-            dp.setPostEqAllChannelsTo(postEq)
-        }
-
-        override fun setPostEqBand(band: Int, gainDb: Float) {
-            postBands[band].gain = gainDb
-            dp.setPostEqBandAllChannelsTo(band, postBands[band])
+        override fun setEqBand(band: Int, gainDb: Float) {
+            eqBands[band].gain = gainDb
+            dp.setPostEqBandAllChannelsTo(band, eqBands[band])
         }
 
         override fun setMbc(mbcMode: MbcMode, deEsserMode: DeEsserMode, nightMode: Boolean) {

@@ -1,12 +1,14 @@
 # Tını
 
-Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 6.0.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
+Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 6.1.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
 
-- **Çal:** on bant, on tel. Teller müzikle titreşir, açık renkli mandal senin ayarın, renkli çentik o an uygulanan kazançtır. Beş karakter: Canlı, Gövde, Hava, Keçe, Söz. Otopilot parçayı dinleyip karakteri seçer.
-- **Akort:** teller, ön kazanç ve cızırtı koruması, parametrik EQ, kulak kalibrasyonu, ton ve sıkıştırma, kör A/B testi, uyku zamanlayıcısı.
-- **Ayar:** kulaklık profilleri (AutoEQ), izinler, uygulama kuralları, geçmiş, yedek ve tanılama raporu.
+- **Ses:** uygulanan frekans eğrisi ve canlı spektrum, beş ses profili (Dengeli, Bas, Detay, Yumuşak, Vokal), otopilot, bas ve tiz.
+- **Ekolayzer:** on bant, ön kazanç ve cızırtı koruması, parametrik ekolayzer, kulak kalibrasyonu, ton, sıkıştırma, kör test, uyku zamanlayıcısı.
+- **Ayarlar:** kulaklık profilleri (AutoEQ), izinler, uygulama kuralları, son çalınanlar, yedek ve rapor.
 
-Ses hattı: 31 bant ön EQ, 5 bant sıkıştırma, 10 bant son EQ (Android `DynamicsProcessing`), desteklenmeyen cihazda sistem ekolayzeri. Ses kaydı yapılmaz; `RECORD_AUDIO` yalnız çalan sesin spektrumunu okumak içindir.
+**Otopilot** şarkının uzun süreli ses dengesini ölçer, iyi kaydedilmiş müziğin dengesiyle karşılaştırır ve yalnız farkı düzeltir (-4 ile +3,5 dB arası, yavaşça).
+
+**Ses hattı:** ön kazanç, 5 bant sıkıştırma, 31 bant ekolayzer (Android `DynamicsProcessing`). `EqCompensator`, Android motorunun bastaki bulanıklığını önceden düzeltir: simülasyonda 250 Hz altındaki ortalama hata 1,4 dB'den 0,3 dB'ye iner. Desteklenmeyen cihazda sistem ekolayzeri kullanılır. Ses kaydı yapılmaz; `RECORD_AUDIO` yalnız çalan sesi ölçmek içindir.
 
 Ekran görüntüleri: `testDebugUnitTest --tests *ScreenshotTest`, çıktı `app/build/screens`.
 

@@ -37,6 +37,7 @@ import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.LiveAudioTelemetry
+import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
@@ -546,6 +547,14 @@ class OrbitAudioService : Service() {
                             earCalibrationEnabled = state.settings.earCalibrationEnabled,
                             earCalibrationGains31Db = state.settings.earCalibrationGains31Db,
                             lossyBluetoothGuard = lossyBtGuard,
+                            waveform = if (state.settings.autoProfileEnabled && fftBytes != null) {
+                                visualizerController.captureWaveform()
+                            } else {
+                                null
+                            },
+                            autopilotKeepsMode = state.modeSource == ModeResolutionSource.MANUAL_OVERRIDE ||
+                                state.modeSource == ModeResolutionSource.PINNED_TRACK ||
+                                state.modeSource == ModeResolutionSource.APP_RULE,
                         )
 
                         val autoDecision = frame.autoProfileDecision
