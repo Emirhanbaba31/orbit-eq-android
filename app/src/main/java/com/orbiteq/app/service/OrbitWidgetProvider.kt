@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import com.orbiteq.app.MainActivity
 import com.orbiteq.app.R
@@ -159,8 +160,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             val effectiveBypass = manuallyBypassed || autoBypassed
 
             val accent = NotificationColorUtils.withFullAlpha(state.settings.effectiveAccentColor)
-            val onAccent = NotificationColorUtils.contrastingContentColor(accent)
-            val accentTextOnDark = NotificationColorUtils.readableOnDark(accent)
+            val accentOnSlab = NotificationColorUtils.readableOnDark(accent, NotificationColorUtils.SLAB_TOP)
             val useGradient = NotificationLogic.useHueGradient(state.settings.colorMode)
             val modeLabel = context.getString(NotificationLogic.modeNameRes(state.activeMode))
 
@@ -172,6 +172,12 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                     statusColor = NotificationColorUtils.TEXT_SECONDARY
                 }
 
+                // A blind test must not be decided by a look at the widget.
+                hideBypassHint -> {
+                    statusText = context.getString(R.string.widget_status_active)
+                    statusColor = accentOnSlab
+                }
+
                 effectiveBypass -> {
                     statusText = context.getString(R.string.widget_status_bypassed)
                     statusColor = NotificationColorUtils.WARNING_COLOR
@@ -179,17 +185,17 @@ class OrbitWidgetProvider : AppWidgetProvider() {
 
                 telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED -> {
                     statusText = context.getString(R.string.widget_status_live_fft)
-                    statusColor = accentTextOnDark
+                    statusColor = accentOnSlab
                 }
 
                 telemetry.engineStatus == EngineStatus.PROFILE_FALLBACK -> {
                     statusText = context.getString(R.string.widget_status_fallback)
-                    statusColor = accentTextOnDark
+                    statusColor = accentOnSlab
                 }
 
                 else -> {
                     statusText = context.getString(R.string.widget_status_active)
-                    statusColor = accentTextOnDark
+                    statusColor = accentOnSlab
                 }
             }
 
@@ -213,8 +219,8 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             )
             val curveBitmap = EqCurveBitmap.render(
                 curve31Db = displayCurve,
-                widthDp = 280f,
-                heightDp = 44f,
+                widthDp = 320f,
+                heightDp = 56f,
                 density = context.resources.displayMetrics.density,
                 accentColor = accent,
                 useHueGradient = useGradient,
@@ -257,9 +263,8 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 flags = pendingFlags,
             )
 
-            val powerBgColor = if (powerOn) accent else NotificationColorUtils.SURFACE_INACTIVE
-            val powerIconColor = if (powerOn) onAccent else NotificationColorUtils.TEXT_PRIMARY
-            val brandIconColor = if (powerOn && !effectiveBypass) accentTextOnDark else NotificationColorUtils.TEXT_SECONDARY
+            val powerIconColor = if (powerOn) accentOnSlab else NotificationColorUtils.TEXT_SECONDARY
+            val brandIconColor = if (powerOn && !effectiveBypass) accentOnSlab else NotificationColorUtils.TEXT_SECONDARY
             val abLabel = context.getString(
                 if (autoBypassed && !manuallyBypassed) {
                     R.string.widget_btn_ab_auto
@@ -267,11 +272,10 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                     R.string.widget_btn_ab
                 },
             )
-            val abBgColor = if (effectiveBypass) NotificationColorUtils.WARNING_COLOR else NotificationColorUtils.SURFACE_INACTIVE
-            val abTextColor = when {
-                effectiveBypass -> NotificationColorUtils.contrastingContentColor(abBgColor)
-                powerOn -> NotificationColorUtils.TEXT_PRIMARY
-                else -> NotificationColorUtils.TEXT_SECONDARY
+            val abTextColor = if (effectiveBypass) {
+                NotificationColorUtils.WARNING_COLOR
+            } else {
+                NotificationColorUtils.TEXT_SECONDARY
             }
 
             return RemoteViews(context.packageName, R.layout.widget_orbit_eq).apply {
@@ -283,14 +287,21 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 setTextColor(R.id.widget_status_text, statusColor)
                 setTextViewText(R.id.widget_track_or_device, subtitleText)
 
-                setInt(R.id.widget_power_bg, "setColorFilter", powerBgColor)
+                setImageViewResource(R.id.widget_power_bg, R.drawable.bg_sand_power_slab)
+                setViewVisibility(R.id.widget_power_ring, if (powerOn) View.VISIBLE else View.GONE)
+                setInt(R.id.widget_power_ring, "setColorFilter", accentOnSlab)
                 setInt(R.id.widget_power_icon, "setColorFilter", powerIconColor)
                 setContentDescription(R.id.btn_widget_power, context.getString(R.string.widget_cd_power))
 
                 setImageViewBitmap(R.id.widget_curve_image, curveBitmap)
                 setContentDescription(R.id.widget_curve_image, context.getString(R.string.notif_cd_curve))
 
-                setInt(R.id.widget_bypass_bg, "setColorFilter", abBgColor)
+                setImageViewResource(
+                    R.id.widget_bypass_bg,
+                    if (effectiveBypass) R.drawable.bg_sand_chip_active else R.drawable.bg_sand_chip_inactive,
+                )
+                setViewVisibility(R.id.widget_bypass_line, if (effectiveBypass) View.VISIBLE else View.GONE)
+                setInt(R.id.widget_bypass_line, "setColorFilter", NotificationColorUtils.WARNING_COLOR)
                 setTextViewText(R.id.btn_widget_bypass, abLabel)
                 setTextColor(R.id.btn_widget_bypass, abTextColor)
                 setContentDescription(
@@ -301,7 +312,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                     ),
                 )
 
-                setInt(R.id.widget_next_mode_bg, "setColorFilter", NotificationColorUtils.SURFACE_INACTIVE)
+                setImageViewResource(R.id.widget_next_mode_bg, R.drawable.bg_sand_chip_active)
                 setTextViewText(R.id.btn_widget_next_mode, context.getString(R.string.widget_btn_next_mode))
                 setTextColor(R.id.btn_widget_next_mode, NotificationColorUtils.TEXT_PRIMARY)
                 setContentDescription(R.id.btn_widget_next_mode, context.getString(R.string.widget_cd_next_mode))

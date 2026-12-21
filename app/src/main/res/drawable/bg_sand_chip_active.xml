@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Base dark edge so the rim reads clearly on any backdrop -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#141312" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+    <!-- Top 17% white highlight, bottom 60% black shadow -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#00000000"
+                android:centerY="0.5"
+                android:endColor="#99000000"
+                android:startColor="#2BFFFFFF"
+                android:type="linear" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+    <!-- Warm dark metal slab face -->
+    <item
+        android:bottom="1dp"
+        android:left="0.5dp"
+        android:right="0.5dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#262522"
+                android:centerY="0.46"
+                android:endColor="#1D1C1A"
+                android:startColor="#35342F"
+                android:type="linear" />
+            <corners android:radius="9dp" />
+        </shape>
+    </item>
+</layer-list>

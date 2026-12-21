@@ -19,7 +19,7 @@ import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.ColorMode
-import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
+import com.orbiteq.app.model.accentColorOrDefault
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
@@ -278,7 +278,7 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 manualTrimsDb = HistoryCodec.decodeTrims(prefs[Keys.MANUAL_TRIMS_JSON]),
                 themeMode = parseEnumOrDefault(prefs[Keys.THEME_MODE], OrbitThemeMode.DEEP_SPACE_HUD),
                 colorMode = parseEnumOrDefault(prefs[Keys.COLOR_MODE], ColorMode.SOLID),
-                accentColor = prefs[Keys.ACCENT_COLOR] ?: DEFAULT_ACCENT_COLOR,
+                accentColor = accentColorOrDefault(prefs[Keys.ACCENT_COLOR]),
                 sessionMode = parseEnumOrDefault(prefs[Keys.SESSION_MODE], SessionAttachmentMode.AUTO),
                 q30TipDismissed = prefs[Keys.Q30_TIP_DISMISSED] ?: false,
                 appRules = appRules,

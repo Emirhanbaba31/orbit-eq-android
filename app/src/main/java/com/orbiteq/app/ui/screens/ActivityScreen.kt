@@ -1,7 +1,8 @@
 package com.orbiteq.app.ui.screens
 
-import com.orbiteq.app.ui.components.SceneWindow
-import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.rise
+import com.orbiteq.app.ui.sand.SandPlace
+import com.orbiteq.app.ui.sand.SandWindow
 import com.orbiteq.app.ui.components.PageMargin
 import com.orbiteq.app.ui.components.FoldSection
 import com.orbiteq.app.model.ColorMode
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +55,7 @@ import com.orbiteq.app.dsp.CatalogHeadphoneEntry
 import com.orbiteq.app.dsp.OnlineAutoEqEntry
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
+import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.DspBackend
 import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.EphemeralBypassOverride
@@ -62,7 +66,7 @@ import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.SessionAttachmentMode
 import com.orbiteq.app.ui.OrbitPermissionState
 import com.orbiteq.app.ui.OrbitStatusChip
-import com.orbiteq.app.ui.PageTitle
+import com.orbiteq.app.ui.PageHeader
 import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.ReadoutPair
 import com.orbiteq.app.ui.components.SectionCard
@@ -72,8 +76,13 @@ import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** Place of the headphones in the list below. */
+private const val HEADPHONE_ITEM = 2
+
+/** The headphones, the colour of the sand, and everything that is set once. */
 @Composable
 fun ActivityScreen(
     uiState: OrbitUiState,
@@ -117,6 +126,9 @@ fun ActivityScreen(
     val layoutDirection = LocalLayoutDirection.current
     var editingRulePkg by rememberSaveable { mutableStateOf<String?>(null) }
     var showAutoEqImportDialog by rememberSaveable { mutableStateOf(false) }
+    var headphonesOpen by rememberSaveable { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     val sortedRules = remember(uiState.settings.appRules, uiState.nowPlaying.packageName) {
         val activePkg = uiState.nowPlaying.packageName?.trim()?.lowercase(Locale.ROOT)
@@ -148,8 +160,8 @@ fun ActivityScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 720.dp),
+            .widthIn(max = 720.dp)
+            .fillMaxSize(),
     ) {
         AnimatedVisibility(visible = hasBanner) {
             if (lastBannerMessage.isNotBlank()) {
@@ -173,6 +185,7 @@ fun ActivityScreen(
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("activity_list"),
+            state = list,
             contentPadding = PaddingValues(
                 start = startPad,
                 end = endPad,
@@ -181,13 +194,27 @@ fun ActivityScreen(
             ),
         ) {
             item(key = "scene") {
-                SceneWindow(SceneView.SETTINGS, stringResource(R.string.color_preview_cd)) {
-                    PageTitle(stringResource(R.string.nav_activity), Modifier.padding(horizontal = PageMargin))
+                SandWindow(SandPlace.HEADPHONES, stringResource(R.string.headphones_cd)) {
+                    PageHeader(
+                        title = resolveOutputDeviceName(uiState.connectedDevice),
+                        subtitle = listOf(outputKind(uiState.connectedDevice), headphoneProfileName(uiState)).joinToString(" · "),
+                        modifier = Modifier.padding(horizontal = PageMargin),
+                    ) {
+                        TonalButton(
+                            text = stringResource(R.string.headphone_change_btn),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                headphonesOpen = true
+                                scope.launch { list.animateScrollToItem(HEADPHONE_ITEM) }
+                            },
+                        )
+                    }
                 }
             }
 
             item(key = "colors") {
                 ColorSection(
+                    modifier = Modifier.rise(0),
                     mode = uiState.settings.colorMode,
                     accentColor = uiState.settings.effectiveAccentColor,
                     onColorsChange = { mode, color ->
@@ -200,6 +227,9 @@ fun ActivityScreen(
             item(key = "q30_headphone_compensation") {
                 HeadphoneCompensationCard(
                     uiState = uiState,
+                    modifier = Modifier.rise(1),
+                    open = headphonesOpen,
+                    onOpenChange = { headphonesOpen = it },
                     onSelectProfile = { profile ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onHeadphoneProfileChange(profile)
@@ -378,6 +408,11 @@ fun ActivityScreen(
 }
 
 @Composable
+private fun outputKind(device: ConnectedOutputDevice): String = stringResource(
+    if (device.isBluetooth) R.string.output_bluetooth else if (device.isSpeaker) R.string.output_speaker else R.string.output_wired,
+)
+
+@Composable
 private fun StatusFeedbackBanner(
     message: String,
     onDismiss: () -> Unit,
@@ -435,8 +470,9 @@ private fun LiveEngineTelemetryCard(
     }
     val effectiveStatus = when {
         !uiState.settings.powerEnabled -> EngineStatus.IDLE
-        !hideBypassIndicators && effectiveBypass -> EngineStatus.BYPASSED
-        hideBypassIndicators && telemetry.engineStatus == EngineStatus.BYPASSED -> EngineStatus.PROFILE_FALLBACK
+        // In a blind test both sides have to read the same.
+        hideBypassIndicators -> if (telemetry.engineStatus == EngineStatus.IDLE) EngineStatus.IDLE else EngineStatus.PROFILE_FALLBACK
+        effectiveBypass -> EngineStatus.BYPASSED
         else -> telemetry.engineStatus
     }
 

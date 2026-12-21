@@ -2,6 +2,7 @@ package com.orbiteq.app.data
 
 import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
+import com.orbiteq.app.model.accentColorOrDefault
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.dsp.AutoEqCatalog
 import com.orbiteq.app.model.AutopilotTaste
@@ -235,7 +236,7 @@ object OrbitBackupCodec {
                 ),
                 manualTrimsDb = decodeClampedTrims(settingsObj.optJSONArray("manualTrimsDb")),
                 colorMode = parseEnumOrDefault(settingsObj.opt("colorMode") as? String, ColorMode.SOLID),
-                accentColor = (settingsObj.opt("accentColor") as? Number)?.toInt() ?: DEFAULT_ACCENT_COLOR,
+                accentColor = accentColorOrDefault((settingsObj.opt("accentColor") as? Number)?.toInt()),
                 themeMode = parseEnumOrDefault(
                     settingsObj.opt("themeMode") as? String,
                     OrbitThemeMode.DEEP_SPACE_HUD,

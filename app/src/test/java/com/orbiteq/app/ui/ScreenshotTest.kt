@@ -1,19 +1,5 @@
 package com.orbiteq.app.ui
 
-import com.orbiteq.app.ui.theme.ColorChoice
-import com.orbiteq.app.ui.components.SceneView
-import com.orbiteq.app.ui.components.FoxFace
-import com.orbiteq.app.ui.components.LandscapeScene
-import com.orbiteq.app.ui.components.LocalScene
-import com.orbiteq.app.ui.theme.LiveColorState
-import com.orbiteq.app.ui.theme.LocalLiveColor
-import com.orbiteq.app.ui.components.SceneHost
-import com.orbiteq.app.model.ColorMode
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -23,16 +9,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
+import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.DspBackend
@@ -42,9 +36,14 @@ import com.orbiteq.app.model.NowPlayingInfo
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.ui.sand.LocalSandStage
+import com.orbiteq.app.ui.sand.SandHost
+import com.orbiteq.app.ui.sand.SandPlace
 import com.orbiteq.app.ui.screens.ActivityScreen
+import com.orbiteq.app.ui.screens.AutopilotScreen
 import com.orbiteq.app.ui.screens.MixerScreen
 import com.orbiteq.app.ui.screens.StudioScreen
+import com.orbiteq.app.ui.theme.ColorChoice
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.OrbitTheme
 import org.junit.Rule
@@ -66,11 +65,23 @@ class ScreenshotTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun shoot(name: String, view: SceneView, state: OrbitUiState, pages: List<Int>, choice: ColorChoice = ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D)), taps: List<String> = emptyList(), content: @Composable () -> Unit) {
+    private fun shoot(
+        name: String,
+        place: SandPlace,
+        state: OrbitUiState,
+        pages: List<Int>,
+        choice: ColorChoice = ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D)),
+        taps: List<String> = emptyList(),
+        content: @Composable () -> Unit,
+    ) {
         rule.setContent {
             CompositionLocalProvider(LocalReducedMotion provides true) {
                 OrbitTheme(colorChoice = choice) {
-                    SceneHost(view, state, null, null, Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) { content() }
+                    SandHost(place, state, null, null, Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) {
+                        val stage = LocalSandStage.current
+                        SideEffect { stage?.failed = true }
+                        content()
+                    }
                 }
             }
         }
@@ -133,45 +144,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun setup() = shoot("setup", SceneView.SETTINGS, playing(PleasureMode.ECLIPSE), listOf(0, 1)) {
-        ActivityScreen(
-            uiState = playing(PleasureMode.ECLIPSE),
-            permissionState = OrbitPermissionState(),
-            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
-            onHeadphoneProfileChange = {},
-            onDismissQ30Tip = {},
-            onSessionModeChange = {},
-            onSetAppRule = {},
-            onRemoveAppRule = {},
-            onTogglePinTrack = { _, _, _ -> },
-            onRequestRecordAudio = {},
-            onOpenNotificationListenerSettings = {},
-            onRequestPostNotifications = {},
-            onRequestBatteryOptimizationExemption = {},
-        )
-    }
-
-    @Test
-    fun setupOpen() = shoot("setupopen", SceneView.SETTINGS, playing(PleasureMode.ECLIPSE), listOf(2, 4), taps = listOf("fold_headphones", "fold_permissions", "fold_engine"), choice = ColorChoice(ColorMode.RGB, Color.White)) {
-        ActivityScreen(
-            uiState = playing(PleasureMode.ECLIPSE),
-            permissionState = OrbitPermissionState(),
-            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
-            onHeadphoneProfileChange = {},
-            onDismissQ30Tip = {},
-            onSessionModeChange = {},
-            onSetAppRule = {},
-            onRemoveAppRule = {},
-            onTogglePinTrack = { _, _, _ -> },
-            onRequestRecordAudio = {},
-            onOpenNotificationListenerSettings = {},
-            onRequestPostNotifications = {},
-            onRequestBatteryOptimizationExemption = {},
-        )
-    }
-
-    @Test
-    fun play() = shoot("play", SceneView.HOME, playing(PleasureMode.GRAVITY), listOf(0, 4)) {
+    fun studio() = shoot("studio", SandPlace.PLATE, playing(PleasureMode.GRAVITY), listOf(0, 4)) {
         StudioScreen(
             uiState = playing(PleasureMode.GRAVITY),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -186,67 +159,61 @@ class ScreenshotTest {
         )
     }
 
-    /** The whole page while a song breaks loose: the wave on its way, then the peak. The DJ itself needs a GPU and is missing here. */
     @Test
-    fun wildHome() {
-        rule.mainClock.autoAdvance = false
-        val state = playing(PleasureMode.GRAVITY)
-        val choice = ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D))
-        lateinit var scene: LandscapeScene
-        lateinit var live: LiveColorState
-        rule.setContent {
-            OrbitTheme(colorChoice = choice) {
-                SceneHost(SceneView.HOME, state, null, null, Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) {
-                    scene = checkNotNull(LocalScene.current)
-                    live = LocalLiveColor.current
-                    Box(Modifier.fillMaxSize()) {
-                        StudioScreen(
-                            uiState = state,
-                            contentPadding = PaddingValues(top = 36.dp, bottom = 86.dp),
-                            onTogglePower = {},
-                            onToggleBypass = {},
-                            onSelectMode = {},
-                            onSaveForActiveApp = {},
-                            onIntensityChange = {},
-                            onBassMacroChange = {},
-                            onAirMacroChange = {},
-                            onDynamicLoudnessChange = {},
-                        )
-                        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { AppNavBar(OrbitTab.STUDIO) {} }
-                    }
-                }
-            }
-        }
-        rule.mainClock.advanceTimeBy(1500)
-        val bytes = File("src/main/assets/kitsune/face.bin").readBytes()
-        var nanos = 1_000_000_000_000L
-        fun play(db: Float, seconds: Float, until: () -> Boolean = { false }) = rule.runOnUiThread {
-            scene.fox = FoxFace(bytes)
-            for (i in 0 until (seconds * 60).toInt()) {
-                if (until()) break
-                nanos += 16_666_667L
-                scene.setShow(true, db, "a")
-                scene.step(1f / 60f, live, choice.mode, nanos)
-            }
-        }
-        fun paint(name: String) {
-            rule.mainClock.advanceTimeByFrame()
-            rule.runOnUiThread {
-                val view = rule.activity.window.decorView
-                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
-                File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
-        }
-        play(-18f, 25f)
-        play(-9f, 12f) { scene.show.wild && scene.show.wave > 0.25f }
-        org.junit.Assert.assertTrue(scene.show.wild)
-        paint("wild-wave")
-        play(-9f, 6f)
-        paint("wild-peak")
+    fun autopilot() = shoot("autopilot", SandPlace.FOX, playing(PleasureMode.GRAVITY), listOf(0, 2)) {
+        AutopilotScreen(
+            uiState = playing(PleasureMode.GRAVITY),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
+        )
     }
 
     @Test
-    fun tune() = shoot("tune", SceneView.EQUALIZER, playing(PleasureMode.HORIZON), listOf(0, 1), ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
+    fun activity() = shoot("activity", SandPlace.HEADPHONES, playing(PleasureMode.ECLIPSE), listOf(0, 1)) {
+        ActivityScreen(
+            uiState = playing(PleasureMode.ECLIPSE),
+            permissionState = OrbitPermissionState(),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
+            onHeadphoneProfileChange = {},
+            onDismissQ30Tip = {},
+            onSessionModeChange = {},
+            onSetAppRule = {},
+            onRemoveAppRule = {},
+            onTogglePinTrack = { _, _, _ -> },
+            onRequestRecordAudio = {},
+            onOpenNotificationListenerSettings = {},
+            onRequestPostNotifications = {},
+            onRequestBatteryOptimizationExemption = {},
+        )
+    }
+
+    @Test
+    fun activityOpen() = shoot(
+        "activityopen",
+        SandPlace.HEADPHONES,
+        playing(PleasureMode.ECLIPSE),
+        listOf(2, 4),
+        taps = listOf("fold_headphones", "fold_permissions", "fold_engine"),
+        choice = ColorChoice(ColorMode.RGB, Color.White),
+    ) {
+        ActivityScreen(
+            uiState = playing(PleasureMode.ECLIPSE),
+            permissionState = OrbitPermissionState(),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
+            onHeadphoneProfileChange = {},
+            onDismissQ30Tip = {},
+            onSessionModeChange = {},
+            onSetAppRule = {},
+            onRemoveAppRule = {},
+            onTogglePinTrack = { _, _, _ -> },
+            onRequestRecordAudio = {},
+            onOpenNotificationListenerSettings = {},
+            onRequestPostNotifications = {},
+            onRequestBatteryOptimizationExemption = {},
+        )
+    }
+
+    @Test
+    fun mixer() = shoot("mixer", SandPlace.GLASS, playing(PleasureMode.HORIZON), listOf(0, 1), ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
         MixerScreen(
             uiState = playing(PleasureMode.HORIZON),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -256,7 +223,6 @@ class ScreenshotTest {
             onSubsonicFilterChange = {},
             onTrueHeadroomChange = {},
             onChannelBalanceChange = {},
-            onResponseSpeedChange = {},
             onSavePreset = {},
             onApplyPreset = {},
             onDeletePreset = {},
@@ -264,7 +230,14 @@ class ScreenshotTest {
     }
 
     @Test
-    fun tuneTools() = shoot("tools", SceneView.EQUALIZER, playing(PleasureMode.HORIZON), listOf(1, 3), taps = listOf("mixer_tab_tools"), choice = ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
+    fun mixerTools() = shoot(
+        "tools",
+        SandPlace.GLASS,
+        playing(PleasureMode.HORIZON),
+        listOf(1, 3),
+        taps = listOf("mixer_tab_tools"),
+        choice = ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D)),
+    ) {
         MixerScreen(
             uiState = playing(PleasureMode.HORIZON),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -274,7 +247,6 @@ class ScreenshotTest {
             onSubsonicFilterChange = {},
             onTrueHeadroomChange = {},
             onChannelBalanceChange = {},
-            onResponseSpeedChange = {},
             onSavePreset = {},
             onApplyPreset = {},
             onDeletePreset = {},
@@ -282,7 +254,14 @@ class ScreenshotTest {
     }
 
     @Test
-    fun tuneTone() = shoot("tone", SceneView.EQUALIZER, playing(PleasureMode.HORIZON), listOf(1, 3), taps = listOf("mixer_tab_tone"), choice = ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
+    fun mixerTone() = shoot(
+        "tone",
+        SandPlace.GLASS,
+        playing(PleasureMode.HORIZON),
+        listOf(1, 3),
+        taps = listOf("mixer_tab_tone"),
+        choice = ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D)),
+    ) {
         MixerScreen(
             uiState = playing(PleasureMode.HORIZON),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -292,7 +271,6 @@ class ScreenshotTest {
             onSubsonicFilterChange = {},
             onTrueHeadroomChange = {},
             onChannelBalanceChange = {},
-            onResponseSpeedChange = {},
             onSavePreset = {},
             onApplyPreset = {},
             onDeletePreset = {},
@@ -302,9 +280,9 @@ class ScreenshotTest {
     /** A small phone, nothing playing, with the navigation in place. */
     @Test
     @Config(qualifiers = "tr-w360dp-h640dp-xhdpi")
-    fun smallHome() {
+    fun smallStudio() {
         val silent = OrbitUiState(settings = OrbitSettings(powerEnabled = true, manualTrimsDb = List(10) { if (it == 6) 3f else 0f }))
-        shoot("smallHome", SceneView.HOME, silent, listOf(0)) {
+        shoot("smallStudio", SandPlace.PLATE, silent, listOf(0)) {
             Box(Modifier.fillMaxSize()) {
                 StudioScreen(
                     uiState = silent,
@@ -318,7 +296,7 @@ class ScreenshotTest {
                     onAirMacroChange = {},
                     onDynamicLoudnessChange = {},
                 )
-                Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { AppNavBar(OrbitTab.STUDIO) {} }
+                Box(Modifier.align(Alignment.BottomCenter)) { AppNavBar(OrbitTab.STUDIO) {} }
             }
         }
     }
@@ -326,9 +304,9 @@ class ScreenshotTest {
     /** A small phone, nothing playing, with the navigation in place. */
     @Test
     @Config(qualifiers = "tr-w360dp-h640dp-xhdpi")
-    fun smallTune() {
+    fun smallMixer() {
         val silent = OrbitUiState(settings = OrbitSettings(powerEnabled = true, manualTrimsDb = List(10) { if (it == 6) 3f else 0f }))
-        shoot("smallTune", SceneView.EQUALIZER, silent, listOf(0)) {
+        shoot("smallMixer", SandPlace.GLASS, silent, listOf(0)) {
             Box(Modifier.fillMaxSize()) {
                 MixerScreen(
                     uiState = silent,
@@ -339,12 +317,35 @@ class ScreenshotTest {
                     onSubsonicFilterChange = {},
                     onTrueHeadroomChange = {},
                     onChannelBalanceChange = {},
-                    onResponseSpeedChange = {},
                     onSavePreset = {},
                     onApplyPreset = {},
                     onDeletePreset = {},
                 )
-                Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { AppNavBar(OrbitTab.MIXER) {} }
+                Box(Modifier.align(Alignment.BottomCenter)) { AppNavBar(OrbitTab.MIXER) {} }
+            }
+        }
+    }
+
+    /** A tablet in landscape with the navigation in place. */
+    @Test
+    @Config(qualifiers = "tr-w1280dp-h800dp-mdpi")
+    fun tabletStudio() {
+        val state = playing(PleasureMode.GRAVITY)
+        shoot("tabletStudio", SandPlace.PLATE, state, listOf(0)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                StudioScreen(
+                    uiState = state,
+                    contentPadding = PaddingValues(top = 36.dp, bottom = 86.dp),
+                    onTogglePower = {},
+                    onToggleBypass = {},
+                    onSelectMode = {},
+                    onSaveForActiveApp = {},
+                    onIntensityChange = {},
+                    onBassMacroChange = {},
+                    onAirMacroChange = {},
+                    onDynamicLoudnessChange = {},
+                )
+                Box(Modifier.align(Alignment.BottomCenter)) { AppNavBar(OrbitTab.STUDIO) {} }
             }
         }
     }

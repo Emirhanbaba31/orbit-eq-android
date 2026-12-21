@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tını - kum</title>
+<style>
+@font-face{font-family:A;font-weight:100 900;font-stretch:62% 125%;src:url(data:font/ttf;base64,@@FONT@@)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+:root{--ac:#e9b36a;--ln:rgba(255,255,255,.075);--d:#a3a19c;--w:#f4f1ea;--sand:none;
+ --slab:linear-gradient(180deg,#35342f 0,#262522 46%,#1d1c1a 100%);--rim:inset 0 1px 0 rgba(255,255,255,.17),inset 0 -1px 0 rgba(0,0,0,.6),0 3px 7px rgba(0,0,0,.7);
+ --cut:inset 0 2px 4px #000,inset 0 0 0 1px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.12);
+ --puck:radial-gradient(circle at 50% 50%,#bdb9b0 0 9%,#6d6a64 10% 13%,transparent 14%),conic-gradient(from 20deg,#f3f0e9,#8d8a83 12%,#d9d6ce 24%,#77746e 38%,#efece5 52%,#8a8780 64%,#cfccc4 78%,#7b7872 90%,#f3f0e9)}
+body{background:#23221f;color:var(--w);font:400 15px/1.4 A,sans-serif;font-variant-numeric:tabular-nums;display:grid;justify-content:center;align-content:center;min-height:100vh;padding:14px 0;gap:12px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--ac);outline-offset:3px;border-radius:8px}
+#out{display:flex;gap:18px;justify-content:center;font-size:13px;color:#c9c6be}#out button,#out label{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#77746c;cursor:pointer}
+#ph{width:412px;height:892px;background:#000;border-radius:46px;overflow:hidden;position:relative;user-select:none}
+#gl{position:absolute;left:0;top:0;width:412px;height:720px}
+.pg{position:absolute;inset:0 0 76px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;opacity:0;visibility:hidden;transition:opacity .22s,visibility .22s}.pg::-webkit-scrollbar{display:none}
+.pg.on{opacity:1;visibility:visible;transition:opacity .4s .18s}
+.pg .bd>*{transform:translateY(26px);opacity:0}.pg.on .bd>*{transform:none;opacity:1;transition:transform .6s cubic-bezier(.2,1,.3,1),opacity .45s;transition-delay:calc(var(--i,0)*50ms + 160ms)}
+.sp{position:relative}.bd{background:linear-gradient(transparent,#000 34px);padding-bottom:30px}
+.hd{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:38px 22px 0;z-index:2}
+.t1{font-size:21px;font-weight:640;font-stretch:118%;letter-spacing:-.01em;line-height:1.2}.t2{font-weight:620;font-stretch:112%}.s{font-size:13px;color:var(--d)}
+.r{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:0 22px}
+.slab{background:var(--slab);box-shadow:var(--rim);border-radius:13px;min-height:48px;padding:0 18px;font-weight:600;font-stretch:108%;display:inline-flex;align-items:center;justify-content:center;transition:transform .12s,filter .12s;white-space:nowrap}.slab:active{transform:translateY(1.5px) scale(.985);filter:brightness(.82)}
+#pw{width:50px;height:50px;border-radius:50%;padding:0;position:relative}#pw svg{position:relative}#pw::after{content:"";position:absolute;inset:5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.1)}#pw.on svg{color:var(--ac)}#pw svg{color:#7d7a74;transition:color .25s}
+.sg{display:flex;background:#0b0b0a;box-shadow:var(--cut);border-radius:15px;padding:4px;position:relative}.sg button{height:42px;padding:0 14px;flex:1;text-align:center;font-weight:560;font-size:14px;color:var(--d);position:relative;white-space:nowrap;transition:color .2s}.sg .on{color:#fff}.sg i{position:absolute;top:4px;bottom:4px;left:0;border-radius:11px;background:var(--slab);box-shadow:var(--rim);transition:transform .42s cubic-bezier(.3,1.35,.5,1),width .3s}
+.sg i::after{content:"";position:absolute;left:12px;right:12px;bottom:5px;height:2.5px;border-radius:2px;background:var(--sand) center/auto}
+.sw{width:62px;height:34px;border-radius:17px;background:#090908;box-shadow:var(--cut);position:relative;flex:none;overflow:hidden}.sw::before{content:"";position:absolute;inset:3px;border-radius:14px;background:var(--sand) center/auto;transform:translateX(-58px);transition:transform .42s cubic-bezier(.25,1,.4,1);box-shadow:inset 0 3px 4px rgba(0,0,0,.45)}.sw::after{content:"";position:absolute;left:3px;top:3px;width:28px;height:28px;border-radius:50%;background:var(--puck);box-shadow:0 2px 5px #000,inset 0 0 0 1px rgba(0,0,0,.45);transition:transform .42s cubic-bezier(.3,1.3,.5,1)}.sw.on::before{transform:translateX(-12px)}.sw.on::after{transform:translateX(28px) rotate(240deg)}
+.rw{min-height:64px;border-bottom:1px solid var(--ln);margin:0 22px;width:368px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.st{padding:12px 22px 14px;border-bottom:1px solid var(--ln);display:grid;gap:9px}
+.th{display:flex;padding:0 14px}.th button{flex:1;display:grid;justify-items:center;gap:6px;padding:8px 0 6px;font-size:13px;color:var(--d);transition:color .2s}.th canvas{transition:transform .45s cubic-bezier(.3,1.4,.5,1);border-radius:10px;box-shadow:var(--rim)}.th .on{color:#fff;font-weight:620}.th .on canvas{transform:translateY(-5px) scale(1.09)}
+.qk{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:0 22px}.qk .slab{padding:0;font-size:13.5px;font-weight:540;font-stretch:100%}.qk .on{color:var(--ac)}
+.ac>div{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,1,.3,1)}.ac.open>div{grid-template-rows:1fr}.ac>div>div{overflow:hidden}.ac .l{display:flex;justify-content:space-between;align-items:center;min-height:48px;width:368px;margin:0 22px;font-size:14px;color:#d9d6ce}.rw svg{transition:transform .3s;opacity:.6;flex:none}.ac.open .rw svg{transform:rotate(90deg)}.ac.open .rw{border-color:transparent}
+.sl canvas{touch-action:pan-y;cursor:grab;display:block}.sl{padding-top:16px}
+#eq{height:512px;touch-action:none;cursor:crosshair}#eqo{position:absolute;left:0;top:0}
+nav{position:absolute;left:0;right:0;bottom:0;height:76px;background:linear-gradient(#191816,#100f0e);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);display:flex;padding-bottom:4px}nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12px;color:#928f88;transition:color .25s}nav svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}nav .on{color:#fff;font-weight:600}
+nav i{position:absolute;top:0;left:0;width:44px;height:3px;margin-left:29.5px;border-radius:0 0 3px 3px;background:var(--sand) center/auto;transition:transform .5s cubic-bezier(.2,1,.3,1)}
+#say{transition:opacity .2s}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="ph"><canvas id="gl"></canvas>
+
+<div class="pg on" id="g0"><div class="sp" id="look" style="height:462px"><div class="hd"><div><div class="t1" id="song">Gece Yolu</div><div class="s">Örnek Sanatçı</div></div><button class="slab" id="pw" aria-label="Aç kapat"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 3v8M6 6.2a7 7 0 1 0 10 0"/></svg></button></div></div>
+<div class="bd"><div class="r" style="padding-top:8px"><div><div class="t1" id="pn1"></div><div class="s" id="pn2"></div></div><div class="sg" id="ab" style="flex:none"></div></div>
+<div class="th" id="th" style="padding-top:14px"></div>
+<div class="sl" data-k="int" data-l="Yoğunluk"></div><div class="sl" data-k="bod" data-l="Gövde"></div><div class="sl" data-k="air" data-l="Hava"></div>
+<div style="padding-top:26px"><div class="r t2" style="padding-bottom:12px">Hızlı sesler</div><div class="qk" id="qk"></div></div>
+<button class="rw" style="margin-top:14px"><span>Kulaklık testi</span><span class="s">Sol, sağ, bas, tiz</span></button></div></div>
+
+<div class="pg" id="g1"><div class="sp" id="eq"><div class="hd" style="pointer-events:none"><div><div class="t1">Ekolayzer</div><div class="s">Parmağınla çiz</div></div><button id="rs" class="slab" style="pointer-events:auto">Düzle</button></div><canvas id="eqo"></canvas></div>
+<div class="bd"><div style="padding:6px 22px 0"><div class="sg" id="tb"></div></div><div id="pn" style="padding-top:8px"></div></div></div>
+
+<div class="pg" id="g2"><div class="sp" id="dj" style="height:530px"><div class="hd"><div><div class="t1">Otopilot</div><div class="s" id="say">Dengede tutuyor</div></div><button class="sw on" id="au" aria-label="Otopilot"></button></div></div>
+<div class="bd"><div class="sl" data-k="a0" data-l="Bas"></div><div class="sl" data-k="a1" data-l="Vokal"></div><div class="sl" data-k="a2" data-l="Tiz"></div>
+<div class="st" style="margin-top:14px"><span>Tepki hızı</span><div class="sg" data-o="Sakin|Normal|Hızlı" data-s="1"></div></div><div class="rw"><span>Şarkıya göre profil seç</span><button class="sw on" aria-label="Şarkıya göre profil seç"></button></div><button class="rw"><span>Neden böyle duyuluyor?</span><svg width="8" height="14" fill="none" stroke="#fff" stroke-width="1.6"><path d="M1 1l6 6-6 6"/></svg></button></div></div>
+
+<div class="pg" id="g3"><div class="sp" id="orb" style="height:400px"><div class="hd"><div><div class="t1">Soundcore Q30</div><div class="s">Bluetooth, düzeltme açık</div></div><button class="slab">Değiştir</button></div></div>
+<div class="bd"><div class="r t2" style="padding-bottom:10px">Kum rengi</div><div style="padding:0 22px"><div class="sg" id="cm"></div></div><div class="sl" data-k="hue" data-l="Renk"></div><div class="sl" data-k="sat" data-l="Canlılık"></div><div id="acc" style="padding-top:14px"></div></div></div>
+<nav id="nv"></nav></div>
+<div id="out"><button id="xs">Şarkıyı coştur</button><button id="xp">Müziği durdur</button><button id="xn">Yeni şarkı</button><label>Kendi şarkını aç<input type="file" accept="audio/*" id="xf" hidden></label></div>
+<script type="text/plain" id="kbin">@@FOX@@</script>
+<script>
+@@JS@@
+</script></body></html>

@@ -373,4 +373,11 @@ class OrbitModelsTest {
         assertEquals(-6.0f, overClamped[0], 0.0001f)
         assertEquals(6.0f, overClamped[30], 0.0001f)
     }
+
+    @Test
+    fun theFormerDefaultColourBecomesSandButAChosenOneStays() {
+        assertEquals(DEFAULT_ACCENT_COLOR, accentColorOrDefault(null))
+        assertEquals(DEFAULT_ACCENT_COLOR, accentColorOrDefault(0xFFFF8A3D.toInt()))
+        assertEquals(0xFF3366FF.toInt(), accentColorOrDefault(0xFF3366FF.toInt()))
+    }
 }

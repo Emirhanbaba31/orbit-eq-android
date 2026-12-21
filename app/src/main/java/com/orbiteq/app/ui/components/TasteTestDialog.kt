@@ -1,18 +1,16 @@
 package com.orbiteq.app.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,10 +25,20 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AbSlot
@@ -39,7 +47,6 @@ import com.orbiteq.app.dsp.TasteTuner
 import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.TasteProbe
 import com.orbiteq.app.ui.formatSignedDbWithUnit
-import com.orbiteq.app.ui.screens.LabelledValue
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 
 /** Plays pairs of sounds over the user's own music and learns from the answers which balance they like. */
@@ -103,15 +110,11 @@ fun TasteTestDialog(
         },
         confirmButton = {
             if (result != null) {
-                Button(
+                MainButton(
+                    text = stringResource(R.string.taste_test_save),
                     onClick = { onSave(result) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("taste_test_save"),
-                    shape = ControlShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primaryAccent,
-                        contentColor = colors.onPrimaryAccent,
-                    ),
-                ) { Text(stringResource(R.string.taste_test_save)) }
+                    modifier = Modifier.testTag("taste_test_save"),
+                )
             } else if (round >= ENOUGH_ANSWERS) {
                 TonalButton(
                     text = stringResource(R.string.taste_test_finish),
@@ -160,14 +163,32 @@ private fun TasteQuestion(
         style = MaterialTheme.typography.bodySmall,
         color = colors.textSecondary,
     )
-    LinearProgressIndicator(
-        progress = { round / TasteTuner.ROUNDS.toFloat() },
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.primaryAccent,
-        trackColor = colors.gridMajor,
-        gapSize = 0.dp,
-        drawStopIndicator = {},
-    )
+    val paint = rememberSandPaint()
+    val bar = remember { Path() }
+    val progress = (round / TasteTuner.ROUNDS.toFloat()).coerceIn(0f, 1f)
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) },
+    ) {
+        val corner = size.height / 2f
+        cut(corner)
+        val fillW = size.width * progress
+        if (fillW > 0f) {
+            bar.rewind()
+            bar.addRoundRect(
+                RoundRect(
+                    Rect(Offset.Zero, Size(fillW, size.height)),
+                    CornerRadius(minOf(corner, fillW / 2f)),
+                ),
+            )
+            clipPath(bar) {
+                with(paint) { sand(Offset.Zero, Size(fillW, size.height)) }
+            }
+        }
+        cutEdge(corner)
+    }
     Text(
         stringResource(R.string.taste_test_round_fmt, round + 1, TasteTuner.ROUNDS),
         style = MaterialTheme.typography.labelMedium,

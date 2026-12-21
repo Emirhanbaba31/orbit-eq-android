@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.orbiteq.app.model.ColorMode
+import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
 import kotlin.math.abs
 
 /** The user's colour choice, resolved for a black background. */
@@ -20,6 +21,9 @@ data class ColorChoice(val mode: ColorMode, val accent: Color) {
 
     /** The chosen colour, lightened just enough to be read as text or a thin line on black. */
     val readable: Color = readableOnBlack(accent)
+
+    /** For words: 4.5:1 also on the lightest part of a slab. */
+    val onMetal: Color = readableOnBlack(accent, 0.33f)
 
     /**
      * Colour of the picture at frequency position [u] (0 bass, 1 treble).
@@ -51,7 +55,7 @@ data class ColorChoice(val mode: ColorMode, val accent: Color) {
             ColorMode.RGB -> phase
             ColorMode.REACTIVE -> dominant * REACTIVE_SPREAD
         } - 19f / 360f
-        val saturation = if (mode == ColorMode.SOLID) (hsv[1] / 0.7f).coerceAtMost(1f) else 1f
+        val saturation = if (mode == ColorMode.SOLID) (hsv[1] / 0.5f).coerceAtMost(1f) else 1f
         return WildColors(
             deep = readableOnBlack(hue(turns, 0.74f * saturation, 0.50f), 0.045f),
             bright = readableOnBlack(hue(turns, 0.84f * saturation)),
@@ -140,5 +144,5 @@ class LiveColorState {
     var preview by mutableStateOf<ColorChoice?>(null)
 }
 
-val LocalColorChoice = staticCompositionLocalOf { ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D)) }
+val LocalColorChoice = staticCompositionLocalOf { ColorChoice(ColorMode.SOLID, Color(DEFAULT_ACCENT_COLOR)) }
 val LocalLiveColor = staticCompositionLocalOf { LiveColorState() }

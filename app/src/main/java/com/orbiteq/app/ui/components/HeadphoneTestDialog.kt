@@ -1,22 +1,21 @@
 package com.orbiteq.app.ui.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,13 +28,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,7 +129,7 @@ fun HeadphoneTestDialog(
                     } else {
                         stringResource(R.string.tool_test_idle_badge)
                     },
-                    accentColor = if (testState.isPlaying) colors.primaryAccent else colors.textMuted,
+                    accentColor = if (testState.isPlaying) colors.textPrimary else colors.textMuted,
                 )
             }
         },
@@ -153,7 +160,7 @@ fun HeadphoneTestDialog(
                                 fontSize = MaterialTheme.typography.titleMedium.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = if (testState.isPlaying) colors.primaryAccent else colors.textSecondary,
+                            color = if (testState.isPlaying) colors.textPrimary else colors.textSecondary,
                         )
                         if (showTrimAction) {
                             Text(
@@ -165,18 +172,30 @@ fun HeadphoneTestDialog(
                     }
 
                     if (isSweepMode && testState.isPlaying) {
-                        Box(
+                        val paint = rememberSandPaint()
+                        val bar = remember { Path() }
+                        val progress = testState.sweepProgress.coerceIn(0.02f, 1f)
+                        Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(3.dp)
-                                .background(colors.gridMajor),
+                                .height(6.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(testState.sweepProgress.coerceIn(0.02f, 1f))
-                                    .background(colors.primaryAccent),
-                            )
+                            val corner = size.height / 2f
+                            cut(corner)
+                            val fillW = size.width * progress
+                            if (fillW > 0f) {
+                                bar.rewind()
+                                bar.addRoundRect(
+                                    RoundRect(
+                                        Rect(Offset.Zero, Size(fillW, size.height)),
+                                        CornerRadius(minOf(corner, fillW / 2f)),
+                                    ),
+                                )
+                                clipPath(bar) {
+                                    with(paint) { sand(Offset.Zero, Size(fillW, size.height)) }
+                                }
+                            }
+                            cutEdge(corner)
                         }
                     }
 
@@ -196,7 +215,7 @@ fun HeadphoneTestDialog(
                         Text(
                             text = stringResource(R.string.tool_test_trimmed_feedback_fmt, band),
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.primaryAccent,
+                            color = colors.textPrimary,
                         )
                     }
                 }
@@ -208,20 +227,23 @@ fun HeadphoneTestDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    TestModeWord(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TestModeButton(
                         label = stringResource(R.string.tool_test_left),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.LEFT_CHANNEL,
                         onClick = { toggleTest(AudioTestMode.LEFT_CHANNEL, 440f) },
                         modifier = Modifier.weight(1f),
                     )
-                    TestModeWord(
+                    TestModeButton(
                         label = stringResource(R.string.tool_test_stereo),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.STEREO_TONE,
                         onClick = { toggleTest(AudioTestMode.STEREO_TONE, selectedProbeHz) },
                         modifier = Modifier.weight(1f),
                     )
-                    TestModeWord(
+                    TestModeButton(
                         label = stringResource(R.string.tool_test_right),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.RIGHT_CHANNEL,
                         onClick = { toggleTest(AudioTestMode.RIGHT_CHANNEL, 440f) },
@@ -234,21 +256,26 @@ fun HeadphoneTestDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    TestModeWord(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TestModeButton(
                         label = stringResource(R.string.tool_test_bass_sweep),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.BASS_SWEEP,
                         onClick = { toggleTest(AudioTestMode.BASS_SWEEP) },
                         modifier = Modifier.weight(1f),
+                        maxLines = 2,
                     )
-                    TestModeWord(
+                    TestModeButton(
                         label = stringResource(R.string.tool_test_full_sweep),
                         active = testState.isPlaying && testState.activeMode == AudioTestMode.FULL_SWEEP,
                         onClick = { toggleTest(AudioTestMode.FULL_SWEEP) },
                         modifier = Modifier.weight(1f),
+                        maxLines = 2,
                     )
                 }
-                TestModeWord(
+                TestModeButton(
                     label = stringResource(R.string.tool_test_pink_noise),
                     active = testState.isPlaying && testState.activeMode == AudioTestMode.PINK_NOISE,
                     onClick = { toggleTest(AudioTestMode.PINK_NOISE) },
@@ -262,45 +289,47 @@ fun HeadphoneTestDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted,
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    AudioTestWaveforms.QUICK_PROBE_FREQUENCIES_HZ.forEach { hz ->
-                        val hzFloat = hz.toFloat()
-                        val label = if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz"
-                        val active = testState.isPlaying &&
-                            testState.activeMode == AudioTestMode.STEREO_TONE &&
-                            testState.fixedFreqHz.roundToInt() == hz
-                        TestModeWord(
-                            label = label,
-                            active = active,
-                            onClick = {
-                                selectedProbeHz = hzFloat
-                                toggleTest(AudioTestMode.STEREO_TONE, hzFloat)
-                            },
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AudioTestWaveforms.QUICK_PROBE_FREQUENCIES_HZ.toList().chunked(3).forEach { rowFrequencies ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            rowFrequencies.forEach { hz ->
+                                val hzFloat = hz.toFloat()
+                                val label = if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz"
+                                val active = testState.isPlaying &&
+                                    testState.activeMode == AudioTestMode.STEREO_TONE &&
+                                    testState.fixedFreqHz.roundToInt() == hz
+                                TestModeButton(
+                                    label = label,
+                                    active = active,
+                                    onClick = {
+                                        selectedProbeHz = hzFloat
+                                        toggleTest(AudioTestMode.STEREO_TONE, hzFloat)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    useReadoutStyle = true,
+                                )
+                            }
+                            repeat(3 - rowFrequencies.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             if (testState.isPlaying) {
-                Button(
+                TonalButton(
+                    text = stringResource(R.string.tool_test_stop),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         player.stop()
                     },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = ControlShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.danger,
-                        contentColor = colors.onPrimaryAccent,
-                    ),
-                ) {
-                    Text(text = stringResource(R.string.tool_test_stop))
-                }
+                    color = colors.danger,
+                )
             }
         },
         dismissButton = {
@@ -317,36 +346,47 @@ fun HeadphoneTestDialog(
 }
 
 @Composable
-private fun TestModeWord(
+private fun TestModeButton(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    useReadoutStyle: Boolean = false,
 ) {
     val colors = LocalOrbitColors.current
+    val press = remember { MutableInteractionSource() }
+    val paint = rememberSandPaint()
+    val shape = remember { RoundedCornerShape(SlabCorner) }
+    val baseStyle = if (useReadoutStyle) {
+        ReadoutStyle.copy(
+            fontSize = MaterialTheme.typography.labelMedium.fontSize,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+        )
+    } else {
+        MaterialTheme.typography.labelLarge
+    }
     Box(
         modifier = modifier
+            .padding(vertical = 2.dp)
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .pressedSlab(SlabCorner, press)
+            .clip(shape)
+            .clickable(press, indication = null, role = Role.Button, onClick = onClick)
             .drawBehind {
-                drawLine(
-                    color = if (active) colors.primaryAccent else colors.gridMajor,
-                    start = Offset(0f, size.height - 2.dp.toPx()),
-                    end = Offset(size.width, size.height - 2.dp.toPx()),
-                    strokeWidth = if (active) 3.dp.toPx() else 1.dp.toPx(),
-                )
+                if (!active) return@drawBehind
+                val width = (size.width - 24.dp.toPx()).coerceIn(0f, 72.dp.toPx())
+                sandLine(paint, Offset((size.width - width) / 2f, size.height - 7.5.dp.toPx()), width)
             }
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = ReadoutStyle.copy(
-                fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = if (active) colors.primaryAccent else colors.textPrimary,
-            maxLines = 1,
+            style = baseStyle,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }

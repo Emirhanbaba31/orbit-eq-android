@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.StringRes
 import com.orbiteq.app.R
@@ -23,11 +24,13 @@ object NotificationColorUtils {
 
     const val BLACK: Int = 0xFF000000.toInt()
     const val WHITE: Int = 0xFFFFFFFF.toInt()
-    const val PANEL_DARK: Int = 0xFF26282C.toInt()
-    const val SURFACE_INACTIVE: Int = 0xFF34373C.toInt()
-    const val TEXT_PRIMARY: Int = 0xFFF2F3F5.toInt()
-    const val TEXT_SECONDARY: Int = 0xFFB8BDC5.toInt()
-    const val TEXT_CHIP_INACTIVE: Int = 0xFFE1E4E8.toInt()
+    const val PANEL_DARK: Int = 0xFF262522.toInt()
+    const val SLAB_TOP: Int = 0xFF35342F.toInt()
+    const val CHANNEL_DARK: Int = 0xFF0B0B0A.toInt()
+    const val SURFACE_INACTIVE: Int = 0xFF151412.toInt()
+    const val TEXT_PRIMARY: Int = 0xFFF4F1EA.toInt()
+    const val TEXT_SECONDARY: Int = 0xFFB5B2AB.toInt()
+    const val TEXT_CHIP_INACTIVE: Int = 0xFFB5B2AB.toInt()
     const val WARNING_COLOR: Int = 0xFFFF7A6E.toInt()
 
     fun withFullAlpha(argb: Int): Int = 0xFF000000.toInt() or (argb and 0x00FFFFFF)
@@ -396,17 +399,17 @@ data class NotificationActionIntents(
     val selectMode: Map<PleasureMode, PendingIntent>,
 )
 
-/** Builds the custom collapsed and expanded RemoteViews matching design-system/tini/denemeler/denemeler.html. */
+/** Builds the custom collapsed and expanded RemoteViews in the metal-and-sand design. */
 object OrbitNotificationRenderer {
 
-    private data class ChipIds(val bgId: Int, val textId: Int)
+    private data class ChipIds(val bgId: Int, val lineId: Int, val textId: Int)
 
     private val PROFILE_CHIPS: List<Pair<PleasureMode, ChipIds>> = listOf(
-        PleasureMode.NOVA to ChipIds(R.id.notif_mode_nova_bg, R.id.notif_mode_nova),
-        PleasureMode.GRAVITY to ChipIds(R.id.notif_mode_gravity_bg, R.id.notif_mode_gravity),
-        PleasureMode.HORIZON to ChipIds(R.id.notif_mode_horizon_bg, R.id.notif_mode_horizon),
-        PleasureMode.ECLIPSE to ChipIds(R.id.notif_mode_eclipse_bg, R.id.notif_mode_eclipse),
-        PleasureMode.COMMS to ChipIds(R.id.notif_mode_comms_bg, R.id.notif_mode_comms),
+        PleasureMode.NOVA to ChipIds(R.id.notif_mode_nova_bg, R.id.notif_mode_nova_line, R.id.notif_mode_nova),
+        PleasureMode.GRAVITY to ChipIds(R.id.notif_mode_gravity_bg, R.id.notif_mode_gravity_line, R.id.notif_mode_gravity),
+        PleasureMode.HORIZON to ChipIds(R.id.notif_mode_horizon_bg, R.id.notif_mode_horizon_line, R.id.notif_mode_horizon),
+        PleasureMode.ECLIPSE to ChipIds(R.id.notif_mode_eclipse_bg, R.id.notif_mode_eclipse_line, R.id.notif_mode_eclipse),
+        PleasureMode.COMMS to ChipIds(R.id.notif_mode_comms_bg, R.id.notif_mode_comms_line, R.id.notif_mode_comms),
     )
 
     fun buildStatusLine(
@@ -426,6 +429,8 @@ object OrbitNotificationRenderer {
                 context.getString(R.string.notif_state_bypassed_short)
             state.settings.autoProfileEnabled && tier == FgsTier.TIER2_PROFILE_ONLY ->
                 context.getString(R.string.notif_state_autopilot_standby)
+            // A blind test must not be decided by a look at the notification.
+            hideBypassHint -> context.getString(R.string.notif_state_live)
             state.settings.autoProfileEnabled && status == EngineStatus.AUTO_FFT_LOCKED ->
                 context.getString(
                     R.string.notif_autopilot_status_fmt,
@@ -454,6 +459,7 @@ object OrbitNotificationRenderer {
             context.getString(R.string.device_speaker_default)
         }
         val accent = NotificationColorUtils.withFullAlpha(state.settings.effectiveAccentColor)
+        val accentOnSlab = NotificationColorUtils.readableOnDark(accent, NotificationColorUtils.SLAB_TOP)
         val useGradient = NotificationLogic.useHueGradient(state.settings.colorMode)
         val displayCurve = NotificationLogic.curveForDisplay(
             activeMode = state.activeMode,
@@ -462,12 +468,7 @@ object OrbitNotificationRenderer {
             powerEnabled = state.settings.powerEnabled,
         )
         val showActivePower = state.settings.powerEnabled && (hideBypassHint || !effectiveBypass)
-        val powerBgColor = if (showActivePower) accent else NotificationColorUtils.SURFACE_INACTIVE
-        val powerIconColor = if (showActivePower) {
-            NotificationColorUtils.contrastingContentColor(powerBgColor)
-        } else {
-            NotificationColorUtils.TEXT_PRIMARY
-        }
+        val powerIconColor = if (showActivePower) accentOnSlab else NotificationColorUtils.TEXT_SECONDARY
 
         val miniBitmap = EqCurveBitmap.render(
             curve31Db = displayCurve,
@@ -482,7 +483,9 @@ object OrbitNotificationRenderer {
         )
 
         return RemoteViews(context.packageName, R.layout.notif_orbit_collapsed).apply {
-            setInt(R.id.notif_power_bg, "setColorFilter", powerBgColor)
+            setImageViewResource(R.id.notif_power_bg, R.drawable.bg_sand_power_slab)
+            setViewVisibility(R.id.notif_power_ring, if (showActivePower) View.VISIBLE else View.GONE)
+            setInt(R.id.notif_power_ring, "setColorFilter", accentOnSlab)
             setInt(R.id.notif_power_icon, "setColorFilter", powerIconColor)
             setContentDescription(R.id.notif_power_btn, context.getString(R.string.notif_cd_power_off))
             setOnClickPendingIntent(R.id.notif_power_btn, intents.powerOff)
@@ -520,8 +523,7 @@ object OrbitNotificationRenderer {
             hideBypassHint = hideBypassHint,
         )
         val accent = NotificationColorUtils.withFullAlpha(state.settings.effectiveAccentColor)
-        val onAccent = NotificationColorUtils.contrastingContentColor(accent)
-        val accentTextOnDark = NotificationColorUtils.readableOnDark(accent)
+        val accentOnSlab = NotificationColorUtils.readableOnDark(accent, NotificationColorUtils.SLAB_TOP)
         val useGradient = NotificationLogic.useHueGradient(state.settings.colorMode)
         val displayCurve = NotificationLogic.curveForDisplay(
             activeMode = state.activeMode,
@@ -530,8 +532,7 @@ object OrbitNotificationRenderer {
             powerEnabled = state.settings.powerEnabled,
         )
         val showActivePower = state.settings.powerEnabled && (hideBypassHint || !effectiveBypass)
-        val powerBgColor = if (showActivePower) accent else NotificationColorUtils.SURFACE_INACTIVE
-        val powerIconColor = if (showActivePower) onAccent else NotificationColorUtils.TEXT_PRIMARY
+        val powerIconColor = if (showActivePower) accentOnSlab else NotificationColorUtils.TEXT_SECONDARY
 
         val wideBitmap = EqCurveBitmap.render(
             curve31Db = displayCurve,
@@ -548,6 +549,7 @@ object OrbitNotificationRenderer {
 
         val bypassShownActive = !hideBypassHint && effectiveBypass
         val abLabel = context.getString(R.string.notif_action_bypass)
+        val autopilotActive = state.settings.autoProfileEnabled
         val autopilotLabel = context.getString(R.string.notif_action_autopilot)
         val crackleLabel = context.getString(R.string.crackle_heard_btn)
 
@@ -555,7 +557,9 @@ object OrbitNotificationRenderer {
             setTextViewText(R.id.notif_title, profileTitle)
             setTextViewText(R.id.notif_status, statusLine)
 
-            setInt(R.id.notif_power_bg, "setColorFilter", powerBgColor)
+            setImageViewResource(R.id.notif_power_bg, R.drawable.bg_sand_power_slab)
+            setViewVisibility(R.id.notif_power_ring, if (showActivePower) View.VISIBLE else View.GONE)
+            setInt(R.id.notif_power_ring, "setColorFilter", accentOnSlab)
             setInt(R.id.notif_power_icon, "setColorFilter", powerIconColor)
             setContentDescription(R.id.notif_power_btn, context.getString(R.string.notif_cd_power_off))
             setOnClickPendingIntent(R.id.notif_power_btn, intents.powerOff)
@@ -566,11 +570,17 @@ object OrbitNotificationRenderer {
             for ((mode, ids) in PROFILE_CHIPS) {
                 val label = context.getString(NotificationLogic.modeNameRes(mode))
                 val selected = mode == state.activeMode
-                val bgColor = if (selected) accent else NotificationColorUtils.SURFACE_INACTIVE
-                val textColor = if (selected) onAccent else NotificationColorUtils.TEXT_CHIP_INACTIVE
-                setInt(ids.bgId, "setColorFilter", bgColor)
+                setImageViewResource(
+                    ids.bgId,
+                    if (selected) R.drawable.bg_sand_chip_active else R.drawable.bg_sand_chip_inactive,
+                )
+                setViewVisibility(ids.lineId, if (selected) View.VISIBLE else View.GONE)
+                setInt(ids.lineId, "setColorFilter", accentOnSlab)
                 setTextViewText(ids.textId, label)
-                setTextColor(ids.textId, textColor)
+                setTextColor(
+                    ids.textId,
+                    if (selected) accentOnSlab else NotificationColorUtils.TEXT_SECONDARY,
+                )
                 val cd = context.getString(
                     if (selected) R.string.notif_cd_profile_selected_fmt else R.string.notif_cd_profile_fmt,
                     label,
@@ -579,10 +589,16 @@ object OrbitNotificationRenderer {
                 intents.selectMode[mode]?.let { setOnClickPendingIntent(ids.textId, it) }
             }
 
+            setImageViewResource(
+                R.id.notif_action_ab_bg,
+                if (bypassShownActive) R.drawable.bg_sand_chip_active else R.drawable.bg_sand_chip_inactive,
+            )
+            setViewVisibility(R.id.notif_action_ab_line, if (bypassShownActive) View.VISIBLE else View.GONE)
+            setInt(R.id.notif_action_ab_line, "setColorFilter", NotificationColorUtils.WARNING_COLOR)
             setTextViewText(R.id.notif_action_ab, abLabel)
             setTextColor(
                 R.id.notif_action_ab,
-                if (bypassShownActive) NotificationColorUtils.WARNING_COLOR else accentTextOnDark,
+                if (bypassShownActive) NotificationColorUtils.WARNING_COLOR else NotificationColorUtils.TEXT_SECONDARY,
             )
             setContentDescription(
                 R.id.notif_action_ab,
@@ -593,15 +609,21 @@ object OrbitNotificationRenderer {
             )
             setOnClickPendingIntent(R.id.notif_action_ab, intents.toggleBypass)
 
+            setImageViewResource(
+                R.id.notif_action_autopilot_bg,
+                if (autopilotActive) R.drawable.bg_sand_chip_active else R.drawable.bg_sand_chip_inactive,
+            )
+            setViewVisibility(R.id.notif_action_autopilot_line, if (autopilotActive) View.VISIBLE else View.GONE)
+            setInt(R.id.notif_action_autopilot_line, "setColorFilter", accentOnSlab)
             setTextViewText(R.id.notif_action_autopilot, autopilotLabel)
             setTextColor(
                 R.id.notif_action_autopilot,
-                if (state.settings.autoProfileEnabled) accentTextOnDark else NotificationColorUtils.TEXT_SECONDARY,
+                if (autopilotActive) accentOnSlab else NotificationColorUtils.TEXT_SECONDARY,
             )
             setContentDescription(
                 R.id.notif_action_autopilot,
                 context.getString(
-                    if (state.settings.autoProfileEnabled) {
+                    if (autopilotActive) {
                         R.string.notif_cd_toggle_on_fmt
                     } else {
                         R.string.notif_cd_toggle_off_fmt
@@ -611,8 +633,9 @@ object OrbitNotificationRenderer {
             )
             setOnClickPendingIntent(R.id.notif_action_autopilot, intents.toggleAutopilot)
 
+            setImageViewResource(R.id.notif_action_crackle_bg, R.drawable.bg_sand_chip_active)
             setTextViewText(R.id.notif_action_crackle, crackleLabel)
-            setTextColor(R.id.notif_action_crackle, accentTextOnDark)
+            setTextColor(R.id.notif_action_crackle, NotificationColorUtils.TEXT_PRIMARY)
             setContentDescription(R.id.notif_action_crackle, context.getString(R.string.notif_cd_crackle))
             setOnClickPendingIntent(R.id.notif_action_crackle, intents.reportCrackle)
         }

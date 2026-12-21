@@ -6,14 +6,11 @@
     <string name="nav_mixer">Equalizer</string>
     <string name="nav_activity">Settings</string>
 
-    <string name="now_playing_idle_title">Nothing playing</string>
     <string name="now_playing_idle_sub">Start a song in any music app</string>
     <string name="device_speaker_default">Phone Speaker</string>
     <string name="device_bluetooth_default">Bluetooth Audio</string>
     <string name="device_wired_default">Wired / USB Audio</string>
-    <string name="ab_bypass_label">A/B</string>
     <string name="ab_bypass_cd">Turn the effect off to compare</string>
-    <string name="ab_bypass_auto_label">Auto</string>
     <string name="ab_bypass_auto_cd">An app rule turned the effect off</string>
     <string name="power_toggle_cd">Turn Tını on or off</string>
     <string name="save_for_app_chip">Save for App</string>
@@ -53,7 +50,6 @@
     <string name="dsp_mbc_desc">Evens out loud and quiet parts</string>
     <string name="dsp_mbc_off">Off</string>
     <string name="dsp_speed_title">Adaptation speed</string>
-    <string name="dsp_speed_hint">How fast the equalizer follows the music</string>
     <string name="speed_chill">Slow</string>
     <string name="speed_balanced">Balanced</string>
     <string name="speed_reactive">Fast</string>
@@ -126,7 +122,6 @@
     <string name="notif_title_fmt">%1$s · %2$s</string>
     <string name="notif_state_live">live</string>
     <string name="notif_state_fallback">fixed profile</string>
-    <string name="notif_state_bypassed">effect off</string>
 
     <string name="spectral_balanced">Balanced</string>
     <string name="spectral_sub_heavy">Bass heavy</string>
@@ -135,13 +130,9 @@
     <string name="spectral_warm">Warm</string>
 
     <string name="studio_auto_bypass_notice">The effect is off for this app. Choose a profile to turn it on.</string>
-    <string name="mixer_fader_hint">The line is the applied sound, the numbers are yours. Double tap a point for zero.</string>
-    <string name="dsp_limiter_active">Active</string>
-    <string name="dsp_limiter_standby">Standby</string>
     <string name="preset_delete_cd">Delete preset</string>
     <string name="telemetry_sample_rate_label">Sample Rate</string>
     <string name="telemetry_output_label">Output Route</string>
-    <string name="q30_detected_badge">Q30 detected</string>
     <string name="rules_add_active_app_fmt">Add rule for %1$s</string>
     <string name="rules_edit_title_fmt">Rule · %1$s</string>
     <string name="rules_remove_action">Remove rule</string>
@@ -159,8 +150,6 @@
     <string name="widget_status_fallback">Fixed</string>
     <string name="widget_status_bypassed">Effect off</string>
     <string name="widget_status_active">Active</string>
-    <string name="widget_btn_power_on">On</string>
-    <string name="widget_btn_power_off">Off</string>
     <string name="widget_btn_ab">A/B</string>
     <string name="widget_btn_ab_auto">Auto</string>
     <string name="widget_btn_next_mode">Profile</string>
@@ -252,7 +241,6 @@
     <string name="autoeq_paste_helper">Supports AutoEQ/Wavelet GraphicEQ, CSV, and EqualizerAPO Parametric filters (PK, LS/LSC, HS/HSC).</string>
 
     <string name="hud_safe_dsp_badge">Safe engine</string>
-    <string name="hud_bt_safe_badge">BT safe</string>
     <string name="hud_sleep_chip_fmt">Sleep %1$s</string>
     <string name="dsp_safe_mode_title">Anti-Crackle Safe DSP</string>
     <string name="dsp_safe_mode_desc">Lighter engine with 2 dB more headroom. Turn on if crackle persists.</string>
@@ -316,13 +304,11 @@
     <string name="auto_profile_band_low_fmt">LOW %1$d%%</string>
     <string name="auto_profile_band_mid_fmt">MID %1$d%%</string>
     <string name="auto_profile_band_high_fmt">AIR %1$d%%</string>
-    <string name="auto_profile_param_tilt">Tilt</string>
     <string name="auto_profile_param_vocal">Vocal</string>
     <string name="auto_profile_param_sub">Bass</string>
     <string name="auto_profile_param_air">Treble</string>
     <string name="auto_profile_param_deess">De-ess</string>
     <string name="auto_profile_param_mbc">Compression</string>
-    <string name="auto_profile_mbc_pure">Off</string>
     <string name="auto_profile_cached_chip">known track</string>
     <string name="auto_profile_taste_label">Sound preference</string>
     <string name="auto_taste_reference">Natural</string>
@@ -353,8 +339,6 @@
     <string name="song_dynamics_sub">Calm parts step back, the chorus arrives at full strength</string>
 
     <string name="hud_bt_codec_aac_badge">AAC/SBC guard</string>
-    <string name="hud_bt_codec_ldac_badge">LDAC</string>
-    <string name="hud_bt_codec_ble_badge">BLE LC3</string>
     <string name="precision_section_title">Advanced</string>
     <string name="precision_peq_title">Parametric equalizer</string>
     <string name="precision_peq_desc">Adjusts a specific frequency precisely</string>
@@ -465,7 +449,7 @@
     <string name="crackle_heard_btn">I heard a crackle</string>
     <string name="crackle_heard_done">Noted, and the level was lowered by 1 dB. If it continues, share the report from Settings.</string>
     <string name="graph_cd">Applied frequency response and live spectrum</string>
-    <string name="macro_autopilot_note">Autopilot is setting bass and treble. Change them with the sound preference above.</string>
+    <string name="macro_autopilot_note">The autopilot sets bass and treble right now. Change the taste on the Autopilot page.</string>
     <string name="color_mode_solid">Single</string>
     <string name="color_mode_rgb">RGB</string>
     <string name="color_mode_reactive">Music</string>
@@ -473,7 +457,6 @@
     <string name="color_mode_reactive_desc">Bass is red, mids green, treble violet. Whatever gets louder shines.</string>
     <string name="color_hue">Hue</string>
     <string name="color_saturation">Saturation</string>
-    <string name="color_preview_cd">Colour preview</string>
     <string name="notif_profile_title_fmt">%1$s profile</string>
     <string name="notif_autopilot_status_fmt">Autopilot: bass %1$s dB, treble %2$s dB</string>
     <string name="notif_action_autopilot">Autopilot</string>
@@ -499,4 +482,16 @@
     <string name="dj_vocal_up">Bringing vocals forward</string>
     <string name="dj_treble_down">Softening treble</string>
     <string name="dj_treble_up">Turning treble up</string>
+    <string name="plate_cd">Sand on a metal plate that takes shape with the music</string>
+    <string name="fox_cd">Nine-tailed fox DJ made of sand</string>
+    <string name="headphones_cd">Headphones made of sand</string>
+    <string name="ab_original">Original</string>
+    <string name="eq_draw_hint">Draw it with your finger</string>
+    <string name="percent_fmt">%1$d%%</string>
+    <string name="color_section_title">Sand colour</string>
+    <string name="headphone_change_btn">Change</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_speaker">Speaker</string>
+    <string name="output_wired">Wired</string>
+    <string name="blind_ab_hint">Can you really hear the difference?</string>
 </resources>

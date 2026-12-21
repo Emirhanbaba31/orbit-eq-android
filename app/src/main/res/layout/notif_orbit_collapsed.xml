@@ -23,7 +23,16 @@
             android:layout_height="36dp"
             android:layout_gravity="center"
             android:importantForAccessibility="no"
-            android:src="@drawable/bg_notif_circle_mask" />
+            android:src="@drawable/bg_sand_power_slab" />
+
+        <ImageView
+            android:id="@+id/notif_power_ring"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/bg_sand_power_ring_mask"
+            android:visibility="gone" />
 
         <ImageView
             android:id="@+id/notif_power_icon"
@@ -50,7 +59,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/mode_nova_name"
-            android:textColor="#F2F3F5"
+            android:textColor="#F4F1EA"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -63,7 +72,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/device_speaker_default"
-            android:textColor="#B8BDC5"
+            android:textColor="#B5B2AB"
             android:textSize="11sp" />
     </LinearLayout>
 

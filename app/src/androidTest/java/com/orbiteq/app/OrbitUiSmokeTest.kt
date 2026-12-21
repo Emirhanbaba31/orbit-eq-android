@@ -77,7 +77,6 @@ class OrbitUiSmokeTest {
                     onSubsonicFilterChange = { latestSubsonic = it },
                     onTrueHeadroomChange = { latestTrueHeadroom = it },
                     onChannelBalanceChange = { latestBalance = it },
-                    onResponseSpeedChange = {},
                     onSavePreset = {},
                     onApplyPreset = {},
                     onDeletePreset = {},
@@ -284,7 +283,6 @@ class OrbitUiSmokeTest {
                     onDeEsserModeChange = { latestDeEsser = it },
                     onLoudnessMatchedBypassChange = { latestLoudnessMatched = it },
                     onChannelBalanceChange = {},
-                    onResponseSpeedChange = {},
                     onSavePreset = {},
                     onApplyPreset = {},
                     onDeletePreset = {},
@@ -373,13 +371,13 @@ class OrbitUiSmokeTest {
         composeRule.onNodeWithText(importAutoEqBtn).performClick()
 
         composeRule.onNodeWithTag("catalog_search_input").performTextInput("Moondrop")
-        composeRule.onNodeWithText("Moondrop Chu II (Harman)").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Sony WH-1000XM5 (Harman)").assertDoesNotExist()
+        composeRule.onNodeWithText("Moondrop Chu II").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sony WH-1000XM5").assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription(str(R.string.autoeq_catalog_clear_search_cd)).performClick()
         composeRule.onNodeWithTag("catalog_cat_q30").performScrollTo().performClick()
         composeRule.onNodeWithTag("catalog_entry_catalog_soundcore_q30").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Moondrop Chu II (Harman)").assertDoesNotExist()
+        composeRule.onNodeWithText("Moondrop Chu II").assertDoesNotExist()
 
         composeRule.onNodeWithTag("catalog_cat_all").performScrollTo().performClick()
         composeRule.onNodeWithTag("catalog_search_input").performTextInput("Q30")

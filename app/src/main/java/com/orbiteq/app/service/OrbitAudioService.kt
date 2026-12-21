@@ -1390,7 +1390,16 @@ class OrbitAudioService : Service() {
         fun startForegroundFull(context: Context) {
             val intent = Intent(context, OrbitAudioService::class.java)
                 .setAction(ACTION_START_FOREGROUND_FULL)
-            ContextCompat.startForegroundService(context, intent)
+            startSafely(context, intent)
+        }
+
+        /** Android may refuse a start while the screen is being locked or a call comes in; that must not end the app. */
+        private fun startSafely(context: Context, intent: Intent) {
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: RuntimeException) {
+                DspEventLog.record("SERVICE start refused: ${e.javaClass.simpleName}")
+            }
         }
 
         fun startBackgroundSafe(
@@ -1423,7 +1432,7 @@ class OrbitAudioService : Service() {
         fun promoteToFull(context: Context) {
             val intent = Intent(context, OrbitAudioService::class.java)
                 .setAction(ACTION_PROMOTE_TO_FULL)
-            ContextCompat.startForegroundService(context, intent)
+            startSafely(context, intent)
         }
 
         fun stopEngine(context: Context) {

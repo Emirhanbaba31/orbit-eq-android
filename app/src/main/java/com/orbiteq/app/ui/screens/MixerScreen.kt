@@ -1,10 +1,12 @@
 package com.orbiteq.app.ui.screens
 
-import com.orbiteq.app.ui.components.SceneWindow
-import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.MainButton
+import com.orbiteq.app.ui.components.rise
+import com.orbiteq.app.ui.sand.LocalSand
+import com.orbiteq.app.ui.sand.SandEqualizer
+import com.orbiteq.app.ui.sand.SandPlace
+import com.orbiteq.app.ui.sand.SandWindow
 import com.orbiteq.app.ui.components.PageMargin
-import com.orbiteq.app.ui.components.EqHandles
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +24,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,10 +61,9 @@ import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitUiState
-import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.UserParametricBand
 import com.orbiteq.app.ui.OrbitStatusChip
-import com.orbiteq.app.ui.PageTitle
+import com.orbiteq.app.ui.PageHeader
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.EarCalibrationDialog
@@ -83,6 +82,8 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.orbiteq.app.ui.components.SlabCorner
 
 private const val BALANCE_CENTER_SNAP_EPSILON = 0.04f
 private const val BALANCE_STEP_DIVISOR = 50f
@@ -122,7 +123,6 @@ fun MixerScreen(
     onDeEsserModeChange: (DeEsserMode) -> Unit = {},
     onLoudnessMatchedBypassChange: (Boolean) -> Unit = {},
     onChannelBalanceChange: (Float) -> Unit,
-    onResponseSpeedChange: (ResponseSpeed) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit = {},
     onNudgeBandTrim: (Int, Float) -> Unit = { _, _ -> },
     onBtCodecModeChange: (BluetoothCodecMode) -> Unit = {},
@@ -143,6 +143,7 @@ fun MixerScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
+    val sand = LocalSand.current
     var tab by rememberSaveable { mutableStateOf(MixerTab.PROTECTION) }
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
     var showHeadphoneTestDialog by rememberSaveable { mutableStateOf(false) }
@@ -161,8 +162,8 @@ fun MixerScreen(
 
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
             .widthIn(max = 720.dp)
+            .fillMaxSize()
             .testTag("mixer_list"),
         contentPadding = PaddingValues(
             start = contentPadding.calculateStartPadding(layoutDirection) + PageMargin,
@@ -172,18 +173,19 @@ fun MixerScreen(
         ),
     ) {
         item(key = "scene") {
-            SceneWindow(SceneView.EQUALIZER, stringResource(R.string.graph_cd)) {
-                EqHandles(uiState.settings.manualTrimsDb, onBandTrimChange)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
-                    verticalAlignment = Alignment.CenterVertically,
+            SandWindow(SandPlace.GLASS, stringResource(R.string.graph_cd)) {
+                SandEqualizer(uiState.settings.manualTrimsDb, onBandTrimChange)
+                PageHeader(
+                    title = stringResource(R.string.nav_mixer),
+                    subtitle = stringResource(R.string.eq_draw_hint),
+                    modifier = Modifier.padding(horizontal = PageMargin),
                 ) {
-                    PageTitle(stringResource(R.string.nav_mixer), Modifier.weight(1f))
-                    SectionActionText(
+                    TonalButton(
                         text = stringResource(R.string.mixer_reset_trims),
                         enabled = hasAnyTrim,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sand?.push(0.5f)
                             onResetTrims()
                         },
                     )
@@ -192,29 +194,21 @@ fun MixerScreen(
         }
 
         item(key = "tabs") {
-            Column {
-                Text(
-                    text = stringResource(R.string.mixer_fader_hint),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalOrbitColors.current.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                SegmentedRow(
-                    options = listOf(
-                        MixerTab.PROTECTION to stringResource(R.string.mixer_tab_protection),
-                        MixerTab.TONE to stringResource(R.string.dsp_tone_comfort_title),
-                        MixerTab.TOOLS to stringResource(R.string.tools_section_title),
-                    ),
-                    selectedOption = tab,
-                    onSelect = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        tab = it
-                    },
-                    optionTestTag = { "mixer_tab_${it.name.lowercase(Locale.ROOT)}" },
-                    role = Role.Tab,
-                )
-            }
+            SegmentedRow(
+                options = listOf(
+                    MixerTab.PROTECTION to stringResource(R.string.mixer_tab_protection),
+                    MixerTab.TONE to stringResource(R.string.dsp_tone_comfort_title),
+                    MixerTab.TOOLS to stringResource(R.string.tools_section_title),
+                ),
+                selectedOption = tab,
+                onSelect = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    tab = it
+                },
+                optionTestTag = { "mixer_tab_${it.name.lowercase(Locale.ROOT)}" },
+                role = Role.Tab,
+                modifier = Modifier.rise(0).padding(top = 8.dp),
+            )
         }
 
         when (tab) {
@@ -274,15 +268,6 @@ fun MixerScreen(
                     ChannelBalanceCard(
                         channelBalance = uiState.settings.channelBalance,
                         onChannelBalanceChange = onChannelBalanceChange,
-                    )
-                }
-                item(key = "response_speed_card") {
-                    ResponseSpeedCard(
-                        selectedSpeed = uiState.settings.responseSpeed,
-                        onSelectSpeed = { speed ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onResponseSpeedChange(speed)
-                        },
                     )
                 }
             }
@@ -582,45 +567,6 @@ private fun ChannelBalanceCard(
 }
 
 @Composable
-private fun ResponseSpeedCard(
-    selectedSpeed: ResponseSpeed,
-    onSelectSpeed: (ResponseSpeed) -> Unit,
-) {
-    val options = listOf(
-        ResponseSpeed.CHILL to stringResource(R.string.speed_chill),
-        ResponseSpeed.BALANCED to stringResource(R.string.speed_balanced),
-        ResponseSpeed.REACTIVE to stringResource(R.string.speed_reactive),
-    )
-
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionLabelText(
-                text = stringResource(R.string.dsp_speed_title),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.dsp_speed_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalOrbitColors.current.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        SegmentedRow(
-            options = options,
-            selectedOption = selectedSpeed,
-            onSelect = onSelectSpeed,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-    }
-}
-
-@Composable
 private fun CustomPresetsCard(
     presets: List<CustomPreset>,
     onOpenSaveDialog: () -> Unit,
@@ -679,7 +625,7 @@ private fun CustomPresetsCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${modeDisplayName(preset.mode)} · ${preset.intensity}%",
+                                text = "${modeDisplayName(preset.mode)} · ${stringResource(R.string.percent_fmt, preset.intensity)}",
                                 style = ReadoutStyle.copy(
                                     fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 ),
@@ -732,6 +678,7 @@ private fun SavePresetDialog(
         },
         text = {
             OutlinedTextField(
+                shape = RoundedCornerShape(SlabCorner),
                 value = nameInput,
                 onValueChange = { if (it.length <= 40) nameInput = it },
                 singleLine = true,
@@ -752,18 +699,7 @@ private fun SavePresetDialog(
             )
         },
         confirmButton = {
-            Button(
-                onClick = { onSave(nameInput.trim()) },
-                enabled = canSave,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = ControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryAccent,
-                    contentColor = colors.onPrimaryAccent,
-                ),
-            ) {
-                Text(text = stringResource(R.string.preset_dialog_save))
-            }
+            MainButton(stringResource(R.string.preset_dialog_save), { onSave(nameInput.trim()) }, enabled = canSave)
         },
         dismissButton = {
             TonalButton(

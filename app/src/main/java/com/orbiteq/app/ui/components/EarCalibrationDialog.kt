@@ -1,22 +1,14 @@
 package com.orbiteq.app.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,15 +21,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -156,7 +152,7 @@ fun EarCalibrationDialog(
                 )
                 OrbitStatusChip(
                     text = "${stepIndex + 1} / ${anchors.size}",
-                    accentColor = colors.primaryAccent,
+                    accentColor = colors.textSecondary,
                 )
             }
         },
@@ -173,18 +169,30 @@ fun EarCalibrationDialog(
                     color = colors.textSecondary,
                 )
 
-                Box(
+                val paint = rememberSandPaint()
+                val bar = remember { Path() }
+                val progress = ((stepIndex + 1).toFloat() / anchors.size.toFloat()).coerceIn(0f, 1f)
+                Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
-                        .background(colors.gridMajor),
+                        .height(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth((stepIndex + 1).toFloat() / anchors.size.toFloat())
-                            .background(colors.primaryAccent),
-                    )
+                    val corner = size.height / 2f
+                    cut(corner)
+                    val fillW = size.width * progress
+                    if (fillW > 0f) {
+                        bar.rewind()
+                        bar.addRoundRect(
+                            RoundRect(
+                                Rect(Offset.Zero, Size(fillW, size.height)),
+                                CornerRadius(minOf(corner, fillW / 2f)),
+                            ),
+                        )
+                        clipPath(bar) {
+                            with(paint) { sand(Offset.Zero, Size(fillW, size.height)) }
+                        }
+                    }
+                    cutEdge(corner)
                 }
 
                 HorizontalDivider(color = colors.borderHairline)
@@ -201,7 +209,7 @@ fun EarCalibrationDialog(
                                 fontSize = MaterialTheme.typography.titleLarge.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = colors.primaryAccent,
+                            color = colors.textPrimary,
                         )
                         Text(
                             text = stringResource(R.string.ear_cal_threshold_fmt, currentThreshold),
@@ -211,23 +219,28 @@ fun EarCalibrationDialog(
                             color = colors.textSecondary,
                         )
                     }
-                    TonalButton(
-                        text = if (testState.isPlaying) {
-                            stringResource(R.string.tool_test_stop)
-                        } else {
-                            stringResource(R.string.ear_cal_play_tone)
-                        },
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (testState.isPlaying) player.stop() else startToneAtCurrentStep()
-                        },
-                        color = if (testState.isPlaying) colors.danger else colors.primaryAccent,
-                    )
+                    if (testState.isPlaying) {
+                        MainButton(
+                            text = stringResource(R.string.tool_test_stop),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                player.stop()
+                            },
+                        )
+                    } else {
+                        TonalButton(
+                            text = stringResource(R.string.ear_cal_play_tone),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                startToneAtCurrentStep()
+                            },
+                        )
+                    }
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TonalButton(
                         text = stringResource(R.string.ear_cal_quieter_btn),
@@ -256,17 +269,19 @@ fun EarCalibrationDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    StepWordAction(
+                    TonalButton(
                         text = stringResource(R.string.ear_cal_prev_btn),
-                        enabled = stepIndex > 0,
                         onClick = { goToStep(stepIndex - 1) },
+                        modifier = Modifier.weight(1f),
+                        enabled = stepIndex > 0,
                     )
-                    StepWordAction(
+                    TonalButton(
                         text = stringResource(R.string.ear_cal_next_btn),
-                        enabled = stepIndex < anchors.lastIndex,
                         onClick = { goToStep(stepIndex + 1) },
+                        modifier = Modifier.weight(1f),
+                        enabled = stepIndex < anchors.lastIndex,
                     )
                 }
 
@@ -288,7 +303,7 @@ fun EarCalibrationDialog(
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = colors.primaryAccent,
+                        color = colors.textPrimary,
                     )
                 }
 
@@ -343,44 +358,15 @@ fun EarCalibrationDialog(
             )
         },
         confirmButton = {
-            Button(
+            MainButton(
+                text = stringResource(R.string.ear_cal_save_btn),
                 onClick = {
                     player.stop()
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSaveCalibration(thresholds.toList(), previewGains31)
                     onDismiss()
                 },
-                modifier = Modifier.heightIn(min = 48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryAccent,
-                    contentColor = colors.onPrimaryAccent,
-                ),
-                shape = ControlShape,
-            ) {
-                Text(text = stringResource(R.string.ear_cal_save_btn))
-            }
+            )
         },
     )
-}
-
-@Composable
-private fun StepWordAction(
-    text: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = LocalOrbitColors.current
-    Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) colors.primaryAccent else colors.textMuted,
-        )
-    }
 }

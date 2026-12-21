@@ -1,5 +1,7 @@
 package com.orbiteq.app.ui.components
 
+import com.orbiteq.app.ui.sand.SandFrame
+import com.orbiteq.app.ui.sand.sampleAt
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -31,14 +33,19 @@ internal data class DjInput(
     val blind: Boolean = false,
 )
 
-/** Colours of one picture, resolved from the user's choice on the main thread. */
-internal class DjColors(val accent: FloatArray, val tails: FloatArray, val discs: FloatArray, val faders: FloatArray)
+/** Skeleton of the fox: for each bone its name, its parent, where it starts and where it ends at rest. */
+internal class KitsuneRig(
+    val names: List<String>,
+    val parent: IntArray,
+    val joint: FloatArray,
+    val end: FloatArray,
+)
 
 /**
- * The nine tailed DJ: decides what to do, dances to the real beat and turns it all into bones, tails and light.
+ * The nine tailed DJ: decides what to do, dances to the real beat and turns it all into bones and tails for the sand.
  *
- * The faders are the real corrections and a hand goes to the one that changed. Each tail is one part of the
- * spectrum; its sound runs from the body to the tip and its size follows the correction of that part.
+ * Three invisible faders are the real corrections and a hand goes to the one that changed. Each tail is one part
+ * of the spectrum and its size follows the correction of that part.
  * Everything that moves is a spring towards a goal, so any pose can follow any other.
  *
  * Runs on the render thread. No Android classes in here so it can be tested.
@@ -49,15 +56,9 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     @Volatile
     var input = DjInput()
 
-    /** How much the song gives, beats since it broke loose (negative while calm) and how far the colours have turned. */
-    @Volatile
-    var gauge = 0f
-
+    /** Beats since the song broke loose, negative while it is calm. */
     @Volatile
     var showBeats = -1f
-
-    @Volatile
-    var heat = 0f
 
     @Volatile
     var action = DjAction.OFF
@@ -105,12 +106,6 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     private var turning = 0f
     private var orbit = 0f
     private var orbiting = 0f
-    private var landedAt = -9.0
-    private val burning = FloatArray(KitsuneFrame.TAILS)
-    private var spirit = 0f
-    private val spiritShift = FloatArray(2)
-    private var blinkAt = 3.0
-    private val random = java.util.Random(7)
 
     // Cloth and tails lag behind the hips.
     private val skirt = FloatArray(3)
@@ -119,13 +114,11 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     private val lastHips = FloatArray(3)
     private var lastYaw = 0f
     private var started = false
-    private val nodes = FloatArray(KitsuneFrame.TAILS * NODES * 3)
-    private val nodeSpeed = FloatArray(KitsuneFrame.TAILS * NODES * 3)
-    private val history = Array(KitsuneFrame.TAILS) { FloatArray(HISTORY) }
-    private var historyTime = 0f
+    private val nodes = FloatArray(TAILS * NODES * 3)
+    private val nodeSpeed = FloatArray(TAILS * NODES * 3)
 
-    private val turnOf = Array(KitsuneFrame.BONES) { FloatArray(9) }
-    private val placeOf = Array(KitsuneFrame.BONES) { FloatArray(3) }
+    private val turnOf = Array(BONES) { FloatArray(9) }
+    private val placeOf = Array(BONES) { FloatArray(3) }
     private val root = FloatArray(9)
     private val whole = FloatArray(9)
 
@@ -172,11 +165,11 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
             discRate[i] += (3.5f - discRate[i]) * min(1f, dt * 4f)
             discAngle[i] = (discAngle[i] + discRate[i] * dt * turning) % (2f * PI.toFloat())
         }
+        orbiting += (orbit - orbiting) * ease(dt, 4f)
         spring(dt)
         pose()
         cloth(dt)
         tails(dt)
-        aura(dt)
     }
 
     /** One finished pose without any movement, for reduced motion. */
@@ -189,14 +182,11 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         rest()
         flip = 0f
         orbiting = 0f
-        burning.fill(0f)
-        spirit = 0f
         if (seen.enabled) idle() else sleep()
         goal.copyInto(state)
         speed.fill(0f)
         skirt.fill(0f)
         flare = 0f
-        for (k in 0 until KitsuneFrame.TAILS) history[k].fill(level((k + 0.35f) / KitsuneFrame.TAILS) * light)
         pose()
         started = false
         tails(0f)
@@ -420,7 +410,6 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
             hand(LEFT, -0.28f, mix(-0.1f, 0.05f, tuck), mix(-0.1f, 0.34f, tuck), 0f, -0.5f, 1f, 1f, 0f, 0f, 0.7f)
             hand(RIGHT, 0.28f, mix(-0.1f, 0.05f, tuck), mix(-0.1f, 0.34f, tuck), 0f, -0.5f, 1f, -1f, 0f, 0f, 0.7f)
         } else {
-            if (time - landedAt > 3.0) landedAt = time
             val o = smooth(SongShow.LANDING, 2.9f, q)
             hand(LEFT, mix(-0.3f, -0.52f, o), mix(-0.1f, 0.34f, o), 0.16f, -0.7f, 0.7f, 0.2f, 0f, 0f, 1f, 0.05f)
             hand(RIGHT, mix(0.3f, 0.52f, o), mix(-0.1f, 0.34f, o), 0.16f, 0.7f, 0.7f, 0.2f, 0f, 0f, 1f, 0.05f)
@@ -796,7 +785,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
             arm(side)
             leg(side)
         }
-        for (i in 0 until KitsuneFrame.BONES) put(i, times(whole, turnOf[i]), world(placeOf[i]))
+        for (i in 0 until BONES) put(i, times(whole, turnOf[i]), world(placeOf[i]))
     }
 
     private fun arm(side: Int) {
@@ -870,34 +859,25 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     // ---- tails
 
     private fun correction(tail: Int): Float {
-        val u = tail / (KitsuneFrame.TAILS - 1f)
+        val u = tail / (TAILS - 1f)
         return shown[0] * max(0f, 1f - u * 2.6f) + shown[1] * max(0f, 1f - abs(u - 0.5f) * 3f) + shown[2] * max(0f, (u - 0.62f) * 2.6f)
     }
 
     private fun tails(dt: Float) {
-        historyTime += dt * 34f
-        while (historyTime >= 1f) {
-            historyTime -= 1f
-            for (k in 0 until KitsuneFrame.TAILS) {
-                val line = history[k]
-                line.copyInto(line, 1, 0, HISTORY - 1)
-                line[0] = level((k + 0.35f) / KitsuneFrame.TAILS) * light
-            }
-        }
         val s = state
         val base = world(add(joint(pelvis), v(s[SWAY], 0.02f - s[CROUCH], -0.13f)))
         val turned = times(whole, euler(s[HIP_TURN] + s[TWIST] * 0.2f, 0f, s[TILT]))
         // The steps stay below what the springs can take, also after a pause.
         val steps = if (dt > 0.02f) (dt / 0.0125f).toInt() + 1 else 1
         val h = dt / steps
-        for (k in 0 until KitsuneFrame.TAILS) {
-            val u = k / (KitsuneFrame.TAILS - 1f) * 2f - 1f
+        for (k in 0 until TAILS) {
+            val u = k / (TAILS - 1f) * 2f - 1f
             val wide = abs(u)
             val side = if (u < 0f) -1f else 1f
             val start = u * 1.72f * min(1.12f, s[FAN])
             val curl = mix(1.25f, -1.45f, wide)
             val size = (1.20f - 0.10f * wide * wide + if (k % 2 == 1) -0.04f else 0.08f) * s[LENGTH] * (1f + 0.075f * correction(k))
-            val loud = history[k][0]
+            val loud = level((k + 0.35f) / TAILS) * light
             var px = 0f
             var py = 0f
             var pz = 0f
@@ -933,81 +913,12 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         started = true
     }
 
-    // ---- aura
-
-    private fun aura(dt: Float) {
-        orbiting += (orbit - orbiting) * ease(dt, 4f)
-        for (k in burning.indices) {
-            // One flame after the other; the gap between on and off keeps them from flickering.
-            val on = working && gauge * 9.4f > k + if (burning[k] > 0.5f) 0.25f else 0.75f
-            burning[k] += ((if (on) 1f else 0f) - burning[k]) * ease(dt, if (on) 5f else 2f)
-        }
-        val goal = if (working) smooth(0.80f, 1f, gauge) * 0.16f * (1f - heat) + heat * 0.95f else 0f
-        spirit += (goal - spirit) * ease(dt, if (goal > spirit) 4f else 2f)
-        val head = placeOf[headBone]
-        spiritShift[0] += (-head[0] * 0.4f - spiritShift[0]) * ease(dt, 2.2f)
-        spiritShift[1] += (-(head[1] - 0.5f) * 0.7f - spiritShift[1]) * ease(dt, 2.2f)
-    }
-
-    private fun fillAura(frame: KitsuneFrame, colors: DjColors) {
-        frame.hot = heat * light
-        frame.floor = (0.10f + 0.32f * gauge + 0.45f * heat) * min(1f, light * 2f)
-        frame.floorX = state[X] * 0.6f
-        val landed = (time - landedAt).toFloat()
-        frame.shock = (landed / 0.9f).coerceIn(0f, 1f)
-        for (k in 0 until KitsuneFrame.TAILS) {
-            val tip = (k * NODES + NODES - 1) * 3
-            val before = tip - 6
-            val along = unit(v(nodes[tip] - nodes[before], nodes[tip + 1] - nodes[before + 1], nodes[tip + 2] - nodes[before + 2]))
-            val loud = history[k][12]
-            val burn = burning[k]
-            val size = (0.030f + 0.012f * burn + 0.018f * loud * burn) * (1f + heat)
-            val o = k * KitsuneFrame.FLAME_FLOATS
-            frame.flames[o] = nodes[tip] + along[0] * 0.05f
-            frame.flames[o + 1] = nodes[tip + 1] + along[1] * 0.05f + 0.012f * wave(4.4, k * 1.7)
-            frame.flames[o + 2] = nodes[tip + 2]
-            frame.flames[o + 3] = if (seen.enabled) size else 0f
-            frame.flames[o + 4] = size * (1.55f + 0.7f * loud + 0.5f * heat)
-            frame.flames[o + 5] = burn
-            for (i in 0..2) frame.flameColors[k * 3 + i] = mix(GREY[i], colors.tails[k * 3 + i], light)
-        }
-
-        frame.spirit = spirit
-        val rise = smooth(0f, 0.9f, spirit)
-        val swell = 1.5f * exp(-landed * 2.2f)
-        frame.spiritScale = (mix(2.3f, 4.15f, rise) + swell) * (1f + 0.03f * frame.beat)
-        placeOf[headBone].copyInto(frame.spiritPivot)
-        frame.spiritShift[0] = spiritShift[0]
-        frame.spiritShift[1] = mix(-0.10f, 0.27f, rise) + spiritShift[1]
-        frame.spiritShift[2] = -1.45f
-
-        frame.discCount = KitsuneFrame.DISCS
-        if (orbiting < 0.02f) return
-        for (i in 0 until KitsuneFrame.MAX_DISCS - KitsuneFrame.DISCS) {
-            val w = time * (if (i % 2 == 1) -1.155 else 1.155) + i * PI / 3
-            val far = (0.62f + 0.15f * (i % 3)) * (0.4f + 0.6f * orbiting)
-            val size = 0.105f * orbiting
-            val lean = 0.9f + 0.5f * sin(w + i).toFloat()
-            val n = frame.discCount++
-            val o = n * 9
-            frame.discs.fill(0f, o, o + 9)
-            frame.discs[o] = state[X] * 0.6f + far * cos(w).toFloat() * 1.15f
-            frame.discs[o + 1] = -0.42f + 0.173f * i + 0.05f * wave(1.7, i.toDouble()) + state[Y] * 0.6f
-            frame.discs[o + 2] = far * sin(w).toFloat()
-            frame.discs[o + 3] = size
-            frame.discs[o + 7] = size * sin(lean) * 0.6f
-            frame.discs[o + 8] = size * cos(lean) * 0.8f
-            frame.discSpin[n] = ((time * 9 + i) % (2 * PI)).toFloat()
-            frame.accent.copyInto(frame.discColors, n * 3)
-        }
-    }
-
-    private fun level(u: Float) = LandscapeScene.sample(levels, 36, u.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+    private fun level(u: Float) = sampleAt(levels, u.coerceIn(0f, 1f) * 35f).coerceIn(0f, 1f)
 
     // ---- picture
 
-    fun fill(frame: KitsuneFrame, colors: DjColors) {
-        for (i in 0 until KitsuneFrame.BONES) {
+    fun fill(frame: SandFrame) {
+        for (i in 0 until BONES) {
             val r = turnOf[i]
             val d = sub(placeOf[i], apply(r, joint(i)))
             for (row in 0..2) {
@@ -1018,11 +929,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
                 frame.bones[o + 3] = d[row]
             }
         }
-        for (i in 0..2) frame.accent[i] = mix(GREY[i], colors.accent[i], light)
-        for (i in frame.tailColors.indices) frame.tailColors[i] = mix(GREY[i % 3], colors.tails[i], 0.12f + 0.88f * light)
-        for (i in colors.discs.indices) frame.discColors[i] = mix(GREY[i % 3] * 0.5f, colors.discs[i], light)
-        for (i in 0 until 12) frame.grooves[i] = level(i / 11f) * light
-        for (k in 0 until KitsuneFrame.TAILS) ribbon(frame, k)
+        nodes.copyInto(frame.tails)
 
         val follow = aboutY(state[YAW] * 0.5f)
         val shift = v(state[X] * 0.6f, 0f, 0f)
@@ -1033,95 +940,11 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
             val r = times(aboutZ(state[d + 4]), aboutX(state[d + 3] - PI.toFloat() / 2f))
             val o = i * 9
             for (a in 0..2) {
-                frame.discs[o + a] = centre[a]
-                frame.discs[o + 3 + a] = r[a] * DISC_RADIUS
-                frame.discs[o + 6 + a] = r[3 + a] * DISC_RADIUS
+                frame.records[o + a] = centre[a]
+                frame.records[o + 3 + a] = r[a] * DISC_RADIUS
+                frame.records[o + 6 + a] = r[3 + a] * DISC_RADIUS
             }
-            frame.discSpin[i] = discAngle[i]
-        }
-
-        frame.barCount = 0
-        // Nobody holds the faders while the DJ floats.
-        val there = 1f - orbiting
-        for (i in 0..2) {
-            val x = FADER_X[i]
-            val y = faderY(shown[i])
-            val on = i == job
-            bar(frame, follow, shift, x, ZERO_Y, 0.0045f, 0.15f, 1f, 1f, 1f, 0.30f * there)
-            bar(frame, follow, shift, x, (ZERO_Y + y) / 2f, 0.008f, max(0.008f, abs(y - ZERO_Y) / 2f), colors.faders[i * 3], colors.faders[i * 3 + 1], colors.faders[i * 3 + 2], there)
-            val white = if (on) 1f else 0.93f
-            bar(frame, follow, shift, x, y, if (on) 0.042f else 0.034f, if (on) 0.0155f else 0.0125f, white, white, white, there)
-        }
-
-        if (time > blinkAt) blinkAt = time + 2.5 + random.nextDouble() * 4
-        frame.time = (time % 1000.0).toFloat()
-        frame.beat = if (working) exp(-clock.phase * 5f) * light else 0f
-        frame.light = light
-        frame.eyes = (0.10f + 0.75f * light + 0.15f * gauge) * if (blinkAt - time < 0.13) 0.08f else 1f
-        frame.lift = -0.52f * state[Y]
-        fillAura(frame, colors)
-    }
-
-    private fun bar(
-        frame: KitsuneFrame, follow: FloatArray, shift: FloatArray, x: Float, y: Float, w: Float, h: Float,
-        red: Float, green: Float, blue: Float, alpha: Float,
-    ) {
-        val o = frame.barCount++ * KitsuneFrame.BAR_FLOATS
-        val c = add(apply(follow, v(x, y, 0.44f)), shift)
-        val e = apply(follow, v(w, 0f, 0f))
-        for (a in 0..2) {
-            frame.bars[o + a] = c[a]
-            frame.bars[o + 3 + a] = e[a]
-        }
-        frame.bars[o + 6] = h
-        frame.bars[o + 7] = red
-        frame.bars[o + 8] = green
-        frame.bars[o + 9] = blue
-        frame.bars[o + 10] = alpha
-    }
-
-    private val curve = FloatArray(KitsuneFrame.TAIL_POINTS * 3)
-
-    private fun ribbon(frame: KitsuneFrame, k: Int) {
-        val points = KitsuneFrame.TAIL_POINTS
-        for (i in 0 until points) {
-            val at = i / (points - 1f) * (NODES - 1)
-            val j = min(NODES - 2, at.toInt())
-            val f = at - j
-            for (axis in 0..2) {
-                fun node(n: Int) = nodes[(k * NODES + n.coerceIn(0, NODES - 1)) * 3 + axis]
-                val a = node(j - 1)
-                val b = node(j)
-                val c = node(j + 1)
-                val d = node(j + 2)
-                curve[i * 3 + axis] = b + 0.5f * f * (c - a + f * (2f * a - 5f * b + 4f * c - d + f * (3f * (b - c) + d - a)))
-            }
-        }
-        val size = 1f + 0.05f * correction(k)
-        var o = k * points * 2 * KitsuneFrame.TAIL_FLOATS
-        for (i in 0 until points) {
-            val q = i / (points - 1f)
-            val p = v(curve[i * 3], curve[i * 3 + 1], curve[i * 3 + 2])
-            val n = min(points - 1, i + 1) * 3
-            val l = max(0, i - 1) * 3
-            val along = unit(v(curve[n] - curve[l], curve[n + 1] - curve[l + 1], curve[n + 2] - curve[l + 2]))
-            val eye = unit(v(KitsuneFrame.CAMERA[0] - p[0], KitsuneFrame.CAMERA[1] - p[1], KitsuneFrame.CAMERA[2] - p[2]))
-            var out = cross(along, eye)
-            out = mul(out, 1f / max(length(out), 0.25f))
-            val past = q * 34f
-            val h = past.toInt()
-            val loud = mix(history[k][h], history[k][h + 1], past - h)
-            val belly = sin(PI.toFloat() * q.pow(0.72f)).coerceAtLeast(0f).pow(0.9f)
-            val width = (0.018f * (1f - q) + 0.108f * belly * (1f - 0.2f * q)) * (0.80f + 0.85f * loud * (1f - q * 0.4f)) * size
-            for (edge in -1..1 step 2) {
-                frame.tails[o++] = p[0] + out[0] * width * edge
-                frame.tails[o++] = p[1] + out[1] * width * edge
-                frame.tails[o++] = p[2] + out[2] * width * edge
-                frame.tails[o++] = q
-                frame.tails[o++] = edge.toFloat()
-                frame.tails[o++] = loud
-                frame.tails[o++] = k.toFloat()
-            }
+            frame.spin[i] = -discAngle[i]
         }
     }
 
@@ -1160,8 +983,9 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         private const val DISC = 55
         private const val CHANNELS = 65
 
+        const val BONES = 22
+        const val TAILS = 9
         private const val NODES = 12
-        private const val HISTORY = 48
         private const val RANGE_DB = 6f
         private const val WORTH_DB = 0.35f
         private const val SMALL_DB = 0.08f
@@ -1171,7 +995,6 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         private const val FULL_TURN = 6.2831855f
         private const val DISC_RADIUS = 0.215f
         private val FADER_X = floatArrayOf(-0.1f, 0f, 0.1f)
-        private val GREY = floatArrayOf(0.42f, 0.43f, 0.46f)
         private val JOB_WORDS = arrayOf(
             DjAction.BASS_DOWN, DjAction.BASS_UP, DjAction.VOCAL_DOWN, DjAction.VOCAL_UP, DjAction.TREBLE_DOWN, DjAction.TREBLE_UP,
         )

@@ -9,7 +9,7 @@
     android:paddingTop="6dp"
     android:paddingBottom="4dp">
 
-    <!-- Header row: profile name + status line + power button -->
+    <!-- Header row: profile name + status line + metal slab power button -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -31,7 +31,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="@string/mode_nova_name"
-                android:textColor="#F2F3F5"
+                android:textColor="#F4F1EA"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -44,7 +44,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="@string/notif_state_live"
-                android:textColor="#B8BDC5"
+                android:textColor="#B5B2AB"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -62,7 +62,16 @@
                 android:layout_height="36dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:src="@drawable/bg_notif_circle_mask" />
+                android:src="@drawable/bg_sand_power_slab" />
+
+            <ImageView
+                android:id="@+id/notif_power_ring"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bg_sand_power_ring_mask"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/notif_power_icon"
@@ -74,7 +83,7 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Wide 31-band curve -->
+    <!-- Wide 31-band sand curve in cut channel -->
     <ImageView
         android:id="@+id/notif_wide_curve"
         android:layout_width="match_parent"
@@ -83,7 +92,7 @@
         android:contentDescription="@string/notif_cd_curve"
         android:scaleType="fitXY" />
 
-    <!-- 5 profile chips (44dp target height, 36dp visual pill) -->
+    <!-- 5 profile chips (44dp target height, 36dp visual slab or recessed chip) -->
     <LinearLayout
         android:id="@+id/notif_profiles_row"
         android:layout_width="match_parent"
@@ -104,7 +113,18 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/notif_mode_nova_line"
+                android:layout_width="18dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/notif_mode_nova"
@@ -118,7 +138,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:text="@string/mode_nova_name"
-                android:textColor="#E1E4E8"
+                android:textColor="#B5B2AB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </FrameLayout>
@@ -136,7 +156,18 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/notif_mode_gravity_line"
+                android:layout_width="18dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/notif_mode_gravity"
@@ -150,7 +181,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:text="@string/mode_gravity_name"
-                android:textColor="#E1E4E8"
+                android:textColor="#B5B2AB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </FrameLayout>
@@ -168,7 +199,18 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/notif_mode_horizon_line"
+                android:layout_width="18dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/notif_mode_horizon"
@@ -182,7 +224,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:text="@string/mode_horizon_name"
-                android:textColor="#E1E4E8"
+                android:textColor="#B5B2AB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </FrameLayout>
@@ -200,7 +242,18 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/notif_mode_eclipse_line"
+                android:layout_width="18dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/notif_mode_eclipse"
@@ -214,7 +267,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:text="@string/mode_eclipse_name"
-                android:textColor="#E1E4E8"
+                android:textColor="#B5B2AB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </FrameLayout>
@@ -232,7 +285,18 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/notif_mode_comms_line"
+                android:layout_width="18dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/notif_mode_comms"
@@ -246,13 +310,13 @@
                 android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:text="@string/mode_comms_name"
-                android:textColor="#E1E4E8"
+                android:textColor="#B5B2AB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Bottom action row: A/B, Otopilot, Cızırtı duydum (44dp target height) -->
+    <!-- Bottom action row: A/B, Autopilot, Crackle (44dp target height, 36dp visual chips) -->
     <LinearLayout
         android:id="@+id/notif_actions_row"
         android:layout_width="match_parent"
@@ -261,55 +325,121 @@
         android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/notif_action_ab"
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="0.85"
-            android:clickable="true"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:gravity="start|center_vertical"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingHorizontal="4dp"
-            android:text="@string/notif_action_bypass"
-            android:textColor="#FF8A3D"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:layout_weight="0.85">
 
-        <TextView
-            android:id="@+id/notif_action_autopilot"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1.0"
-            android:clickable="true"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingHorizontal="4dp"
-            android:text="@string/notif_action_autopilot"
-            android:textColor="#FF8A3D"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            <ImageView
+                android:id="@+id/notif_action_ab_bg"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_chip_inactive" />
 
-        <TextView
-            android:id="@+id/notif_action_crackle"
+            <ImageView
+                android:id="@+id/notif_action_ab_line"
+                android:layout_width="20dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/notif_action_ab"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="4dp"
+                android:text="@string/notif_action_bypass"
+                android:textColor="#B5B2AB"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1.35"
-            android:clickable="true"
-            android:ellipsize="end"
-            android:focusable="true"
-            android:gravity="end|center_vertical"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingHorizontal="4dp"
-            android:text="@string/crackle_heard_btn"
-            android:textColor="#FF8A3D"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="4dp"
+            android:layout_weight="1.0">
+
+            <ImageView
+                android:id="@+id/notif_action_autopilot_bg"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/notif_action_autopilot_line"
+                android:layout_width="20dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="7dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/notif_action_autopilot"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="4dp"
+                android:text="@string/notif_action_autopilot"
+                android:textColor="#B5B2AB"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1.35">
+
+            <ImageView
+                android:id="@+id/notif_action_crackle_bg"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_chip_active" />
+
+            <TextView
+                android:id="@+id/notif_action_crackle"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="4dp"
+                android:text="@string/crackle_heard_btn"
+                android:textColor="#F4F1EA"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

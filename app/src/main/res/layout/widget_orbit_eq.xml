@@ -5,10 +5,10 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_widget_surface"
     android:orientation="vertical"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="10dp">
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="6dp">
 
-    <!-- Header: profile name + status/device on left, round power button on right -->
+    <!-- Header: Chladni emblem + profile name + status/device on left, metal slab power button on right -->
     <LinearLayout
         android:id="@+id/widget_header_area"
         android:layout_width="match_parent"
@@ -47,7 +47,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/mode_nova_name"
-                    android:textColor="#F2F3F5"
+                    android:textColor="#F4F1EA"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -61,7 +61,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/widget_status_standby"
-                    android:textColor="#B8BDC5"
+                    android:textColor="#B5B2AB"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -75,7 +75,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="@string/device_speaker_default"
-                android:textColor="#B8BDC5"
+                android:textColor="#B5B2AB"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -93,7 +93,16 @@
                 android:layout_height="36dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:src="@drawable/bg_notif_circle_mask" />
+                android:src="@drawable/bg_sand_power_slab" />
+
+            <ImageView
+                android:id="@+id/widget_power_ring"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bg_sand_power_ring_mask"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/widget_power_icon"
@@ -105,19 +114,19 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- EQ Curve strip -->
+    <!-- Hero sand EQ channel -->
     <ImageView
         android:id="@+id/widget_curve_image"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_marginBottom="6dp"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="3dp"
         android:layout_weight="1"
         android:contentDescription="@string/notif_cd_curve"
         android:minHeight="36dp"
         android:scaleType="fitXY" />
 
-    <!-- Bottom actions: A/B, Next Profile (40dp target height) -->
+    <!-- Bottom actions: A/B, Next Profile (40dp target height, 36dp visual chips) -->
     <LinearLayout
         android:id="@+id/widget_actions_row"
         android:layout_width="match_parent"
@@ -137,7 +146,18 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_inactive" />
+
+            <ImageView
+                android:id="@+id/widget_bypass_line"
+                android:layout_width="22dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="5dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_sand_underline_mask"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/btn_widget_bypass"
@@ -152,7 +172,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="6dp"
                 android:text="@string/widget_btn_ab"
-                android:textColor="#E1E4E8"
+                android:textColor="#B5B2AB"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </FrameLayout>
@@ -170,7 +190,7 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
-                android:src="@drawable/bg_notif_pill_mask" />
+                android:src="@drawable/bg_sand_chip_active" />
 
             <TextView
                 android:id="@+id/btn_widget_next_mode"
@@ -185,7 +205,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="6dp"
                 android:text="@string/widget_btn_next_mode"
-                android:textColor="#F2F3F5"
+                android:textColor="#F4F1EA"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </FrameLayout>

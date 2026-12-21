@@ -97,7 +97,6 @@ class SongShowTest {
         assertEquals(SongShow.LANDING, landing, 0.1f)
         assertEquals(1f, show.heat, 0f)
         assertEquals(1f, show.wave, 0f)
-        assertTrue(show.sparks.any { it != 0f })
     }
 
     @Test

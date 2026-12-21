@@ -12,17 +12,34 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
 
-val TiniFamily = FontFamily(
-    Font(R.font.archivo_regular, FontWeight.Normal),
-    Font(R.font.archivo_semibold, FontWeight.SemiBold),
+/** One variable file: [weight] and [width] are its axes, so headings can be wide without a second font. */
+@OptIn(ExperimentalTextApi::class)
+private fun archivo(role: FontWeight, weight: Int, width: Float = 100f) = Font(
+    resId = R.font.archivo,
+    weight = role,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width)),
 )
+
+val TiniFamily = FontFamily(
+    archivo(FontWeight.Normal, 400),
+    archivo(FontWeight.Medium, 540),
+    archivo(FontWeight.SemiBold, 610),
+)
+
+/** Names of rows and buttons. */
+val TiniSemiWide = FontFamily(archivo(FontWeight.Normal, 400, 106f), archivo(FontWeight.SemiBold, 615, 111f))
+
+/** Titles of pages. */
+val TiniWide = FontFamily(archivo(FontWeight.SemiBold, 640, 118f))
 
 /** Live readouts: tabular figures so numbers never jitter. */
 val ReadoutStyle = TextStyle(
@@ -31,20 +48,29 @@ val ReadoutStyle = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
+private fun wide(size: Int, line: Int) =
+    TextStyle(fontFamily = TiniWide, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (-0.2).sp)
+
+private fun semiWide(size: Int, line: Int) =
+    TextStyle(fontFamily = TiniSemiWide, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp)
+
+private fun plain(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = TiniFamily, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+
 val TiniTypography = Typography(
-    displayLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 40.sp),
-    displayMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp),
-    headlineLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp),
-    headlineMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
-    titleLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
-    titleMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp),
-    labelMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
-    labelSmall = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+    displayLarge = wide(34, 40),
+    displayMedium = wide(28, 34),
+    headlineLarge = wide(21, 26),
+    headlineMedium = wide(20, 26),
+    titleLarge = wide(18, 24),
+    titleMedium = semiWide(16, 22),
+    titleSmall = semiWide(15, 20),
+    bodyLarge = plain(16, 24),
+    bodyMedium = plain(14, 20),
+    bodySmall = plain(13, 18),
+    labelLarge = semiWide(14, 18),
+    labelMedium = plain(14, 18, FontWeight.Medium),
+    labelSmall = plain(12, 16),
 )
 
 @Immutable
@@ -72,21 +98,21 @@ data class OrbitColors(
 val AccentOrbitColors = OrbitColors(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
-    surfaceElevated = Color(0xFF121316),
-    borderHairline = Color(0xFF232529),
-    borderActive = Color(0xFFF0A63C),
-    textPrimary = Color(0xFFF2F3F5),
-    textSecondary = Color(0xFFABAFB6),
-    textMuted = Color(0xFF878C94),
-    primaryAccent = Color(0xFFF0A63C),
+    surfaceElevated = Color(0xFF1C1B19),
+    borderHairline = Color(0xFF22211F),
+    borderActive = Color(DEFAULT_ACCENT_COLOR),
+    textPrimary = Color(0xFFF4F1EA),
+    textSecondary = Color(0xFFB0ADA6),
+    textMuted = Color(0xFF928F88),
+    primaryAccent = Color(DEFAULT_ACCENT_COLOR),
     onPrimaryAccent = Color(0xFF000000),
-    ionAccent = Color(0xFFF0A63C),
-    signalClean = Color(0xFFF2F3F5),
-    liveAudioPrimary = Color(0xFFF0A63C),
-    liveAudioSecondary = Color(0xFFABAFB6),
-    danger = Color(0xFFFF6F61),
-    gridMajor = Color(0xFF3A3D43),
-    gridMinor = Color(0xFF1C1E21),
+    ionAccent = Color(DEFAULT_ACCENT_COLOR),
+    signalClean = Color(0xFFF4F1EA),
+    liveAudioPrimary = Color(DEFAULT_ACCENT_COLOR),
+    liveAudioSecondary = Color(0xFFB0ADA6),
+    danger = Color(0xFFFF7A66),
+    gridMajor = Color(0xFF45433E),
+    gridMinor = Color(0xFF262522),
     scrim = Color(0xFF000000).copy(alpha = 0.86f),
 )
 
@@ -99,7 +125,7 @@ fun OrbitTheme(
 ) {
     val orbitColors = remember(colorChoice) {
         // Moving colours are drawn, never composed; words then stay white.
-        val accent = if (colorChoice.mode == ColorMode.SOLID) colorChoice.readable else AccentOrbitColors.textPrimary
+        val accent = if (colorChoice.mode == ColorMode.SOLID) colorChoice.onMetal else AccentOrbitColors.textPrimary
         AccentOrbitColors.copy(
             borderActive = accent,
             primaryAccent = accent,

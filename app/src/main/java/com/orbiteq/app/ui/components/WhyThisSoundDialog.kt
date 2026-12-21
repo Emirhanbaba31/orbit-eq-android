@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,7 +90,7 @@ fun WhyThisSoundDialog(
                     Text(
                         text = stringResource(R.string.auto_profile_band_low_fmt, report.lowPct),
                         style = ReadoutStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
-                        color = colors.primaryAccent,
+                        color = colors.textPrimary,
                     )
                     Text(
                         text = stringResource(R.string.auto_profile_band_mid_fmt, report.midPct),
@@ -111,7 +109,7 @@ fun WhyThisSoundDialog(
                     val accent = when (item.tone) {
                         ExplanationTone.POSITIVE -> colors.textPrimary
                         ExplanationTone.WARNING -> colors.danger
-                        ExplanationTone.NEUTRAL -> colors.primaryAccent
+                        ExplanationTone.NEUTRAL -> colors.textSecondary
                     }
                     Column(
                         modifier = Modifier
@@ -145,17 +143,10 @@ fun WhyThisSoundDialog(
             }
         },
         confirmButton = {
-            Button(
+            MainButton(
+                text = stringResource(R.string.why_sound_close),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = ControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryAccent,
-                    contentColor = colors.onPrimaryAccent,
-                ),
-            ) {
-                Text(text = stringResource(R.string.why_sound_close))
-            }
+            )
         },
     )
 }

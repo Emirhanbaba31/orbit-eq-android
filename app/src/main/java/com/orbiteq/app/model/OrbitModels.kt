@@ -244,7 +244,14 @@ enum class ColorMode {
     REACTIVE,
 }
 
-const val DEFAULT_ACCENT_COLOR: Int = 0xFFFF8A3D.toInt()
+const val DEFAULT_ACCENT_COLOR: Int = 0xFFF7BC6F.toInt()
+
+/** Default before 8.0.0. It was saved together with every other setting, so it does not mean that somebody chose it. */
+private const val FORMER_DEFAULT_ACCENT_COLOR: Int = 0xFFFF8A3D.toInt()
+
+/** The saved colour, or the default where none was ever chosen. */
+fun accentColorOrDefault(saved: Int?): Int =
+    if (saved == null || saved == FORMER_DEFAULT_ACCENT_COLOR) DEFAULT_ACCENT_COLOR else saved
 
 @Immutable
 data class OrbitSettings(

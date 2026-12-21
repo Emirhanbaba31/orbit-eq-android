@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +19,9 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -65,8 +66,14 @@ import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.components.ISO_31_LOG_FRACTIONS
 import com.orbiteq.app.ui.components.buildCatmullRomPath
 import com.orbiteq.app.ui.components.ControlShape
-import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.MainButton
+import com.orbiteq.app.ui.components.Metal
 import com.orbiteq.app.ui.components.SegmentedRow
+import com.orbiteq.app.ui.components.SlabCorner
+import com.orbiteq.app.ui.components.TonalButton
+import com.orbiteq.app.ui.components.pressedSlab
+import com.orbiteq.app.ui.components.rememberSandPaint
+import com.orbiteq.app.ui.components.sandLine
 import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.resolveOutputDeviceName
 import com.orbiteq.app.ui.theme.LocalOrbitColors
@@ -79,9 +86,22 @@ internal enum class AutoEqImportTab {
     PASTE,
 }
 
+/** Name of the correction in use. */
+@Composable
+internal fun headphoneProfileName(uiState: OrbitUiState): String = uiState.activeCustomHeadphoneProfile?.name ?: stringResource(
+    when (uiState.activeHeadphoneProfile) {
+        HeadphoneProfile.Q30_CLEAN_BASE -> R.string.profile_q30_clean_base
+        HeadphoneProfile.Q30_SAFE_STACK -> R.string.profile_q30_safe_stack
+        HeadphoneProfile.FLAT_GENERIC -> R.string.profile_flat_generic
+        HeadphoneProfile.PHONE_SPEAKER_SAFE -> R.string.profile_phone_speaker
+    },
+)
+
 @Composable
 internal fun HeadphoneCompensationCard(
     uiState: OrbitUiState,
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
     onSelectProfile: (HeadphoneProfile) -> Unit,
     onSelectCustomProfile: (String) -> Unit,
     onDeleteCustomProfile: (String) -> Unit,
@@ -89,6 +109,7 @@ internal fun HeadphoneCompensationCard(
     onDismissQ30Tip: () -> Unit,
     onSaveCurrentDeviceBundle: () -> Unit = {},
     onClearCurrentDeviceBundle: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalOrbitColors.current
     val deleteCd = stringResource(R.string.autoeq_delete_cd)
@@ -137,13 +158,13 @@ internal fun HeadphoneCompensationCard(
         ),
     )
 
-    val activeProfileName = uiState.activeCustomHeadphoneProfile?.name
-        ?: profiles.firstOrNull { it.first == uiState.activeHeadphoneProfile }?.second.orEmpty()
-
     FoldSection(
         title = stringResource(R.string.headphone_profile_title),
-        summary = activeProfileName,
+        summary = headphoneProfileName(uiState),
         testTag = "fold_headphones",
+        modifier = modifier,
+        open = open,
+        onOpenChange = onOpenChange,
     ) {
         AnimatedVisibility(visible = showQ30Banner) {
             Column(
@@ -155,7 +176,7 @@ internal fun HeadphoneCompensationCard(
                 Text(
                     text = stringResource(R.string.q30_tip_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = colors.primaryAccent,
+                    color = colors.textPrimary,
                 )
                 Text(
                     text = stringResource(R.string.q30_tip_body),
@@ -249,7 +270,7 @@ internal fun HeadphoneCompensationCard(
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .clickable(role = Role.Button, onClick = { onDeleteCustomProfile(custom.id) })
                             .semantics { contentDescription = "$deleteCd ${custom.name}" },
-                        contentAlignment = Alignment.CenterEnd,
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = OrbitIcons.Delete,
@@ -262,15 +283,11 @@ internal fun HeadphoneCompensationCard(
             }
         }
 
-        HorizontalDivider(color = colors.borderHairline)
-
         TonalButton(
             text = stringResource(R.string.autoeq_import_btn),
             onClick = onOpenAutoEqImport,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
-
-        HorizontalDivider(color = colors.borderHairline)
 
         Column(
             modifier = Modifier
@@ -294,7 +311,7 @@ internal fun HeadphoneCompensationCard(
                 if (hasSavedBundle) {
                     OrbitStatusChip(
                         text = stringResource(R.string.widget_status_active),
-                        accentColor = colors.primaryAccent,
+                        accentColor = colors.textPrimary,
                     )
                 }
             }
@@ -519,6 +536,7 @@ internal fun AutoEqImportDialog(
                         )
 
                         OutlinedTextField(
+                            shape = RoundedCornerShape(SlabCorner),
                             value = searchQuery,
                             onValueChange = { if (it.length <= 60) searchQuery = it },
                             singleLine = true,
@@ -558,7 +576,9 @@ internal fun AutoEqImportDialog(
                                 focusedTextColor = colors.textPrimary,
                                 unfocusedTextColor = colors.textPrimary,
                                 focusedBorderColor = colors.primaryAccent,
-                                unfocusedBorderColor = colors.borderHairline,
+                                unfocusedBorderColor = colors.gridMajor,
+                                focusedContainerColor = Metal.Cut,
+                                unfocusedContainerColor = Metal.Cut,
                                 cursorColor = colors.primaryAccent,
                             ),
                         )
@@ -580,36 +600,40 @@ internal fun AutoEqImportDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
 
+                                val paint = rememberSandPaint()
+                                val chipShape = remember { RoundedCornerShape(SlabCorner) }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState())
                                         .selectableGroup(),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     categoryFilters.forEach { (category, label) ->
                                         val selected = category == selectedCategory
                                         val chipTag = "catalog_cat_${category?.name?.lowercase(Locale.ROOT) ?: "all"}"
+                                        val press = remember { MutableInteractionSource() }
                                         Box(
                                             modifier = Modifier
+                                                .padding(vertical = 2.dp)
                                                 .heightIn(min = 48.dp)
                                                 .testTag(chipTag)
+                                                .pressedSlab(SlabCorner, press)
+                                                .clip(chipShape)
                                                 .selectable(
                                                     selected = selected,
+                                                    interactionSource = press,
+                                                    indication = null,
                                                     role = Role.RadioButton,
                                                     onClick = { selectedCategoryName = category?.name },
                                                 )
                                                 .drawBehind {
-                                                    val stroke = if (selected) 3.dp.toPx() else 1.dp.toPx()
-                                                    drawLine(
-                                                        color = if (selected) colors.primaryAccent else colors.gridMajor,
-                                                        start = Offset(0f, size.height - 2.dp.toPx()),
-                                                        end = Offset(size.width, size.height - 2.dp.toPx()),
-                                                        strokeWidth = stroke,
-                                                    )
+                                                    if (!selected) return@drawBehind
+                                                    val width = (size.width - 24.dp.toPx()).coerceIn(0f, 72.dp.toPx())
+                                                    sandLine(paint, Offset((size.width - width) / 2f, size.height - 7.5.dp.toPx()), width)
                                                 }
-                                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
@@ -669,22 +693,24 @@ internal fun AutoEqImportDialog(
                                     }
                                 }
                             } else {
-                                SectionActionText(
+                                TonalButton(
                                     text = if (isRefreshingOnlineIndex) {
                                         stringResource(R.string.autoeq_online_refreshing)
                                     } else {
                                         stringResource(R.string.autoeq_online_refresh_btn)
                                     },
-                                    enabled = !isRefreshingOnlineIndex,
                                     onClick = onRefreshOnlineAutoEqIndex,
-                                    modifier = Modifier.testTag("autoeq_online_refresh_btn"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("autoeq_online_refresh_btn"),
+                                    enabled = !isRefreshingOnlineIndex,
                                 )
 
                                 if (isDownloadingOnlineProfile) {
                                     Text(
                                         text = stringResource(R.string.autoeq_online_loading_profile),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = colors.primaryAccent,
+                                        color = colors.textSecondary,
                                         modifier = Modifier.padding(vertical = 4.dp),
                                     )
                                 }
@@ -740,7 +766,7 @@ internal fun AutoEqImportDialog(
                                                 )
                                                 OrbitStatusChip(
                                                     text = entry.source,
-                                                    accentColor = colors.primaryAccent,
+                                                    accentColor = colors.textSecondary,
                                                 )
                                             }
                                         }
@@ -763,23 +789,11 @@ internal fun AutoEqImportDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                             )
-                            Button(
+                            MainButton(
+                                text = stringResource(R.string.autoeq_file_pick_btn),
                                 onClick = onPickFile,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
-                                shape = ControlShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.primaryAccent,
-                                    contentColor = colors.onPrimaryAccent,
-                                ),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.autoeq_file_pick_btn),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
 
@@ -798,6 +812,7 @@ internal fun AutoEqImportDialog(
                             )
 
                             OutlinedTextField(
+                                shape = RoundedCornerShape(SlabCorner),
                                 value = nameInput,
                                 onValueChange = {
                                     if (it.length <= 60) {
@@ -818,7 +833,9 @@ internal fun AutoEqImportDialog(
                                     focusedTextColor = colors.textPrimary,
                                     unfocusedTextColor = colors.textPrimary,
                                     focusedBorderColor = colors.primaryAccent,
-                                    unfocusedBorderColor = colors.borderHairline,
+                                    unfocusedBorderColor = colors.gridMajor,
+                                    focusedContainerColor = Metal.Cut,
+                                    unfocusedContainerColor = Metal.Cut,
                                     focusedLabelColor = colors.primaryAccent,
                                     unfocusedLabelColor = colors.textSecondary,
                                     cursorColor = colors.primaryAccent,
@@ -826,6 +843,7 @@ internal fun AutoEqImportDialog(
                             )
 
                             OutlinedTextField(
+                                shape = RoundedCornerShape(SlabCorner),
                                 value = rawTextInput,
                                 onValueChange = {
                                     rawTextInput = it
@@ -845,7 +863,9 @@ internal fun AutoEqImportDialog(
                                     focusedTextColor = colors.textPrimary,
                                     unfocusedTextColor = colors.textPrimary,
                                     focusedBorderColor = colors.primaryAccent,
-                                    unfocusedBorderColor = colors.borderHairline,
+                                    unfocusedBorderColor = colors.gridMajor,
+                                    focusedContainerColor = Metal.Cut,
+                                    unfocusedContainerColor = Metal.Cut,
                                     focusedLabelColor = colors.primaryAccent,
                                     unfocusedLabelColor = colors.textSecondary,
                                     cursorColor = colors.primaryAccent,
@@ -858,30 +878,20 @@ internal fun AutoEqImportDialog(
         },
         confirmButton = {
             if (selectedTab == AutoEqImportTab.PASTE) {
-                Button(
+                MainButton(
+                    text = stringResource(R.string.autoeq_import_save),
                     onClick = {
                         val trimmedName = nameInput.trim()
                         if (trimmedName.isEmpty()) {
                             errorMessage = emptyNameError
-                            return@Button
+                            return@MainButton
                         }
                         val result = onImportPastedText(trimmedName, rawTextInput)
                         if (result is AutoEqParseResult.Error) {
                             errorMessage = invalidFormatError
                         }
                     },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = ControlShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primaryAccent,
-                        contentColor = colors.onPrimaryAccent,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.autoeq_import_save),
-                        maxLines = 1,
-                    )
-                }
+                )
             }
         },
         dismissButton = {

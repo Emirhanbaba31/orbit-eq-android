@@ -37,17 +37,10 @@ internal class SongShow {
     var sinceLanding = 99f
         private set
 
-    /** Ages of the rings that leave the DJ on every bar, 0..1; 1 is gone. */
-    val rings = FloatArray(RINGS) { 1f }
-
-    /** Sparks: x and height as parts of the screen, speed, length in dp, phase, alpha, tint. */
-    val sparks = FloatArray(SPARKS * SPARK_FLOATS)
-
     val wild: Boolean get() = landed
-    val isStill: Boolean get() = beats < 0f && heat == 0f && gauge < 0.004f && sparksGone && rings.all { it >= 1f }
+    val isStill: Boolean get() = beats < 0f && heat == 0f && gauge < 0.004f
 
     private val clock = BeatClock()
-    private val random = java.util.Random(11)
     private var landed = false
     private var song = ""
     private var measured = false
@@ -59,10 +52,8 @@ internal class SongShow {
     private var low = 0f
     private var rest = 0f
     private var startBeat = 0.0
-    private var lastBar = 0L
     private var lastBeat = 0f
     private var lasted = 0f
-    private var sparksGone = true
 
     /**
      * [loudnessDb] is the level of the song itself or NaN when the phone cannot measure it; [levels] is the spectrum
@@ -98,12 +89,10 @@ internal class SongShow {
                 landed = true
                 wave = 0f
                 sinceLanding = 0f
-                lastBar = floor(clock.position / 4).toLong()
             }
             if (!allowed || low > LOW_SECONDS || lasted > LONGEST) end()
         }
         colours(dt)
-        effects(dt)
     }
 
     private fun forget() {
@@ -128,9 +117,6 @@ internal class SongShow {
         end()
         heat = 0f
         gauge = 0f
-        rings.fill(1f)
-        sparks.fill(0f)
-        sparksGone = true
     }
 
     /** How far the song is above itself, in units of its usual ups and downs. */
@@ -180,39 +166,6 @@ internal class SongShow {
         }
     }
 
-    private fun effects(dt: Float) {
-        for (i in rings.indices) rings[i] = (rings[i] + dt / 1.5f).coerceAtMost(1f)
-        val bar = floor(clock.position / 4).toLong()
-        if (landed && sinceLanding > 0.5f && bar != lastBar) {
-            val free = rings.indexOfFirst { it >= 1f }
-            if (free >= 0) rings[free] = 0f
-        }
-        lastBar = bar
-
-        sparksGone = true
-        var room = landed && sinceLanding > 0.5f && random.nextFloat() < dt * 18f
-        for (i in 0 until SPARKS) {
-            val o = i * SPARK_FLOATS
-            if (sparks[o + 5] > 0.02f && sparks[o + 1] > -0.03f) {
-                sparks[o + 1] -= sparks[o + 2] * dt * (1f + 0.9f * lastBeat)
-                if (!landed) sparks[o + 5] *= exp(-dt * 2f)
-                sparksGone = false
-            } else if (room) {
-                room = false
-                sparks[o] = random.nextFloat()
-                sparks[o + 1] = 1.02f
-                sparks[o + 2] = 0.05f + 0.107f * random.nextFloat()
-                sparks[o + 3] = 4f + 7f * random.nextFloat()
-                sparks[o + 4] = 7f * random.nextFloat()
-                sparks[o + 5] = 0.25f + 0.55f * random.nextFloat()
-                sparks[o + 6] = random.nextFloat()
-                sparksGone = false
-            } else {
-                sparks[o + 5] = 0f
-            }
-        }
-    }
-
     /** Part of the way to the farthest corner that the new colours have covered. */
     fun waveReach(): Float = 1f - (1f - wave).pow(1.8f)
 
@@ -222,9 +175,6 @@ internal class SongShow {
     internal companion object {
         const val LANDING = 2.4f
         const val ENTRANCE = 4f
-        const val RINGS = 3
-        const val SPARKS = 30
-        const val SPARK_FLOATS = 7
         const val WARM_UP = 12f
         const val LONGEST = 45f
 

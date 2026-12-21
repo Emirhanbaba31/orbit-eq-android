@@ -1,18 +1,15 @@
 package com.orbiteq.app.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,14 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orbiteq.app.R
@@ -91,7 +87,9 @@ fun BlindAbTestDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -107,79 +105,52 @@ fun BlindAbTestDialog(
                             state.currentRoundIndex + 1,
                             state.rounds.size,
                         ),
-                        accentColor = colors.primaryAccent,
+                        accentColor = colors.textSecondary,
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        BlindAbSlotWord(
-                            label = stringResource(R.string.blind_ab_slot_a),
-                            selected = state.activeSlot == AbSlot.A,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("blind_ab_listen_a"),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                state = BlindAbSessionEngine.selectSlot(state, AbSlot.A)
-                            },
-                        )
-                        BlindAbSlotWord(
-                            label = stringResource(R.string.blind_ab_slot_b),
-                            selected = state.activeSlot == AbSlot.B,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("blind_ab_listen_b"),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                state = BlindAbSessionEngine.selectSlot(state, AbSlot.B)
-                            },
-                        )
-                    }
+                    SegmentedRow(
+                        options = listOf(
+                            AbSlot.A to stringResource(R.string.blind_ab_slot_a),
+                            AbSlot.B to stringResource(R.string.blind_ab_slot_b),
+                        ),
+                        selectedOption = state.activeSlot,
+                        onSelect = { slot ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            state = BlindAbSessionEngine.selectSlot(state, slot)
+                        },
+                        optionTestTag = { slot ->
+                            when (slot) {
+                                AbSlot.A -> "blind_ab_listen_a"
+                                AbSlot.B -> "blind_ab_listen_b"
+                            }
+                        },
+                        minHeight = 64.dp,
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(
+                        TonalButton(
+                            text = stringResource(R.string.blind_ab_pick_a),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                state = BlindAbSessionEngine.commitChoice(state, AbSlot.A)
+                            },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("blind_ab_pick_a")
-                                .clickable(role = Role.Button) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    state = BlindAbSessionEngine.commitChoice(state, AbSlot.A)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.blind_ab_pick_a),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.primaryAccent,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                        Box(
+                                .testTag("blind_ab_pick_a"),
+                        )
+                        TonalButton(
+                            text = stringResource(R.string.blind_ab_pick_b),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                state = BlindAbSessionEngine.commitChoice(state, AbSlot.B)
+                            },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("blind_ab_pick_b")
-                                .clickable(role = Role.Button) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    state = BlindAbSessionEngine.commitChoice(state, AbSlot.B)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.blind_ab_pick_b),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.primaryAccent,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                                .testTag("blind_ab_pick_b"),
+                        )
                     }
                 } else {
                     val resultText = when (summary.verdict) {
@@ -199,6 +170,7 @@ fun BlindAbTestDialog(
                             summary.bypassWins,
                         )
                     }
+                    val paint = rememberSandPaint()
                     HorizontalDivider(color = colors.borderHairline)
                     Text(
                         text = resultText,
@@ -207,30 +179,40 @@ fun BlindAbTestDialog(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         summary.rounds.forEach { round ->
                             val pickedOrbit = (round.chosenSlot == AbSlot.A && round.slotAIsOrbit) ||
                                 (round.chosenSlot == AbSlot.B && !round.slotAIsOrbit)
+                            val badgeCorner = 10.dp
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .clip(RoundedCornerShape(badgeCorner))
                                     .drawBehind {
-                                        drawLine(
-                                            color = if (pickedOrbit) colors.primaryAccent else colors.gridMajor,
-                                            start = Offset(0f, size.height - 2.dp.toPx()),
-                                            end = Offset(size.width, size.height - 2.dp.toPx()),
-                                            strokeWidth = if (pickedOrbit) 3.dp.toPx() else 1.dp.toPx(),
-                                        )
+                                        val cornerPx = badgeCorner.toPx()
+                                        if (pickedOrbit) {
+                                            slab(cornerPx)
+                                            val lineWidth = (size.width - 14.dp.toPx()).coerceAtLeast(8.dp.toPx())
+                                            sandLine(
+                                                paint,
+                                                Offset((size.width - lineWidth) / 2f, size.height - 6.dp.toPx()),
+                                                lineWidth,
+                                            )
+                                        } else {
+                                            cut(cornerPx)
+                                            cutEdge(cornerPx)
+                                        }
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(horizontal = 2.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = if (pickedOrbit) "EQ" else "Bypass",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (pickedOrbit) colors.primaryAccent else colors.textMuted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (pickedOrbit) colors.textPrimary else colors.textMuted,
                                     textAlign = TextAlign.Center,
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -240,19 +222,12 @@ fun BlindAbTestDialog(
         },
         confirmButton = {
             if (summary != null) {
-                Button(
+                MainButton(
+                    text = stringResource(R.string.blind_ab_restart),
                     onClick = {
                         state = BlindAbSessionEngine.createSession(originalBypassed = state.originalBypassed)
                     },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = ControlShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primaryAccent,
-                        contentColor = colors.onPrimaryAccent,
-                    ),
-                ) {
-                    Text(text = stringResource(R.string.blind_ab_restart))
-                }
+                )
             }
         },
         dismissButton = {
@@ -266,38 +241,4 @@ fun BlindAbTestDialog(
             )
         },
     )
-}
-
-@Composable
-private fun BlindAbSlotWord(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val colors = LocalOrbitColors.current
-    Box(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .drawBehind {
-                drawLine(
-                    color = if (selected) colors.primaryAccent else colors.gridMajor,
-                    start = Offset(0f, size.height - 2.dp.toPx()),
-                    end = Offset(size.width, size.height - 2.dp.toPx()),
-                    strokeWidth = if (selected) 4.dp.toPx() else 1.dp.toPx(),
-                )
-            }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = if (selected) colors.primaryAccent else colors.textSecondary,
-            textAlign = TextAlign.Center,
-        )
-    }
 }

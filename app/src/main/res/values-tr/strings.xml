@@ -6,14 +6,11 @@
     <string name="nav_mixer">Ekolayzer</string>
     <string name="nav_activity">Ayarlar</string>
 
-    <string name="now_playing_idle_title">Çalan müzik yok</string>
     <string name="now_playing_idle_sub">Bir müzik uygulamasında şarkı açın</string>
     <string name="device_speaker_default">Telefon Hoparlörü</string>
     <string name="device_bluetooth_default">Bluetooth Ses</string>
     <string name="device_wired_default">Kablolu / USB Ses</string>
-    <string name="ab_bypass_label">A/B</string>
     <string name="ab_bypass_cd">Efekti kapatıp karşılaştır</string>
-    <string name="ab_bypass_auto_label">Oto</string>
     <string name="ab_bypass_auto_cd">Uygulama kuralı efekti kapattı</string>
     <string name="power_toggle_cd">Tını\'yı aç veya kapat</string>
     <string name="save_for_app_chip">Uygulamaya Kaydet</string>
@@ -53,7 +50,6 @@
     <string name="dsp_mbc_desc">Yüksek ve kısık sesler arasındaki farkı azaltır</string>
     <string name="dsp_mbc_off">Kapalı</string>
     <string name="dsp_speed_title">Uyum hızı</string>
-    <string name="dsp_speed_hint">Ekolayzerin müziğe tepki hızı</string>
     <string name="speed_chill">Yavaş</string>
     <string name="speed_balanced">Dengeli</string>
     <string name="speed_reactive">Hızlı</string>
@@ -126,7 +122,6 @@
     <string name="notif_title_fmt">%1$s · %2$s</string>
     <string name="notif_state_live">canlı</string>
     <string name="notif_state_fallback">sabit profil</string>
-    <string name="notif_state_bypassed">efekt kapalı</string>
 
     <string name="spectral_balanced">Dengeli</string>
     <string name="spectral_sub_heavy">Bas ağırlıklı</string>
@@ -135,13 +130,9 @@
     <string name="spectral_warm">Sıcak</string>
 
     <string name="studio_auto_bypass_notice">Bu uygulama için efekt kapalı. Açmak için bir profil seçin.</string>
-    <string name="mixer_fader_hint">Çizgi uygulanan ses, sayılar senin ayarın. Sıfırlamak için noktaya çift dokun.</string>
-    <string name="dsp_limiter_active">Etkin</string>
-    <string name="dsp_limiter_standby">Beklemede</string>
     <string name="preset_delete_cd">Ön ayarı sil</string>
     <string name="telemetry_sample_rate_label">Örnekleme Hızı</string>
     <string name="telemetry_output_label">Çıkış Yolu</string>
-    <string name="q30_detected_badge">Q30 algılandı</string>
     <string name="rules_add_active_app_fmt">%1$s için kural ekle</string>
     <string name="rules_edit_title_fmt">Kural · %1$s</string>
     <string name="rules_remove_action">Kuralı kaldır</string>
@@ -159,8 +150,6 @@
     <string name="widget_status_fallback">Sabit</string>
     <string name="widget_status_bypassed">Efekt kapalı</string>
     <string name="widget_status_active">Aktif</string>
-    <string name="widget_btn_power_on">Açık</string>
-    <string name="widget_btn_power_off">Kapalı</string>
     <string name="widget_btn_ab">A/B</string>
     <string name="widget_btn_ab_auto">Oto</string>
     <string name="widget_btn_next_mode">Profil</string>
@@ -252,7 +241,6 @@
     <string name="autoeq_paste_helper">AutoEQ/Wavelet GraphicEQ, CSV ve EqualizerAPO Parametrik filtrelerini (PK, LS/LSC, HS/HSC) destekler.</string>
 
     <string name="hud_safe_dsp_badge">Güvenli motor</string>
-    <string name="hud_bt_safe_badge">BT koruma</string>
     <string name="hud_sleep_chip_fmt">Uyku %1$s</string>
     <string name="dsp_safe_mode_title">Güvenli motor</string>
     <string name="dsp_safe_mode_desc">Daha hafif motor, 2 dB ek pay. Cızırtı sürerse açın.</string>
@@ -316,13 +304,11 @@
     <string name="auto_profile_band_low_fmt">BAS %%%1$d</string>
     <string name="auto_profile_band_mid_fmt">MİD %%%1$d</string>
     <string name="auto_profile_band_high_fmt">TİZ %%%1$d</string>
-    <string name="auto_profile_param_tilt">Eğim</string>
     <string name="auto_profile_param_vocal">Vokal</string>
     <string name="auto_profile_param_sub">Bas</string>
     <string name="auto_profile_param_air">Tiz</string>
     <string name="auto_profile_param_deess">S yumuşatma</string>
     <string name="auto_profile_param_mbc">Sıkıştırma</string>
-    <string name="auto_profile_mbc_pure">Kapalı</string>
     <string name="auto_profile_cached_chip">kayıtlı parça</string>
     <string name="auto_profile_taste_label">Ses tercihi</string>
     <string name="auto_taste_reference">Doğal</string>
@@ -353,8 +339,6 @@
     <string name="song_dynamics_sub">Sakin yerler geri çekilir, nakarat tam güçle gelir</string>
 
     <string name="hud_bt_codec_aac_badge">AAC/SBC koruma</string>
-    <string name="hud_bt_codec_ldac_badge">LDAC</string>
-    <string name="hud_bt_codec_ble_badge">BLE LC3</string>
     <string name="precision_section_title">Gelişmiş</string>
     <string name="precision_peq_title">Parametrik ekolayzer</string>
     <string name="precision_peq_desc">Belirli bir frekansı hassas biçimde ayarlar</string>
@@ -465,7 +449,7 @@
     <string name="crackle_heard_btn">Cızırtı duydum</string>
     <string name="crackle_heard_done">Not edildi ve ses 1 dB kısıldı. Sürerse Ayarlar bölümünden raporu paylaşın.</string>
     <string name="graph_cd">Uygulanan frekans eğrisi ve canlı spektrum</string>
-    <string name="macro_autopilot_note">Bas ve tizi şu an otopilot ayarlıyor. Yukarıdaki ses tercihinden değiştirebilirsiniz.</string>
+    <string name="macro_autopilot_note">Bas ve tizi şu an otopilot ayarlıyor. Ses tercihini Otopilot sayfasından değiştirebilirsiniz.</string>
     <string name="color_mode_solid">Tek renk</string>
     <string name="color_mode_rgb">RGB</string>
     <string name="color_mode_reactive">Müziğe göre</string>
@@ -473,7 +457,6 @@
     <string name="color_mode_reactive_desc">Bas kırmızı, orta sesler yeşil, tizler mor. Hangisi yükselirse o parlar.</string>
     <string name="color_hue">Renk tonu</string>
     <string name="color_saturation">Canlılık</string>
-    <string name="color_preview_cd">Renk önizlemesi</string>
     <string name="notif_profile_title_fmt">%1$s profili</string>
     <string name="notif_autopilot_status_fmt">Otopilot: bas %1$s dB, tiz %2$s dB</string>
     <string name="notif_action_autopilot">Otopilot</string>
@@ -499,4 +482,16 @@
     <string name="dj_vocal_up">Vokali öne alıyor</string>
     <string name="dj_treble_down">Tizi yumuşatıyor</string>
     <string name="dj_treble_up">Tizi açıyor</string>
+    <string name="plate_cd">Metal plaka üstünde müzikle şekil alan kum</string>
+    <string name="fox_cd">Kumdan dokuz kuyruklu tilki DJ</string>
+    <string name="headphones_cd">Kumdan kulaklık</string>
+    <string name="ab_original">Orijinal</string>
+    <string name="eq_draw_hint">Parmağınızla çizin</string>
+    <string name="percent_fmt">%%%1$d</string>
+    <string name="color_section_title">Kum rengi</string>
+    <string name="headphone_change_btn">Değiştir</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_speaker">Hoparlör</string>
+    <string name="output_wired">Kablolu</string>
+    <string name="blind_ab_hint">Farkı gerçekten duyuyor musunuz?</string>
 </resources>

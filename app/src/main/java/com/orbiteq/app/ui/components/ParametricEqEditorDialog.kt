@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -172,7 +173,7 @@ fun ParametricEqEditorDialog(
                         style = ReadoutStyle.copy(
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         ),
-                        color = colors.primaryAccent,
+                        color = colors.textSecondary,
                     )
                 }
                 AppSwitch(
@@ -313,41 +314,19 @@ fun ParametricEqEditorDialog(
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     bands.forEachIndexed { index, band ->
                         val isSelected = band.id == selectedBand?.id
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clickable(role = Role.Button) { selectedBandId = band.id }
-                                .drawBehind {
-                                    drawLine(
-                                        color = if (isSelected) colors.primaryAccent else colors.gridMajor,
-                                        start = Offset(0f, size.height - 2.dp.toPx()),
-                                        end = Offset(size.width, size.height - 2.dp.toPx()),
-                                        strokeWidth = if (isSelected) 3.dp.toPx() else 1.dp.toPx(),
-                                    )
-                                }
-                                .padding(horizontal = 4.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "#${index + 1} ${formatFreqCompact(band.freqHz)} ${
-                                    String.format(Locale.getDefault(), "%+.1f", band.gainDb)
-                                }",
-                                style = ReadoutStyle.copy(
-                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                ),
-                                color = when {
-                                    !band.enabled -> colors.textMuted
-                                    isSelected -> colors.primaryAccent
-                                    else -> colors.textPrimary
-                                },
-                            )
-                        }
+                        BandChipSlab(
+                            text = "#${index + 1} ${formatFreqCompact(band.freqHz)} ${
+                                String.format(Locale.getDefault(), "%+.1f", band.gainDb)
+                            }",
+                            selected = isSelected,
+                            enabled = band.enabled,
+                            onClick = { selectedBandId = band.id },
+                        )
                     }
 
                     if (bands.size < HistoryCodec.MAX_USER_PEQ_BANDS) {
@@ -425,51 +404,43 @@ fun ParametricEqEditorDialog(
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    SurgicalPresetWord(
-                        label = stringResource(R.string.peq_preset_harsh_notch),
-                        enabled = bands.size < HistoryCodec.MAX_USER_PEQ_BANDS,
+                    TonalButton(
+                        text = stringResource(R.string.peq_preset_harsh_notch),
                         onClick = { addBand(ParametricFilterType.PK, 6400f, -3.0f, 4.5f) },
-                    )
-                    SurgicalPresetWord(
-                        label = stringResource(R.string.peq_preset_mud_cut),
                         enabled = bands.size < HistoryCodec.MAX_USER_PEQ_BANDS,
+                    )
+                    TonalButton(
+                        text = stringResource(R.string.peq_preset_mud_cut),
                         onClick = { addBand(ParametricFilterType.PK, 250f, -2.5f, 1.8f) },
-                    )
-                    SurgicalPresetWord(
-                        label = stringResource(R.string.peq_preset_tight_sub),
                         enabled = bands.size < HistoryCodec.MAX_USER_PEQ_BANDS,
+                    )
+                    TonalButton(
+                        text = stringResource(R.string.peq_preset_tight_sub),
                         onClick = { addBand(ParametricFilterType.LS, 48f, 2.5f, 0.9f) },
+                        enabled = bands.size < HistoryCodec.MAX_USER_PEQ_BANDS,
                     )
                     if (bands.isNotEmpty()) {
-                        SurgicalPresetWord(
-                            label = stringResource(R.string.peq_clear_all_btn),
-                            enabled = true,
-                            isDestructive = true,
+                        TonalButton(
+                            text = stringResource(R.string.peq_clear_all_btn),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onBandsChange(emptyList())
                                 selectedBandId = null
                             },
+                            color = colors.danger,
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
+            MainButton(
+                text = stringResource(R.string.tool_test_close),
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primaryAccent,
-                    contentColor = colors.onPrimaryAccent,
-                ),
-                shape = ControlShape,
-            ) {
-                Text(text = stringResource(R.string.tool_test_close))
-            }
+            )
         },
     )
 }
@@ -482,27 +453,8 @@ private fun PeqParamSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
-    val colors = LocalOrbitColors.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.textPrimary,
-            )
-            Text(
-                text = valueText,
-                style = ReadoutStyle.copy(
-                    fontSize = MaterialTheme.typography.titleSmall.fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.primaryAccent,
-            )
-        }
+        LabelledValue(label = label, value = valueText)
         AppSlider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
@@ -512,29 +464,43 @@ private fun PeqParamSlider(
 }
 
 @Composable
-private fun SurgicalPresetWord(
-    label: String,
+private fun BandChipSlab(
+    text: String,
+    selected: Boolean,
     enabled: Boolean,
-    isDestructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
-    val fg = when {
-        !enabled -> colors.textMuted
-        isDestructive -> colors.danger
-        else -> colors.textPrimary
-    }
+    val press = remember { MutableInteractionSource() }
+    val paint = rememberSandPaint()
+    val shape = remember { RoundedCornerShape(SlabCorner) }
     Box(
         modifier = Modifier
+            .padding(vertical = 2.dp)
             .heightIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
+            .pressedSlab(SlabCorner, press)
+            .clip(shape)
+            .clickable(press, indication = null, role = Role.Button, onClick = onClick)
+            .drawBehind {
+                if (!selected) return@drawBehind
+                val width = (size.width - 24.dp.toPx()).coerceIn(0f, 72.dp.toPx())
+                sandLine(paint, Offset((size.width - width) / 2f, size.height - 7.5.dp.toPx()), width)
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = fg,
+            text = text,
+            style = ReadoutStyle.copy(
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = when {
+                !enabled -> colors.textMuted
+                selected -> colors.textPrimary
+                else -> colors.textSecondary
+            },
+            maxLines = 1,
         )
     }
 }

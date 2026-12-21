@@ -120,7 +120,7 @@ internal fun AppSmartRulesCard(
                     }
                     OrbitStatusChip(
                         text = badgeText,
-                        accentColor = if (isBypass) colors.danger else colors.primaryAccent,
+                        accentColor = if (isBypass) colors.danger else colors.textSecondary,
                     )
                 }
             }
@@ -190,14 +190,14 @@ internal fun PinnedTracksCard(
                     }
                     OrbitStatusChip(
                         text = modeDisplayName(mode),
-                        accentColor = colors.primaryAccent,
+                        accentColor = colors.textSecondary,
                     )
                     Box(
                         modifier = Modifier
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .clickable(role = Role.Button, onClick = { onUnpin(pkg, rawTitle, mode) })
                             .semantics { contentDescription = "$unpinCd: $displayTitle" },
-                        contentAlignment = Alignment.CenterEnd,
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = OrbitIcons.PinFilled,
@@ -260,7 +260,7 @@ internal fun RecentActivityRowCard(
                 ) {
                     OrbitStatusChip(
                         text = modeDisplayName(pinnedMode ?: entry.modeUsed),
-                        accentColor = colors.primaryAccent,
+                        accentColor = if (pinnedMode != null) colors.primaryAccent else colors.textSecondary,
                     )
                     OrbitStatusChip(
                         text = localizedSpectralTag(entry.spectralTag),
@@ -274,7 +274,7 @@ internal fun RecentActivityRowCard(
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .clickable(role = Role.Button, onClick = onTogglePin)
                     .semantics { contentDescription = "$pinCd: ${entry.trackTitle}" },
-                contentAlignment = Alignment.CenterEnd,
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (isPinned) OrbitIcons.PinFilled else OrbitIcons.PinOutline,

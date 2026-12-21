@@ -1,10 +1,11 @@
 # Tını
 
-Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 7.3.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
+Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 8.0.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
 
-- **Ses:** müziğin son saniyelerini ufka akan sıradağlar olarak gösteren 3B ses manzarası, beş ses profili (Dengeli, Bas, Detay, Yumuşak, Vokal), otopilot, bas ve tiz.
-- **Ekolayzer:** on bant, ön kazanç ve cızırtı koruması, parametrik ekolayzer, kulak kalibrasyonu, ton, sıkıştırma, kör test, uyku zamanlayıcısı.
-- **Ayarlar:** renk (tek renk, RGB ya da müziğe göre), kulaklık profilleri (AutoEQ), izinler, uygulama kuralları, son çalınanlar, yedek ve rapor.
+- **Ses:** kumun metal plaka üstünde müzikle şekil aldığı ana sahne, beş ses profili (Dengeli, Bas, Detay, Yumuşak, Vokal), yoğunluk, bas ve tiz, kısık ses dengesi, hazır ayarlar, kulaklık testi.
+- **Ekolayzer:** kumun önündeki cam üstünde parmakla çizilen on bant, ön kazanç ve cızırtı koruması, parametrik ekolayzer, kulak kalibrasyonu, ton, sıkıştırma, uyku zamanlayıcısı.
+- **Otopilot:** kumdan dokuz kuyruklu tilki DJ, canlı bas/vokal/tiz düzeltmeleri, ses tercihi ve zevk testi, şarkıyla yükselme, uyum hızı, kör test.
+- **Ayarlar:** kulaklık profilleri (AutoEQ), kum rengi (tek renk, RGB ya da müziğe göre), izinler, uygulama kuralları, son çalınanlar, yedek ve rapor.
 
 **Otopilot** şarkının ses dengesini, her anı gerçek yüksekliğiyle tartarak ölçer. Referansı 2000 sonrası liste başı şarkıların ölçülmüş ortalamasıdır (Pestana ve ark., AES 135, 2013). Yalnız türler arası doğal farkı aşan sapmayı düzeltir (-4 ile +3,5 dB arası, yavaşça) ve şarkıyı hatırlar: ikinci dinleyişte düzeltme baştan hazırdır.
 
