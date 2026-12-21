@@ -206,6 +206,18 @@ data class ConnectedOutputDevice(
     val detectedCodec: DetectedBluetoothCodec = DetectedBluetoothCodec.NONE,
 )
 
+/** How the live picture and the controls are coloured. */
+enum class ColorMode {
+    /** One colour chosen by the user. */
+    SOLID,
+    /** The whole hue circle, flowing. */
+    RGB,
+    /** Every frequency has its own hue and lights up with the music. */
+    REACTIVE,
+}
+
+const val DEFAULT_ACCENT_COLOR: Int = 0xFFFF8A3D.toInt()
+
 @Immutable
 data class OrbitSettings(
     val powerEnabled: Boolean = false,
@@ -219,6 +231,8 @@ data class OrbitSettings(
     val responseSpeed: ResponseSpeed = ResponseSpeed.BALANCED,
     val manualTrimsDb: List<Float> = List(10) { 0f },
     val themeMode: OrbitThemeMode = OrbitThemeMode.DEEP_SPACE_HUD,
+    val colorMode: ColorMode = ColorMode.SOLID,
+    val accentColor: Int = DEFAULT_ACCENT_COLOR,
     val sessionMode: SessionAttachmentMode = SessionAttachmentMode.AUTO,
     val q30TipDismissed: Boolean = false,
     val appRules: Map<String, AppRule> = emptyMap(),
@@ -251,7 +265,11 @@ data class OrbitSettings(
     val deviceBundleBaseline: DeviceDspBundle? = null,
     val activeBundledDeviceKey: String? = null,
     val sleepTimerEndMs: Long = 0L,
-)
+) {
+    /** The old black-and-white theme is simply a white accent. */
+    val effectiveAccentColor: Int
+        get() = if (themeMode == OrbitThemeMode.LUNAR_MONOCHROME) 0xFFF2F3F5.toInt() else accentColor
+}
 
 @Immutable
 data class LiveAudioTelemetry(

@@ -1,5 +1,7 @@
 package com.orbiteq.app.data
 
+import com.orbiteq.app.model.ColorMode
+import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
@@ -35,6 +37,8 @@ data class OrbitBackupPayload(
     val responseSpeed: ResponseSpeed,
     val manualTrimsDb: List<Float>,
     val themeMode: OrbitThemeMode,
+    val colorMode: ColorMode = ColorMode.SOLID,
+    val accentColor: Int = DEFAULT_ACCENT_COLOR,
     val sessionMode: SessionAttachmentMode,
     val customPresets: List<CustomPreset>,
     val customHeadphoneProfiles: List<CustomHeadphoneProfile>,
@@ -103,6 +107,8 @@ object OrbitBackupCodec {
             put("responseSpeed", settings.responseSpeed.name)
             put("manualTrimsDb", trimsToJsonArray(settings.manualTrimsDb))
             put("themeMode", settings.themeMode.name)
+            put("colorMode", settings.colorMode.name)
+            put("accentColor", settings.accentColor)
             put("sessionMode", settings.sessionMode.name)
             put("customPresets", JSONArray(HistoryCodec.encodeCustomPresets(settings.customPresets)))
             put(
@@ -222,6 +228,8 @@ object OrbitBackupCodec {
                     ResponseSpeed.BALANCED,
                 ),
                 manualTrimsDb = decodeClampedTrims(settingsObj.optJSONArray("manualTrimsDb")),
+                colorMode = parseEnumOrDefault(settingsObj.opt("colorMode") as? String, ColorMode.SOLID),
+                accentColor = (settingsObj.opt("accentColor") as? Number)?.toInt() ?: DEFAULT_ACCENT_COLOR,
                 themeMode = parseEnumOrDefault(
                     settingsObj.opt("themeMode") as? String,
                     OrbitThemeMode.DEEP_SPACE_HUD,
@@ -373,6 +381,8 @@ object OrbitBackupCodec {
                 sanitizeFloat(payload.manualTrimsDb.getOrElse(idx) { 0f }, MIN_TRIM_DB, MAX_TRIM_DB, 0f)
             },
             themeMode = payload.themeMode,
+            colorMode = payload.colorMode,
+            accentColor = payload.accentColor,
             sessionMode = payload.sessionMode,
             toneTiltDbPerOct = sanitizeFloat(
                 payload.toneTiltDbPerOct,

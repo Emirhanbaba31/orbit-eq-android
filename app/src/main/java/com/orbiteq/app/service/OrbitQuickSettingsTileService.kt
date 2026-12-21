@@ -153,7 +153,10 @@ class OrbitQuickSettingsTileService : TileService() {
             !powerOn -> getString(R.string.qs_tile_sub_off)
             manuallyBypassed -> getString(R.string.qs_tile_sub_bypass)
             autoBypassed -> getString(R.string.qs_tile_sub_auto_bypass)
-            else -> getString(R.string.qs_tile_sub_active_fmt, state.activeMode.name)
+            else -> getString(
+                R.string.qs_tile_sub_active_fmt,
+                getString(NotificationLogic.modeNameRes(state.activeMode)),
+            )
         }
 
         tile.label = label

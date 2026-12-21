@@ -46,7 +46,6 @@
     <string name="toggle_dynamic_loudness">Kısık ses dengesi</string>
     <string name="toggle_dynamic_loudness_sub">Ses kısıkken bas ve tizi dolgunlaştırır</string>
 
-    <string name="mixer_section_faders">Bant ayarları</string>
     <string name="mixer_reset_trims">Sıfırla</string>
     <string name="dsp_limiter_title">Ön kazanç</string>
     <string name="dsp_limiter_desc">Yükseltilen bantların bozulmaması için seviyeyi önceden düşürür</string>
@@ -119,11 +118,6 @@
     <string name="activity_empty">Henüz çalınan parça yok</string>
     <string name="pin_track_cd">Bu parçaya mevcut modu sabitle</string>
 
-    <string name="appearance_section_title">Görünüm</string>
-    <string name="theme_deep_space">Renkli vurgu</string>
-    <string name="theme_deep_space_desc">Etkin öğeler turuncu</string>
-    <string name="theme_lunar_mono">Tek renk</string>
-    <string name="theme_lunar_mono_desc">Yalnız siyah ve beyaz</string>
 
     <string name="notif_channel_name">Tını ses motoru</string>
     <string name="notif_channel_desc">Müzik çalarken görünen kontroller</string>
@@ -141,7 +135,7 @@
     <string name="spectral_warm">Sıcak</string>
 
     <string name="studio_auto_bypass_notice">Bu uygulama için efekt kapalı. Açmak için bir profil seçin.</string>
-    <string name="mixer_fader_hint">Sıfırlamak için çift dokunun. Yandaki çizgi uygulanan kazancı gösterir.</string>
+    <string name="mixer_fader_hint">Çizgi uygulanan ses, sayılar senin ayarın. Sıfırlamak için noktaya çift dokun.</string>
     <string name="dsp_limiter_active">Etkin</string>
     <string name="dsp_limiter_standby">Beklemede</string>
     <string name="preset_delete_cd">Ön ayarı sil</string>
@@ -449,6 +443,28 @@
     <string name="crackle_heard_btn">Cızırtı duydum</string>
     <string name="crackle_heard_done">Not edildi ve ses 1 dB kısıldı. Sürerse Ayarlar bölümünden raporu paylaşın.</string>
     <string name="graph_cd">Uygulanan frekans eğrisi ve canlı spektrum</string>
-    <string name="studio_section_modes">Ses profili</string>
     <string name="macro_autopilot_note">Bas ve tizi şu an otopilot ayarlıyor. Yukarıdaki ses tercihinden değiştirebilirsiniz.</string>
+    <string name="color_mode_solid">Tek renk</string>
+    <string name="color_mode_rgb">RGB</string>
+    <string name="color_mode_reactive">Müziğe göre</string>
+    <string name="color_mode_rgb_desc">Bütün renkler müzik çaldıkça akar</string>
+    <string name="color_mode_reactive_desc">Bas kırmızı, orta sesler yeşil, tizler mor. Hangisi yükselirse o parlar.</string>
+    <string name="color_hue">Renk tonu</string>
+    <string name="color_saturation">Canlılık</string>
+    <string name="color_preview_cd">Renk önizlemesi</string>
+    <string name="notif_profile_title_fmt">%1$s profili</string>
+    <string name="notif_autopilot_status_fmt">Otopilot: bas %1$s dB, tiz %2$s dB</string>
+    <string name="notif_action_autopilot">Otopilot</string>
+    <string name="notif_state_bypassed_short">Efekt kapalı</string>
+    <string name="notif_cd_power_off">Tını\'yı kapat</string>
+    <string name="notif_cd_curve">Aktif ekolayzer eğrisi</string>
+    <string name="notif_cd_profile_selected_fmt">%1$s profili, seçili</string>
+    <string name="notif_cd_profile_fmt">%1$s profilini seç</string>
+    <string name="notif_cd_toggle_on_fmt">%1$s, açık</string>
+    <string name="notif_cd_toggle_off_fmt">%1$s, kapalı</string>
+    <string name="notif_cd_crackle">Cızırtıyı kaydet ve sesi 1 dB kıs</string>
+    <string name="mixer_tab_protection">Koruma</string>
+    <string name="home_headphone_test_hint">Sol, sağ, bas, tiz</string>
+    <string name="setup_missing_fmt">%1$d izin eksik</string>
+    <string name="count_rules_fmt">%1$d kural</string>
 </resources>

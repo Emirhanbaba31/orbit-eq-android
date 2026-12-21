@@ -1,11 +1,24 @@
 # Tını tasarım sistemi
 
-Hedef: sade, profesyonel bir ses uygulaması. Kullanıcı 6.0'daki tel ve mandal benzetmesini "garip, kasıntı" buldu: benzetme, süs ve şiirsel isim yok.
+Hedef: bütün uygulama tek bir 3B ses manzarası; kontroller sade, ince ve beyaz. 6.0 (tel ve mandal) "kasıntı", 6.1 (düz kartlar) "basit", 7.0 taslağı (aynı kartlar + manzara) "eğri dışında fark yok", dev yazılı ve renk bloklu düzen "profesyonellikten uzak" bulundu. Onaylanan: `denemeler/tek-sahne.html` (2026-12-21).
+
+## Tek sahne
+- `LandscapeScene`: 50 sırt, 64 sütun, tek `drawVertices`. `SceneHost` onu bütün sayfaların arkasına bir kez çizer; her sayfanın ilk öğesi `SceneWindow` yerini bildirir, manzara sayfayla kayar.
+- Sekme = kamera açısı (`SceneView`): Ses alçaktan, Ekolayzer tam karşıdan (dB doğru okunur), Ayarlar yukarıdan.
+- Zeminin ön kenarı uygulanan EQ'dur. Her sırt doğduğu andaki EQ'yu taşır, değişiklik geriye doğru yayılır.
+- Müzik yokken sakin tepeler görünür ve kare istenmez. En çok 60 fps. RGB sessizlikte bilerek durur (pil).
+
+## Parçalar
+- `AppSlider`: sürekli her değer için ince cetvel, sabit iğnenin altında kayar. `EqHandles`: tut çek, yana sürükleyip çiz, çift dokun sıfırla; çizgiden 56 dp uzakta sayfa kayar.
+- `ProfileStrip`: profiller kendi eğrisinin katmanlı kesiti. `CorrectionTrace`: otopilotun son 15 saniyesi. `FoldSection`: ayarlarda açılır satır. `SectionCard`: kart değil, ince çizgiyle biten bölüm.
+- Renk yalnız sahnede, dolu cetvel çizgisinde ve seçili işaretinde. Dolu renk bloğu, cam, parlama yok. Yazı 12 ile 23 sp arası.
+- Renk modları (`ColorMode`): tek renk, RGB, müziğe göre. Hareketli renk yalnız çizerken okunur (`rememberLiveAccent`); yazılar bu modlarda beyaz. Seçilen renk siyah üstünde 4,5:1 olana dek açılır.
+- `LocalReducedMotion` açıksa kamera atlar, sahne tek kare çizilir.
 
 ## Kurallar
 - Standart kontroller: anahtar, sürgü, bölmeli seçim, ikonlu alt menü. Yeni bir etkileşim icat etme.
 - Siyah zemin, `SectionCard` ile gruplanmış koyu yüzeyler (16dp köşe). Kart içinde ince ayırıcı çizgi.
-- Tek vurgu rengi turuncu `#F0A63C`: yalnız etkin kontrol, uygulanan eğri ve canlı durum. Kırmızı `#FF6F61` yalnız sorun.
+- Tek vurgu rengi kullanıcının seçtiğidir (varsayılan `#FF8A3D`): yalnız etkin kontrol, uygulanan eğri ve canlı durum. Kırmızı `#FF6F61` yalnız sorun.
 - Yazı: Archivo Regular ve SemiBold (OFL, `licenses/`). Boyutlar yalnız `MaterialTheme.typography`, canlı sayılar `ReadoutStyle`. 11sp altı ve tamamı büyük harf yok.
 - Metin günlük Türkçe: ne işe yaradığını söyle, teknik adı değil ("DSP", "headroom", "FFT" arayüzde geçmez).
 - Yatay boşluk 16dp, kartlar arası 12dp, dokunma alanı en az 44dp.

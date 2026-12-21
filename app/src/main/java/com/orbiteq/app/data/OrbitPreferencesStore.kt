@@ -17,6 +17,8 @@ import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.MbcMode
+import com.orbiteq.app.model.ColorMode
+import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
@@ -109,6 +111,8 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val RESPONSE_SPEED = stringPreferencesKey("response_speed")
         val MANUAL_TRIMS_JSON = stringPreferencesKey("manual_trims_json")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val COLOR_MODE = stringPreferencesKey("color_mode")
+        val ACCENT_COLOR = intPreferencesKey("accent_color")
         val SESSION_MODE = stringPreferencesKey("session_mode")
         val Q30_TIP_DISMISSED = booleanPreferencesKey("q30_tip_dismissed")
         val APP_RULES_JSON = stringPreferencesKey("app_rules_json")
@@ -175,6 +179,8 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.RESPONSE_SPEED] = updated.responseSpeed.name
             prefs[Keys.MANUAL_TRIMS_JSON] = HistoryCodec.encodeTrims(updated.manualTrimsDb)
             prefs[Keys.THEME_MODE] = updated.themeMode.name
+            prefs[Keys.COLOR_MODE] = updated.colorMode.name
+            prefs[Keys.ACCENT_COLOR] = updated.accentColor
             prefs[Keys.SESSION_MODE] = updated.sessionMode.name
             prefs[Keys.Q30_TIP_DISMISSED] = updated.q30TipDismissed
             prefs[Keys.APP_RULES_JSON] = HistoryCodec.encodeAppRules(updated.appRules)
@@ -261,6 +267,8 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 responseSpeed = parseEnumOrDefault(prefs[Keys.RESPONSE_SPEED], ResponseSpeed.BALANCED),
                 manualTrimsDb = HistoryCodec.decodeTrims(prefs[Keys.MANUAL_TRIMS_JSON]),
                 themeMode = parseEnumOrDefault(prefs[Keys.THEME_MODE], OrbitThemeMode.DEEP_SPACE_HUD),
+                colorMode = parseEnumOrDefault(prefs[Keys.COLOR_MODE], ColorMode.SOLID),
+                accentColor = prefs[Keys.ACCENT_COLOR] ?: DEFAULT_ACCENT_COLOR,
                 sessionMode = parseEnumOrDefault(prefs[Keys.SESSION_MODE], SessionAttachmentMode.AUTO),
                 q30TipDismissed = prefs[Keys.Q30_TIP_DISMISSED] ?: false,
                 appRules = appRules,

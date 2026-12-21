@@ -1,5 +1,10 @@
 package com.orbiteq.app.ui.screens
 
+import com.orbiteq.app.ui.components.SceneWindow
+import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.PageMargin
+import com.orbiteq.app.ui.components.FoldSection
+import com.orbiteq.app.model.ColorMode
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,15 +16,11 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,14 +57,12 @@ import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.EphemeralBypassOverride
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.LiveAudioTelemetry
-import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.SessionAttachmentMode
 import com.orbiteq.app.ui.OrbitPermissionState
 import com.orbiteq.app.ui.OrbitStatusChip
 import com.orbiteq.app.ui.PageTitle
-import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.ReadoutPair
 import com.orbiteq.app.ui.components.SectionCard
@@ -86,7 +85,7 @@ fun ActivityScreen(
     onSetAppRule: (AppRule) -> Unit,
     onRemoveAppRule: (String) -> Unit,
     onTogglePinTrack: (String, String, PleasureMode) -> Unit,
-    onThemeModeChange: (OrbitThemeMode) -> Unit,
+    onColorsChange: (ColorMode, Int) -> Unit = { _, _ -> },
     onRequestRecordAudio: () -> Unit,
     onOpenNotificationListenerSettings: () -> Unit,
     onRequestPostNotifications: () -> Unit,
@@ -137,8 +136,8 @@ fun ActivityScreen(
         uiState.recentActivity.associateBy { AppRuleResolver.trackKey(it.packageName, it.trackTitle) }
     }
 
-    val startPad = contentPadding.calculateStartPadding(layoutDirection) + 16.dp
-    val endPad = contentPadding.calculateEndPadding(layoutDirection) + 16.dp
+    val startPad = contentPadding.calculateStartPadding(layoutDirection) + PageMargin
+    val endPad = contentPadding.calculateEndPadding(layoutDirection) + PageMargin
     val topPad = contentPadding.calculateTopPadding()
     val bottomPad = contentPadding.calculateBottomPadding()
     val hasBanner = !statusBannerMessage.isNullOrBlank()
@@ -180,20 +179,20 @@ fun ActivityScreen(
                 top = if (hasBanner) 2.dp else topPad,
                 bottom = bottomPad,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "page_title") {
-                PageTitle(stringResource(R.string.nav_activity))
+            item(key = "scene") {
+                SceneWindow(SceneView.SETTINGS, stringResource(R.string.color_preview_cd)) {
+                    PageTitle(stringResource(R.string.nav_activity), Modifier.padding(horizontal = PageMargin))
+                }
             }
 
-            item(key = "live_engine_telemetry") {
-                LiveEngineTelemetryCard(
-                    uiState = uiState,
-                    telemetryFlow = telemetryFlow,
-                    bypassOverride = bypassOverride,
-                    onSessionModeChange = { mode ->
+            item(key = "colors") {
+                ColorSection(
+                    mode = uiState.settings.colorMode,
+                    accentColor = uiState.settings.effectiveAccentColor,
+                    onColorsChange = { mode, color ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSessionModeChange(mode)
+                        onColorsChange(mode, color)
                     },
                 )
             }
@@ -222,6 +221,18 @@ fun ActivityScreen(
                     onClearCurrentDeviceBundle = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onClearCurrentDeviceBundle()
+                    },
+                )
+            }
+
+            item(key = "live_engine_telemetry") {
+                LiveEngineTelemetryCard(
+                    uiState = uiState,
+                    telemetryFlow = telemetryFlow,
+                    bypassOverride = bypassOverride,
+                    onSessionModeChange = { mode ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSessionModeChange(mode)
                     },
                 )
             }
@@ -269,61 +280,34 @@ fun ActivityScreen(
                 }
             }
 
-            if (uiState.recentActivity.isEmpty()) {
-                item(key = "recent_activity_empty") {
-                    SectionCard {
-                        SectionLabelText(text = stringResource(R.string.activity_recent_title))
+            item(key = "recent_activity") {
+                FoldSection(
+                    title = stringResource(R.string.activity_recent_title),
+                    summary = uiState.recentActivity.firstOrNull()?.trackTitle.orEmpty(),
+                    testTag = "fold_recent",
+                ) {
+                    if (uiState.recentActivity.isEmpty()) {
                         Text(
                             text = stringResource(R.string.activity_empty),
-                            modifier = Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = LocalOrbitColors.current.textSecondary,
                         )
                     }
-                }
-            } else {
-                item(key = "recent_activity_header") {
-                    SectionLabelText(
-                        text = stringResource(R.string.activity_recent_title),
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-                items(
-                    items = uiState.recentActivity,
-                    key = { it.id },
-                ) { entry ->
-                    val trackKey = AppRuleResolver.trackKey(entry.packageName, entry.trackTitle)
-                    val pinnedMode = uiState.settings.pinnedTracks[trackKey]
-                    val isPinned = pinnedMode != null
-                    val pinTargetMode = if (trackKey == currentNowPlayingKey) {
-                        uiState.activeMode
-                    } else {
-                        entry.modeUsed
+                    uiState.recentActivity.forEach { entry ->
+                        val trackKey = AppRuleResolver.trackKey(entry.packageName, entry.trackTitle)
+                        val pinnedMode = uiState.settings.pinnedTracks[trackKey]
+                        val pinTargetMode = if (trackKey == currentNowPlayingKey) uiState.activeMode else entry.modeUsed
+                        RecentActivityRowCard(
+                            entry = entry,
+                            pinnedMode = pinnedMode,
+                            isPinned = pinnedMode != null,
+                            onTogglePin = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onTogglePinTrack(entry.packageName, entry.trackTitle, pinnedMode ?: pinTargetMode)
+                            },
+                        )
                     }
-                    RecentActivityRowCard(
-                        entry = entry,
-                        pinnedMode = pinnedMode,
-                        isPinned = isPinned,
-                        onTogglePin = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onTogglePinTrack(
-                                entry.packageName,
-                                entry.trackTitle,
-                                pinnedMode ?: pinTargetMode,
-                            )
-                        },
-                    )
                 }
-            }
-
-            item(key = "appearance_theme_card") {
-                AppearanceThemeCard(
-                    selectedTheme = uiState.settings.themeMode,
-                    onThemeModeChange = { theme ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onThemeModeChange(theme)
-                    },
-                )
             }
 
             item(key = "backup_diagnostics_card") {
@@ -462,11 +446,6 @@ private fun LiveEngineTelemetryCard(
         EngineStatus.BYPASSED -> stringResource(R.string.hud_status_bypassed)
         EngineStatus.IDLE -> stringResource(R.string.hud_status_idle)
     }
-    val statusAccent = when (effectiveStatus) {
-        EngineStatus.AUTO_FFT_LOCKED, EngineStatus.PROFILE_FALLBACK -> colors.primaryAccent
-        EngineStatus.BYPASSED -> colors.danger
-        EngineStatus.IDLE -> colors.textMuted
-    }
 
     val sessionLabel = if (telemetry.activeSessionId == 0) {
         stringResource(R.string.telemetry_session_global)
@@ -515,20 +494,12 @@ private fun LiveEngineTelemetryCard(
         SessionAttachmentMode.GLOBAL_ONLY to stringResource(R.string.session_mode_global),
     )
 
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionLabelText(
-                text = stringResource(R.string.activity_telemetry_title),
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-            )
-            OrbitStatusChip(text = statusText, accentColor = statusAccent)
-        }
-
+    FoldSection(
+        title = stringResource(R.string.activity_telemetry_title),
+        summary = statusText,
+        testTag = "fold_engine",
+        summaryColor = if (effectiveStatus == EngineStatus.BYPASSED) colors.danger else colors.textSecondary,
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -615,10 +586,19 @@ private fun GuidedSetupCard(
     onRequestPostNotifications: () -> Unit,
     onRequestBatteryOptimizationExemption: () -> Unit,
 ) {
+    val missing = listOf(
+        permissionState.hasRecordAudio,
+        permissionState.hasNotificationAccess,
+        permissionState.hasPostNotifications,
+        permissionState.isBatteryOptimizationIgnored,
+    ).count { !it }
     val colors = LocalOrbitColors.current
-    SectionCard {
-        SectionLabelText(text = stringResource(R.string.setup_section_title))
-
+    FoldSection(
+        title = stringResource(R.string.setup_section_title),
+        summary = if (missing == 0) stringResource(R.string.status_granted) else stringResource(R.string.setup_missing_fmt, missing),
+        testTag = "fold_permissions",
+        summaryColor = if (missing == 0) colors.textSecondary else colors.danger,
+    ) {
         Column(modifier = Modifier.padding(top = 8.dp)) {
             PermissionSetupRow(
                 title = stringResource(R.string.setup_fft_title),
@@ -706,65 +686,6 @@ private fun PermissionSetupRow(
 }
 
 @Composable
-private fun AppearanceThemeCard(
-    selectedTheme: OrbitThemeMode,
-    onThemeModeChange: (OrbitThemeMode) -> Unit,
-) {
-    val colors = LocalOrbitColors.current
-    val options = listOf(
-        Triple(
-            OrbitThemeMode.DEEP_SPACE_HUD,
-            stringResource(R.string.theme_deep_space),
-            stringResource(R.string.theme_deep_space_desc),
-        ),
-        Triple(
-            OrbitThemeMode.LUNAR_MONOCHROME,
-            stringResource(R.string.theme_lunar_mono),
-            stringResource(R.string.theme_lunar_mono_desc),
-        ),
-    )
-
-    SectionCard {
-        SectionLabelText(text = stringResource(R.string.appearance_section_title))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp)
-                .selectableGroup(),
-        ) {
-            options.forEachIndexed { index, (mode, title, desc) ->
-                if (index > 0) HorizontalDivider(color = colors.borderHairline)
-                val selected = mode == selectedTheme
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .selectable(
-                            selected = selected,
-                            role = Role.RadioButton,
-                            onClick = { onThemeModeChange(mode) },
-                        )
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (selected) colors.primaryAccent else colors.textPrimary,
-                    )
-                    Text(
-                        text = desc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun BackupDiagnosticsCard(
     onExportBackupJson: () -> Unit,
     onImportBackupJson: () -> Unit,
@@ -772,8 +693,11 @@ private fun BackupDiagnosticsCard(
     onShareDiagnostics: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
-    SectionCard {
-        SectionLabelText(text = stringResource(R.string.backup_section_title))
+    FoldSection(
+        title = stringResource(R.string.backup_section_title),
+        summary = "",
+        testTag = "fold_backup",
+    ) {
         Text(
             text = stringResource(R.string.backup_section_desc),
             style = MaterialTheme.typography.bodySmall,

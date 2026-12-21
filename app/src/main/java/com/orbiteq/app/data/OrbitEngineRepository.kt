@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.dsp.PleasureProfiles
+import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
 import com.orbiteq.app.model.AutopilotTaste
@@ -1288,8 +1289,14 @@ object OrbitEngineRepository {
         mutateSettings { settings -> settings.copy(q30TipDismissed = true) }
     }
 
-    fun setThemeMode(themeMode: OrbitThemeMode) {
-        mutateSettings { settings -> settings.copy(themeMode = themeMode) }
+    fun setColors(mode: ColorMode, accentColor: Int) {
+        mutateSettings { settings ->
+            settings.copy(
+                themeMode = OrbitThemeMode.DEEP_SPACE_HUD,
+                colorMode = mode,
+                accentColor = accentColor or (0xFF shl 24),
+            )
+        }
     }
 
     fun setSessionMode(mode: SessionAttachmentMode) {

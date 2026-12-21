@@ -1,5 +1,6 @@
 package com.orbiteq.app.ui.screens
 
+import com.orbiteq.app.ui.components.FoldSection
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -61,11 +62,9 @@ import com.orbiteq.app.dsp.OnlineAutoEqEntry
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.ui.OrbitStatusChip
-import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.components.ISO_31_LOG_FRACTIONS
 import com.orbiteq.app.ui.components.buildCatmullRomPath
 import com.orbiteq.app.ui.components.ControlShape
-import com.orbiteq.app.ui.components.SectionCard
 import com.orbiteq.app.ui.components.TonalButton
 import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.ui.icons.OrbitIcons
@@ -138,25 +137,14 @@ internal fun HeadphoneCompensationCard(
         ),
     )
 
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionLabelText(
-                text = stringResource(R.string.headphone_profile_title),
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-            )
-            if (uiState.connectedDevice.isSoundcoreQ30) {
-                OrbitStatusChip(
-                    text = stringResource(R.string.q30_detected_badge),
-                    accentColor = colors.primaryAccent,
-                )
-            }
-        }
+    val activeProfileName = uiState.activeCustomHeadphoneProfile?.name
+        ?: profiles.firstOrNull { it.first == uiState.activeHeadphoneProfile }?.second.orEmpty()
 
+    FoldSection(
+        title = stringResource(R.string.headphone_profile_title),
+        summary = activeProfileName,
+        testTag = "fold_headphones",
+    ) {
         AnimatedVisibility(visible = showQ30Banner) {
             Column(
                 modifier = Modifier
@@ -207,7 +195,7 @@ internal fun HeadphoneCompensationCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (selected) colors.primaryAccent else colors.textPrimary,
+                        color = if (selected) colors.primaryAccent else colors.textSecondary,
                     )
                     Text(
                         text = desc,
@@ -240,7 +228,7 @@ internal fun HeadphoneCompensationCard(
                         Text(
                             text = custom.name,
                             style = MaterialTheme.typography.titleSmall,
-                            color = if (selected) colors.primaryAccent else colors.textPrimary,
+                            color = if (selected) colors.primaryAccent else colors.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

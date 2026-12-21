@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import com.orbiteq.app.R
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.ui.OrbitStatusChip
-import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.components.SwitchRow
 import com.orbiteq.app.ui.components.AppSlider
 import com.orbiteq.app.ui.components.SectionCard
@@ -95,18 +94,11 @@ internal fun AudioToolsCard(
     )
 
     SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionLabelText(text = stringResource(R.string.tools_section_title))
-            if (timerActive) {
-                OrbitStatusChip(
-                    text = stringResource(R.string.hud_sleep_chip_fmt, formattedRemaining),
-                    accentColor = colors.primaryAccent,
-                )
-            }
+        if (timerActive) {
+            OrbitStatusChip(
+                text = stringResource(R.string.hud_sleep_chip_fmt, formattedRemaining),
+                accentColor = colors.primaryAccent,
+            )
         }
 
         Row(
@@ -261,8 +253,6 @@ internal fun ToneAndComfortCard(
         deEsserMode != DeEsserMode.OFF || loudnessMatchedBypass
 
     SectionCard {
-        SectionLabelText(text = stringResource(R.string.dsp_tone_comfort_title))
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()

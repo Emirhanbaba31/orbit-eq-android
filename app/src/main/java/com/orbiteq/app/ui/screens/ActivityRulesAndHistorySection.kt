@@ -1,5 +1,6 @@
 package com.orbiteq.app.ui.screens
 
+import com.orbiteq.app.ui.components.FoldSection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +36,6 @@ import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.TrackActivityEntry
 import com.orbiteq.app.ui.OrbitStatusChip
-import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.components.ControlShape
 import com.orbiteq.app.ui.components.SectionCard
 import com.orbiteq.app.ui.components.TonalButton
@@ -62,9 +62,11 @@ internal fun AppSmartRulesCard(
     }
     val activeDisplayName = uiState.nowPlaying.appName.trim().ifEmpty { activePkg.orEmpty() }
 
-    SectionCard {
-        SectionLabelText(text = stringResource(R.string.rules_section_title))
-
+    FoldSection(
+        title = stringResource(R.string.rules_section_title),
+        summary = if (rules.isEmpty()) "" else stringResource(R.string.count_rules_fmt, rules.size),
+        testTag = "fold_rules",
+    ) {
         if (activePkgToAdd != null) {
             TonalButton(
                 text = stringResource(R.string.rules_add_active_app_fmt, activeDisplayName),
@@ -136,9 +138,11 @@ internal fun PinnedTracksCard(
     val colors = LocalOrbitColors.current
     val unpinCd = stringResource(R.string.pinned_unpin_cd)
 
-    SectionCard {
-        SectionLabelText(text = stringResource(R.string.pinned_tracks_title))
-
+    FoldSection(
+        title = stringResource(R.string.pinned_tracks_title),
+        summary = pinnedTracks.size.toString(),
+        testTag = "fold_pinned",
+    ) {
         Column(modifier = Modifier.padding(top = 6.dp)) {
             pinnedTracks.entries.forEachIndexed { index, (key, mode) ->
                 if (index > 0) HorizontalDivider(color = colors.borderHairline)
@@ -330,7 +334,7 @@ internal fun AppRuleEditorDialog(
                         Text(
                             text = modeDisplayName(mode),
                             style = MaterialTheme.typography.titleSmall,
-                            color = if (selected) colors.primaryAccent else colors.textPrimary,
+                            color = if (selected) colors.primaryAccent else colors.textSecondary,
                         )
                     }
                 }

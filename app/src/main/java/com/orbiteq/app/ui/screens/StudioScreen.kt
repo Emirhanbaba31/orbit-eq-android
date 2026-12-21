@@ -1,15 +1,31 @@
 package com.orbiteq.app.ui.screens
 
+import com.orbiteq.app.ui.components.edgeToEdge
+import com.orbiteq.app.ui.components.SceneWindow
+import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.ProfileStrip
+import com.orbiteq.app.ui.components.PowerRing
+import com.orbiteq.app.ui.components.PageMargin
+import com.orbiteq.app.ui.components.CorrectionTrace
+import com.orbiteq.app.ui.LocalReducedMotion
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import com.orbiteq.app.ui.components.AppSwitch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
@@ -62,9 +77,6 @@ import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.ui.SectionLabelText
 import com.orbiteq.app.ui.collectTelemetryOrFallback
 import com.orbiteq.app.ui.components.SwitchRow
-import com.orbiteq.app.ui.components.ControlShape
-import com.orbiteq.app.ui.components.ReadoutPair
-import com.orbiteq.app.ui.components.ResponseGraph
 import com.orbiteq.app.ui.components.AppSlider
 import com.orbiteq.app.ui.components.SectionCard
 import com.orbiteq.app.ui.components.TonalButton
@@ -122,46 +134,35 @@ fun StudioScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
         contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            start = contentPadding.calculateStartPadding(layoutDirection) + PageMargin,
+            end = contentPadding.calculateEndPadding(layoutDirection) + PageMargin,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "wordmark") {
-            Wordmark(settings.powerEnabled) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onTogglePower(!settings.powerEnabled)
+        item(key = "scene") {
+            SceneWindow(SceneView.HOME, stringResource(R.string.graph_cd)) {
+                HomeHeader(
+                    uiState = uiState,
+                    artwork = nowPlayingArtwork,
+                    effectiveBypass = effectiveBypass,
+                    hideBypass = hideBypass,
+                    telemetryFlow = telemetryFlow,
+                    onToggleBypass = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleBypass()
+                    },
+                    onTogglePower = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onTogglePower(!settings.powerEnabled)
+                    },
+                )
             }
         }
-        item(key = "now_playing") {
-            NowPlaying(
-                uiState = uiState,
-                artwork = nowPlayingArtwork,
-                effectiveBypass = effectiveBypass,
-                hideBypass = hideBypass,
-                telemetryFlow = telemetryFlow,
-                onToggleBypass = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleBypass()
-                },
-                onSaveForApp = {
-                    tap()
-                    onSaveForActiveApp()
-                },
-            )
-        }
-        item(key = "response_graph") {
-            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
-            SectionCard {
-                ResponseGraph(
-                    spectrumBins36 = telemetry.spectrumBins36,
-                    liveCurveDb = telemetry.liveEqCurveDb,
-                    liveCurve31Db = telemetry.liveEqCurve31Db,
-                    active = settings.powerEnabled && !effectiveBypass && telemetry.engineStatus != EngineStatus.IDLE,
-                    description = stringResource(R.string.graph_cd),
-                )
+        item(key = "notices") {
+            Notices(uiState, telemetryFlow, hideBypass) {
+                tap()
+                onSaveForActiveApp()
             }
         }
         item(key = "modes") {
@@ -208,43 +209,39 @@ fun StudioScreen(
             }
         }
         item(key = "headphone_test") {
-            TonalButton(
-                text = stringResource(R.string.tools_headphone_test_title),
-                onClick = { tap(); onOpenHeadphoneTest() },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clickable(role = Role.Button) { tap(); onOpenHeadphoneTest() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.tools_headphone_test_title),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = LocalOrbitColors.current.textPrimary,
+                )
+                Text(
+                    stringResource(R.string.home_headphone_test_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalOrbitColors.current.textSecondary,
+                )
+            }
         }
     }
 }
 
+/** What plays, the A/B comparison and power, on top of the landscape. */
 @Composable
-private fun Wordmark(powerEnabled: Boolean, onTogglePower: () -> Unit) {
-    val colors = LocalOrbitColors.current
-    val powerDesc = stringResource(R.string.power_toggle_cd)
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.app_name),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.headlineLarge,
-            color = colors.textPrimary,
-        )
-        AppSwitch(
-            checked = powerEnabled,
-            onCheckedChange = { onTogglePower() },
-            modifier = Modifier.semantics { contentDescription = powerDesc },
-        )
-    }
-}
-
-@Composable
-private fun NowPlaying(
+private fun HomeHeader(
     uiState: OrbitUiState,
     artwork: Bitmap?,
     effectiveBypass: Boolean,
     hideBypass: Boolean,
     telemetryFlow: StateFlow<LiveAudioTelemetry>?,
     onToggleBypass: () -> Unit,
-    onSaveForApp: () -> Unit,
+    onTogglePower: () -> Unit,
 ) {
     val colors = LocalOrbitColors.current
     val track = uiState.nowPlaying
@@ -253,63 +250,98 @@ private fun NowPlaying(
     val subtitle = listOf(track.artist, track.appName).filter { it.isNotBlank() }.joinToString(" · ")
     val autoBypassed = !hideBypass && uiState.autoBypassedByRule
     val abDesc = stringResource(if (autoBypassed) R.string.ab_bypass_auto_cd else R.string.ab_bypass_cd)
-
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    val powerDesc = stringResource(R.string.power_toggle_cd)
+    val powered = uiState.settings.powerEnabled
+    Column(Modifier.fillMaxWidth().padding(horizontal = PageMargin), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val cover = artwork?.takeIf { !it.isRecycled }
             if (cover != null) {
                 Image(
                     bitmap = remember(cover) { cover.asImageBitmap() },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp).clip(ControlShape),
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (hasTrack) track.trackTitle else stringResource(R.string.now_playing_idle_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = if (hasTrack) track.trackTitle else stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineLarge,
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = if (hasTrack) subtitle.ifBlank { idleSub } else idleSub,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box(
+            AbSwitch(
+                bypassed = effectiveBypass,
+                enabled = !autoBypassed,
+                onToggle = onToggleBypass,
+                modifier = Modifier.semantics { contentDescription = abDesc },
+            )
+            PowerRing(
+                on = powered,
                 modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .toggleable(
-                        value = effectiveBypass,
-                        enabled = !autoBypassed,
-                        role = Role.Switch,
-                        onValueChange = { onToggleBypass() },
-                    )
-                    .semantics { contentDescription = abDesc }
-                    .clip(ControlShape)
-                    .background(if (effectiveBypass) colors.danger.copy(alpha = 0.22f) else colors.surfaceElevated),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(if (autoBypassed) R.string.ab_bypass_auto_label else R.string.ab_bypass_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (effectiveBypass) colors.danger else colors.textPrimary,
-                    maxLines = 1,
-                )
-            }
+                    .size(48.dp)
+                    .toggleable(value = powered, role = Role.Switch, onValueChange = { onTogglePower() })
+                    .semantics { contentDescription = powerDesc },
+            )
         }
-        Spacer(Modifier.height(12.dp))
         FactLine(uiState, telemetryFlow, effectiveBypass, hideBypass)
-        Notices(uiState, telemetryFlow, hideBypass, onSaveForApp)
+    }
+}
+
+/** A is the sound with Tını, B without it. */
+@Composable
+private fun AbSwitch(bypassed: Boolean, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalOrbitColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val place by animateFloatAsState(
+        targetValue = if (bypassed) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "ab",
+    )
+    Row(
+        modifier = modifier
+            .toggleable(value = bypassed, enabled = enabled, role = Role.Switch, onValueChange = { onToggle() })
+            .size(width = 82.dp, height = 48.dp)
+            .drawBehind {
+                val tall = 44.dp.toPx()
+                val top = (size.height - tall) / 2
+                val line = 1.dp.toPx()
+                drawRoundRect(
+                    color = colors.gridMajor,
+                    topLeft = Offset(line / 2, top + line / 2),
+                    size = Size(size.width - line, tall - line),
+                    cornerRadius = CornerRadius(tall / 2),
+                    style = Stroke(line),
+                )
+                val gap = 4.dp.toPx()
+                val knob = Size((size.width - gap * 2) / 2, tall - gap * 2)
+                drawRoundRect(
+                    color = if (enabled) colors.textPrimary else colors.gridMajor,
+                    topLeft = Offset(gap + knob.width * place, top + gap),
+                    size = knob,
+                    cornerRadius = CornerRadius(knob.height / 2),
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("A", "B").forEachIndexed { i, text ->
+            Text(
+                text = text,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = if ((i == 1) == bypassed) colors.background else colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -415,20 +447,19 @@ private fun ModeWords(
 ) {
     val colors = LocalOrbitColors.current
     val intensityLabel = stringResource(R.string.dial_caption)
-    SectionCard {
-        SectionLabelText(stringResource(R.string.studio_section_modes))
-        Spacer(Modifier.height(12.dp))
-        SegmentedRow(
-            options = PleasureMode.entries.map { it to modeDisplayName(it) },
-            selectedOption = activeMode,
-            onSelect = onSelectMode,
+    SectionCard(contentPadding = PaddingValues(top = 2.dp, bottom = 14.dp)) {
+        ProfileStrip(activeMode, onSelectMode, Modifier.edgeToEdge(PageMargin))
+        Text(
+            text = modeTagline(activeMode),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Text(modeTagline(activeMode), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
         LabelledValue(intensityLabel, "$intensityPercent%", Modifier.padding(top = 16.dp))
         AppSlider(
             value = intensityPercent.toFloat(),
-            onValueChange = { onIntensityChange(it.roundToInt()) },
+            onValueChange = { next -> next.roundToInt().let { if (it != intensityPercent) onIntensityChange(it) } },
             valueRange = 0f..100f,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = intensityLabel },
         )
@@ -532,19 +563,10 @@ private fun AutopilotSection(
 /** What autopilot is changing right now; dynamics only show up while they act. */
 @Composable
 private fun AutopilotReadouts(telemetry: LiveAudioTelemetry) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            R.string.auto_profile_param_sub to telemetry.autoBassMacroDb,
-            R.string.auto_profile_param_vocal to telemetry.autoVocalClarityDb,
-            R.string.auto_profile_param_air to telemetry.autoAirMacroDb,
-        ).forEach { (label, db) ->
-            ReadoutPair(
-                label = stringResource(label),
-                value = formatSignedDbWithUnit(db),
-                modifier = Modifier.weight(1f),
-                active = abs(db) >= 0.25f,
-            )
-        }
+    Column {
+        CorrectionTrace(stringResource(R.string.auto_profile_param_sub), telemetry.autoBassMacroDb, 0.04f)
+        CorrectionTrace(stringResource(R.string.auto_profile_param_vocal), telemetry.autoVocalClarityDb, 0.45f)
+        CorrectionTrace(stringResource(R.string.auto_profile_param_air), telemetry.autoAirMacroDb, 0.95f)
     }
     val dynamics = listOfNotNull(
         stringResource(R.string.auto_profile_param_deess).takeIf { telemetry.autoDeEsserMode != DeEsserMode.OFF },
@@ -596,7 +618,7 @@ private fun QuickSounds(settings: OrbitSettings, onApplyPreset: (QuickSoundPrese
                     stringResource(title),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (isQuickSoundActive(preset, settings)) colors.primaryAccent else colors.textPrimary,
+                    color = if (isQuickSoundActive(preset, settings)) colors.primaryAccent else colors.textSecondary,
                 )
                 Text(stringResource(sub), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }

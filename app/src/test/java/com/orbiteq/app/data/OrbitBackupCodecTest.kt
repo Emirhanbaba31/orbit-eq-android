@@ -57,6 +57,8 @@ class OrbitBackupCodecTest {
             responseSpeed = ResponseSpeed.REACTIVE,
             manualTrimsDb = trims,
             themeMode = OrbitThemeMode.LUNAR_MONOCHROME,
+            colorMode = com.orbiteq.app.model.ColorMode.REACTIVE,
+            accentColor = 0xFF12A0FF.toInt(),
             sessionMode = SessionAttachmentMode.GLOBAL_ONLY,
             q30TipDismissed = true,
             appRules = mapOf(
@@ -105,6 +107,8 @@ class OrbitBackupCodecTest {
         assertEquals(ResponseSpeed.REACTIVE, payload.responseSpeed)
         assertEquals(trims, payload.manualTrimsDb)
         assertEquals(OrbitThemeMode.LUNAR_MONOCHROME, payload.themeMode)
+        assertEquals(com.orbiteq.app.model.ColorMode.REACTIVE, payload.colorMode)
+        assertEquals(0xFF12A0FF.toInt(), payload.accentColor)
         assertEquals(SessionAttachmentMode.GLOBAL_ONLY, payload.sessionMode)
         assertEquals(listOf(customPreset), payload.customPresets)
         assertEquals(listOf(customProfile), payload.customHeadphoneProfiles)

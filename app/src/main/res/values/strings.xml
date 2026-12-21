@@ -46,7 +46,6 @@
     <string name="toggle_dynamic_loudness">Low-volume balance</string>
     <string name="toggle_dynamic_loudness_sub">Fills in bass and treble at low volume</string>
 
-    <string name="mixer_section_faders">Band levels</string>
     <string name="mixer_reset_trims">Reset</string>
     <string name="dsp_limiter_title">Preamp</string>
     <string name="dsp_limiter_desc">Lowers the level in advance so boosted bands stay clean</string>
@@ -119,11 +118,6 @@
     <string name="activity_empty">No tracks played yet</string>
     <string name="pin_track_cd">Pin current mode to this track</string>
 
-    <string name="appearance_section_title">Appearance</string>
-    <string name="theme_deep_space">Accent colour</string>
-    <string name="theme_deep_space_desc">Active items in orange</string>
-    <string name="theme_lunar_mono">Monochrome</string>
-    <string name="theme_lunar_mono_desc">Black and white only</string>
 
     <string name="notif_channel_name">Tını audio engine</string>
     <string name="notif_channel_desc">Controls shown while music plays</string>
@@ -141,7 +135,7 @@
     <string name="spectral_warm">Warm</string>
 
     <string name="studio_auto_bypass_notice">The effect is off for this app. Choose a profile to turn it on.</string>
-    <string name="mixer_fader_hint">Double tap to reset. The side mark shows the applied gain.</string>
+    <string name="mixer_fader_hint">The line is the applied sound, the numbers are yours. Double tap a point for zero.</string>
     <string name="dsp_limiter_active">Active</string>
     <string name="dsp_limiter_standby">Standby</string>
     <string name="preset_delete_cd">Delete preset</string>
@@ -449,6 +443,28 @@
     <string name="crackle_heard_btn">I heard a crackle</string>
     <string name="crackle_heard_done">Noted, and the level was lowered by 1 dB. If it continues, share the report from Settings.</string>
     <string name="graph_cd">Applied frequency response and live spectrum</string>
-    <string name="studio_section_modes">Sound profile</string>
     <string name="macro_autopilot_note">Autopilot is setting bass and treble. Change them with the sound preference above.</string>
+    <string name="color_mode_solid">Single</string>
+    <string name="color_mode_rgb">RGB</string>
+    <string name="color_mode_reactive">Music</string>
+    <string name="color_mode_rgb_desc">All colours flow while music plays</string>
+    <string name="color_mode_reactive_desc">Bass is red, mids green, treble violet. Whatever gets louder shines.</string>
+    <string name="color_hue">Hue</string>
+    <string name="color_saturation">Saturation</string>
+    <string name="color_preview_cd">Colour preview</string>
+    <string name="notif_profile_title_fmt">%1$s profile</string>
+    <string name="notif_autopilot_status_fmt">Autopilot: bass %1$s dB, treble %2$s dB</string>
+    <string name="notif_action_autopilot">Autopilot</string>
+    <string name="notif_state_bypassed_short">Effect off</string>
+    <string name="notif_cd_power_off">Turn Tını off</string>
+    <string name="notif_cd_curve">Active equalizer curve</string>
+    <string name="notif_cd_profile_selected_fmt">%1$s profile, selected</string>
+    <string name="notif_cd_profile_fmt">Select %1$s profile</string>
+    <string name="notif_cd_toggle_on_fmt">%1$s, on</string>
+    <string name="notif_cd_toggle_off_fmt">%1$s, off</string>
+    <string name="notif_cd_crackle">Log crackle and lower level by 1 dB</string>
+    <string name="mixer_tab_protection">Protection</string>
+    <string name="home_headphone_test_hint">Left, right, bass, treble</string>
+    <string name="setup_missing_fmt">%1$d missing</string>
+    <string name="count_rules_fmt">Rules: %1$d</string>
 </resources>

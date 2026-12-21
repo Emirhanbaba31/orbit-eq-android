@@ -1,21 +1,31 @@
 package com.orbiteq.app.ui
 
+import com.orbiteq.app.ui.components.rememberLiveAccent
+import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.SceneHost
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.animateFloatAsState
+import com.orbiteq.app.ui.theme.ColorChoice
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,7 +37,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -37,17 +46,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,8 +64,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -70,18 +72,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.orbiteq.app.R
-import com.orbiteq.app.ui.components.SegmentedRow
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.ModeResolutionSource
-import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.PleasureMode
 import kotlinx.coroutines.flow.StateFlow
 import com.orbiteq.app.ui.components.BlindAbTestDialog
@@ -93,7 +91,6 @@ import com.orbiteq.app.ui.screens.MixerScreen
 import com.orbiteq.app.ui.screens.StudioScreen
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.OrbitTheme
-import com.orbiteq.app.ui.theme.ReadoutStyle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -134,7 +131,9 @@ fun OrbitApp(
     val reducedMotion = rememberReducedMotionEnabled()
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
-        OrbitTheme(themeMode = uiState.settings.themeMode) {
+        OrbitTheme(
+            colorChoice = ColorChoice(uiState.settings.colorMode, Color(uiState.settings.effectiveAccentColor)),
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     modifier = Modifier
@@ -156,16 +155,33 @@ fun OrbitApp(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        Crossfade(
-                            targetState = activeTab,
-                            animationSpec = if (reducedMotion) snap() else tween(durationMillis = 170),
-                            label = "orbitTabCrossfade",
-                        ) { tab ->
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                when (tab) {
+                        SceneHost(
+                            view = when (activeTab) {
+                                OrbitTab.STUDIO -> SceneView.HOME
+                                OrbitTab.MIXER -> SceneView.EQUALIZER
+                                OrbitTab.ACTIVITY -> SceneView.SETTINGS
+                            },
+                            uiState = uiState,
+                            telemetryFlow = viewModel.telemetry,
+                            bypassOverride = bypassOverride,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            val pages = rememberSaveableStateHolder()
+                            AnimatedContent(
+                                targetState = activeTab,
+                                // The camera does the travelling; the pages only fade.
+                                transitionSpec = {
+                                    if (reducedMotion) {
+                                        fadeIn(snap()) togetherWith fadeOut(snap())
+                                    } else {
+                                        fadeIn(tween(300, delayMillis = 110)) togetherWith fadeOut(tween(130))
+                                    }
+                                },
+                                label = "tabs",
+                            ) { tab ->
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                    pages.SaveableStateProvider(tab) {
+                                        when (tab) {
                                     OrbitTab.STUDIO -> StudioScreen(
                                         uiState = uiState,
                                         telemetryFlow = viewModel.telemetry,
@@ -237,7 +253,7 @@ fun OrbitApp(
                                         onSetAppRule = viewModel::setAppRule,
                                         onRemoveAppRule = viewModel::removeAppRule,
                                         onTogglePinTrack = viewModel::togglePinTrack,
-                                        onThemeModeChange = viewModel::setThemeMode,
+                                        onColorsChange = viewModel::setColors,
                                         onRequestRecordAudio = onRequestRecordAudio,
                                         onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
                                         onRequestPostNotifications = onRequestPostNotifications,
@@ -262,6 +278,8 @@ fun OrbitApp(
                                         onRefreshOnlineAutoEqIndex = viewModel::refreshOnlineAutoEqIndex,
                                         onImportOnlineAutoEqEntry = viewModel::importOnlineAutoEqEntry,
                                     )
+                                }
+                                    }
                                 }
                             }
                         }
@@ -298,34 +316,60 @@ fun OrbitApp(
 
 
 @Composable
-private fun AppNavBar(activeTab: OrbitTab, onSelectTab: (OrbitTab) -> Unit) {
+internal fun AppNavBar(activeTab: OrbitTab, onSelectTab: (OrbitTab) -> Unit) {
     val colors = LocalOrbitColors.current
     val haptic = LocalHapticFeedback.current
     val tabs = listOf(
-        Triple(OrbitTab.STUDIO, OrbitIcons.Headphones, stringResource(R.string.nav_studio)),
+        Triple(OrbitTab.STUDIO, OrbitIcons.Landscape, stringResource(R.string.nav_studio)),
         Triple(OrbitTab.MIXER, OrbitIcons.MixerSliders, stringResource(R.string.nav_mixer)),
         Triple(OrbitTab.ACTIVITY, OrbitIcons.Settings, stringResource(R.string.nav_activity)),
     )
-    NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
+    val accent = rememberLiveAccent()
+    val reducedMotion = LocalReducedMotion.current
+    val place by animateFloatAsState(
+        targetValue = activeTab.ordinal.toFloat(),
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 260f),
+        label = "nav",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.background)
+            .drawBehind {
+                drawLine(colors.borderHairline, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
+            }
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .drawBehind {
+                val centre = size.width / tabs.size * (place + 0.5f)
+                val half = 17.dp.toPx()
+                drawLine(accent(), Offset(centre - half, 0f), Offset(centre + half, 0f), 2.dp.toPx())
+            }
+            .height(66.dp)
+            .selectableGroup(),
+    ) {
         tabs.forEach { (tab, icon, label) ->
-            NavigationBarItem(
-                selected = tab == activeTab,
-                onClick = {
-                    if (tab != activeTab) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectTab(tab)
-                    }
-                },
-                icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
-                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = colors.textPrimary,
-                    selectedTextColor = colors.textPrimary,
-                    indicatorColor = colors.gridMajor,
-                    unselectedIconColor = colors.textSecondary,
-                    unselectedTextColor = colors.textSecondary,
-                ),
-            )
+            val selected = tab == activeTab
+            val ink by animateColorAsState(if (selected) colors.textPrimary else colors.textMuted, label = "nav ink")
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = {
+                            if (!selected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectTab(tab)
+                            }
+                        },
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = ink)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1)
+            }
         }
     }
 }

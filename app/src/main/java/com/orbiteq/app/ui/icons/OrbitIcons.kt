@@ -15,6 +15,20 @@ object OrbitIcons {
     private const val STROKE_WIDTH = 1.8f
     private val DefaultBrush = SolidColor(Color.White)
 
+    val Landscape: ImageVector by lazy {
+        hudIcon("Landscape") {
+            strokePath {
+                moveTo(2.5f, 16.5f)
+                curveTo(5.5f, 16.5f, 6.2f, 6.5f, 9f, 6.5f)
+                curveTo(11.8f, 6.5f, 11.6f, 13f, 13.6f, 13f)
+                curveTo(15.4f, 13f, 15.4f, 9.5f, 17.2f, 9.5f)
+                curveTo(19.2f, 9.5f, 19f, 16.5f, 21.5f, 16.5f)
+                moveTo(5f, 20f)
+                lineTo(19f, 20f)
+            }
+        }
+    }
+
     val Settings: ImageVector by lazy {
         hudIcon("Settings") {
             strokePath {

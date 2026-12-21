@@ -296,7 +296,7 @@ private fun BlindAbSlotWord(
             style = MaterialTheme.typography.titleSmall.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
-            color = if (selected) colors.primaryAccent else colors.textPrimary,
+            color = if (selected) colors.primaryAccent else colors.textSecondary,
             textAlign = TextAlign.Center,
         )
     }

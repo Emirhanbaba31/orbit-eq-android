@@ -52,8 +52,8 @@ android {
         applicationId = "com.orbiteq.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 9
-        versionName = "6.1.0"
+        versionCode = 10
+        versionName = "7.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

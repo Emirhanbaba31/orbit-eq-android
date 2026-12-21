@@ -1,5 +1,10 @@
 package com.orbiteq.app.ui.screens
 
+import com.orbiteq.app.ui.components.SceneWindow
+import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.PageMargin
+import com.orbiteq.app.ui.components.EqHandles
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +71,6 @@ import com.orbiteq.app.ui.components.EarCalibrationDialog
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
 import com.orbiteq.app.ui.components.ParametricEqEditorDialog
 import com.orbiteq.app.ui.components.ControlShape
-import com.orbiteq.app.ui.components.FaderBank
 import com.orbiteq.app.ui.components.AppSlider
 import com.orbiteq.app.ui.components.SectionCard
 import com.orbiteq.app.ui.components.TonalButton
@@ -97,6 +101,8 @@ internal fun snapAndQuantizeChannelBalance(raw: Float): Float {
         .coerceIn(-1f, 1f)
     return if (abs(quantized) <= BALANCE_CENTER_SNAP_EPSILON) 0f else quantized
 }
+
+private enum class MixerTab { PROTECTION, TONE, TOOLS }
 
 @Composable
 fun MixerScreen(
@@ -137,6 +143,7 @@ fun MixerScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
+    var tab by rememberSaveable { mutableStateOf(MixerTab.PROTECTION) }
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
     var showHeadphoneTestDialog by rememberSaveable { mutableStateOf(false) }
     var showPeqDialog by rememberSaveable { mutableStateOf(false) }
@@ -158,42 +165,20 @@ fun MixerScreen(
             .widthIn(max = 720.dp)
             .testTag("mixer_list"),
         contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            start = contentPadding.calculateStartPadding(layoutDirection) + PageMargin,
+            end = contentPadding.calculateEndPadding(layoutDirection) + PageMargin,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "page_title") {
-            PageTitle(stringResource(R.string.nav_mixer))
-        }
-
-        item(key = "ten_band_fader_bank") {
-            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
-            val isLiveProcessing = uiState.settings.powerEnabled &&
-                !effectiveBypass &&
-                telemetry.engineStatus != EngineStatus.IDLE &&
-                (hideBypassIndicators || telemetry.engineStatus != EngineStatus.BYPASSED)
-            SectionCard {
+        item(key = "scene") {
+            SceneWindow(SceneView.EQUALIZER, stringResource(R.string.graph_cd)) {
+                EqHandles(uiState.settings.manualTrimsDb, onBandTrimChange)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        SectionLabelText(text = stringResource(R.string.mixer_section_faders))
-                        Text(
-                            text = stringResource(R.string.mixer_fader_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LocalOrbitColors.current.textSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    PageTitle(stringResource(R.string.nav_mixer), Modifier.weight(1f))
                     SectionActionText(
                         text = stringResource(R.string.mixer_reset_trims),
                         enabled = hasAnyTrim,
@@ -203,145 +188,166 @@ fun MixerScreen(
                         },
                     )
                 }
+            }
+        }
 
-                FaderBank(
-                    trimsDb = uiState.settings.manualTrimsDb,
-                    liveCurveDb = telemetry.liveEqCurveDb,
-                    active = isLiveProcessing,
-                    onTrimChange = onBandTrimChange,
-                    modifier = Modifier.padding(top = 14.dp),
+        item(key = "tabs") {
+            Column {
+                Text(
+                    text = stringResource(R.string.mixer_fader_hint),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalOrbitColors.current.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                SegmentedRow(
+                    options = listOf(
+                        MixerTab.PROTECTION to stringResource(R.string.mixer_tab_protection),
+                        MixerTab.TONE to stringResource(R.string.dsp_tone_comfort_title),
+                        MixerTab.TOOLS to stringResource(R.string.tools_section_title),
+                    ),
+                    selectedOption = tab,
+                    onSelect = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        tab = it
+                    },
+                    optionTestTag = { "mixer_tab_${it.name.lowercase(Locale.ROOT)}" },
+                    role = Role.Tab,
                 )
             }
         }
 
-        item(key = "limiter_preamp_card") {
-            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
-            val isLiveProcessing = uiState.settings.powerEnabled &&
-                !effectiveBypass &&
-                telemetry.engineStatus != EngineStatus.IDLE &&
-                (hideBypassIndicators || telemetry.engineStatus != EngineStatus.BYPASSED)
-            LimiterPreampCard(
-                preampAttenuationDb = telemetry.preampAttenuationDb,
-                isLiveProcessing = isLiveProcessing,
-                trueHeadroomMode = uiState.settings.trueHeadroomMode,
-                subsonicFilterEnabled = uiState.settings.subsonicFilterEnabled,
-                safeDspMode = uiState.settings.safeDspMode,
-                manualPreampDb = uiState.settings.manualPreampDb,
-                btCodecMode = uiState.settings.btCodecMode,
-                onApplyProtectionLevel = onApplyProtectionLevel,
-                onTrueHeadroomChange = onTrueHeadroomChange,
-                onSubsonicFilterChange = onSubsonicFilterChange,
-                onSafeDspModeChange = onSafeDspModeChange,
-                onManualPreampChange = onManualPreampChange,
-                onReportCrackle = onReportCrackle,
-            )
-        }
+        when (tab) {
+            MixerTab.PROTECTION -> {
+                item(key = "limiter_preamp_card") {
+                    val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
+                    val isLiveProcessing = uiState.settings.powerEnabled &&
+                        !effectiveBypass &&
+                        telemetry.engineStatus != EngineStatus.IDLE &&
+                        (hideBypassIndicators || telemetry.engineStatus != EngineStatus.BYPASSED)
+                    LimiterPreampCard(
+                        preampAttenuationDb = telemetry.preampAttenuationDb,
+                        isLiveProcessing = isLiveProcessing,
+                        trueHeadroomMode = uiState.settings.trueHeadroomMode,
+                        subsonicFilterEnabled = uiState.settings.subsonicFilterEnabled,
+                        safeDspMode = uiState.settings.safeDspMode,
+                        manualPreampDb = uiState.settings.manualPreampDb,
+                        btCodecMode = uiState.settings.btCodecMode,
+                        onApplyProtectionLevel = onApplyProtectionLevel,
+                        onTrueHeadroomChange = onTrueHeadroomChange,
+                        onSubsonicFilterChange = onSubsonicFilterChange,
+                        onSafeDspModeChange = onSafeDspModeChange,
+                        onManualPreampChange = onManualPreampChange,
+                        onReportCrackle = onReportCrackle,
+                    )
+                }
+            }
 
-        item(key = "clarity_psychoacoustics_card") {
-            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
-            ClarityPsychoacousticsCard(
-                userPeqEnabled = uiState.settings.userPeqEnabled,
-                peqBandCount = uiState.settings.userParametricBands.count { it.enabled },
-                earCalibrationEnabled = uiState.settings.earCalibrationEnabled,
-                hasSavedEarCalibration = uiState.settings.earCalibrationGains31Db.size == 31,
-                btCodecMode = uiState.settings.btCodecMode,
-                isBluetoothConnected = uiState.connectedDevice.isBluetooth,
-                btCodecTrebleGuardActive = telemetry.btCodecTrebleGuardActive,
-                activeBtCodec = telemetry.activeBtCodec,
-                onOpenPeqEditor = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showPeqDialog = true
-                },
-                onToggleUserPeq = onUserPeqEnabledChange,
-                onOpenEarCalibration = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showEarCalibrationDialog = true
-                },
-                onToggleEarCalibration = onEarCalibrationEnabledChange,
-                onBtCodecModeChange = { next ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onBtCodecModeChange(next)
-                },
-            )
-        }
+            MixerTab.TONE -> {
+                item(key = "tone_and_comfort_card") {
+                    ToneAndComfortCard(
+                        toneTiltDbPerOct = uiState.settings.toneTiltDbPerOct,
+                        vocalClarityDb = uiState.settings.vocalClarityDb,
+                        nightModeEnabled = uiState.settings.nightModeEnabled,
+                        deEsserMode = uiState.settings.deEsserMode,
+                        loudnessMatchedBypass = uiState.settings.loudnessMatchedBypass,
+                        onToneTiltChange = onToneTiltChange,
+                        onVocalClarityChange = onVocalClarityChange,
+                        onNightModeChange = onNightModeChange,
+                        onDeEsserModeChange = { next ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDeEsserModeChange(next)
+                        },
+                        onLoudnessMatchedBypassChange = onLoudnessMatchedBypassChange,
+                    )
+                }
+                item(key = "mbc_punch_card") {
+                    MbcPunchCard(
+                        mbcMode = uiState.settings.mbcMode,
+                        onMbcModeChange = { next ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMbcModeChange(next)
+                        },
+                    )
+                }
+                item(key = "channel_balance_card") {
+                    ChannelBalanceCard(
+                        channelBalance = uiState.settings.channelBalance,
+                        onChannelBalanceChange = onChannelBalanceChange,
+                    )
+                }
+                item(key = "response_speed_card") {
+                    ResponseSpeedCard(
+                        selectedSpeed = uiState.settings.responseSpeed,
+                        onSelectSpeed = { speed ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onResponseSpeedChange(speed)
+                        },
+                    )
+                }
+            }
 
-        item(key = "audio_tools_card") {
-            val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
-            AudioToolsCard(
-                sleepTimerRemainingSec = telemetry.sleepTimerRemainingSec,
-                onOpenHeadphoneTest = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showHeadphoneTestDialog = true
-                },
-                onOpenBlindAbTest = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onOpenBlindAbTest()
-                },
-                onSetSleepTimerMinutes = { minutes ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSetSleepTimerMinutes(minutes)
-                },
-            )
-        }
-
-        item(key = "mbc_punch_card") {
-            MbcPunchCard(
-                mbcMode = uiState.settings.mbcMode,
-                onMbcModeChange = { next ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onMbcModeChange(next)
-                },
-            )
-        }
-
-        item(key = "tone_and_comfort_card") {
-            ToneAndComfortCard(
-                toneTiltDbPerOct = uiState.settings.toneTiltDbPerOct,
-                vocalClarityDb = uiState.settings.vocalClarityDb,
-                nightModeEnabled = uiState.settings.nightModeEnabled,
-                deEsserMode = uiState.settings.deEsserMode,
-                loudnessMatchedBypass = uiState.settings.loudnessMatchedBypass,
-                onToneTiltChange = onToneTiltChange,
-                onVocalClarityChange = onVocalClarityChange,
-                onNightModeChange = onNightModeChange,
-                onDeEsserModeChange = { next ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDeEsserModeChange(next)
-                },
-                onLoudnessMatchedBypassChange = onLoudnessMatchedBypassChange,
-            )
-        }
-
-        item(key = "channel_balance_card") {
-            ChannelBalanceCard(
-                channelBalance = uiState.settings.channelBalance,
-                onChannelBalanceChange = onChannelBalanceChange,
-            )
-        }
-
-        item(key = "response_speed_card") {
-            ResponseSpeedCard(
-                selectedSpeed = uiState.settings.responseSpeed,
-                onSelectSpeed = { speed ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onResponseSpeedChange(speed)
-                },
-            )
-        }
-
-        item(key = "custom_presets_card") {
-            CustomPresetsCard(
-                presets = uiState.settings.customPresets,
-                onOpenSaveDialog = { showSaveDialog = true },
-                onApplyPreset = { preset ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onApplyPreset(preset.id)
-                },
-                onDeletePreset = { preset ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDeletePreset(preset.id)
-                },
-            )
+            MixerTab.TOOLS -> {
+                item(key = "clarity_psychoacoustics_card") {
+                    val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
+                    ClarityPsychoacousticsCard(
+                        userPeqEnabled = uiState.settings.userPeqEnabled,
+                        peqBandCount = uiState.settings.userParametricBands.count { it.enabled },
+                        earCalibrationEnabled = uiState.settings.earCalibrationEnabled,
+                        hasSavedEarCalibration = uiState.settings.earCalibrationGains31Db.size == 31,
+                        btCodecMode = uiState.settings.btCodecMode,
+                        isBluetoothConnected = uiState.connectedDevice.isBluetooth,
+                        btCodecTrebleGuardActive = telemetry.btCodecTrebleGuardActive,
+                        activeBtCodec = telemetry.activeBtCodec,
+                        onOpenPeqEditor = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showPeqDialog = true
+                        },
+                        onToggleUserPeq = onUserPeqEnabledChange,
+                        onOpenEarCalibration = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showEarCalibrationDialog = true
+                        },
+                        onToggleEarCalibration = onEarCalibrationEnabledChange,
+                        onBtCodecModeChange = { next ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onBtCodecModeChange(next)
+                        },
+                    )
+                }
+                item(key = "audio_tools_card") {
+                    val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
+                    AudioToolsCard(
+                        sleepTimerRemainingSec = telemetry.sleepTimerRemainingSec,
+                        onOpenHeadphoneTest = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showHeadphoneTestDialog = true
+                        },
+                        onOpenBlindAbTest = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenBlindAbTest()
+                        },
+                        onSetSleepTimerMinutes = { minutes ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSetSleepTimerMinutes(minutes)
+                        },
+                    )
+                }
+                item(key = "custom_presets_card") {
+                    CustomPresetsCard(
+                        presets = uiState.settings.customPresets,
+                        onOpenSaveDialog = { showSaveDialog = true },
+                        onApplyPreset = { preset ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onApplyPreset(preset.id)
+                        },
+                        onDeletePreset = { preset ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDeletePreset(preset.id)
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -403,7 +409,7 @@ internal fun SectionActionText(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) colors.primaryAccent else colors.textMuted,
+            color = if (enabled) colors.textPrimary else colors.textMuted,
             maxLines = 1,
         )
     }

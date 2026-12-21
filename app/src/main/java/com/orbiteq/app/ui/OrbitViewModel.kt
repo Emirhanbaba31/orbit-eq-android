@@ -22,6 +22,7 @@ import com.orbiteq.app.data.DiagnosticsFormatter
 import com.orbiteq.app.data.DiagnosticsSnapshot
 import com.orbiteq.app.data.OrbitEngineRepository
 import com.orbiteq.app.dsp.AudioProtectionLevel
+import com.orbiteq.app.service.CrackleReporter
 import com.orbiteq.app.service.DspEventLog
 import com.orbiteq.app.dsp.AutoEqCatalog
 import com.orbiteq.app.dsp.AutoEqOnlineIndex
@@ -35,6 +36,7 @@ import com.orbiteq.app.dsp.ProtectionLevelMapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
@@ -260,11 +262,13 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
     fun reportCrackle() {
         val live = telemetry.value
         val settings = uiState.value.settings
-        val next = (settings.manualPreampDb - 1f).coerceAtLeast(-6f)
-        DspEventLog.record(
-            "USER HEARD CRACKLE preamp=${live.preampAttenuationDb} manual=${settings.manualPreampDb}->$next " +
-                "mode=${uiState.value.activeMode} auto=${settings.autoProfileEnabled} safe=${settings.safeDspMode} " +
-                "rate=${live.sampleRateHz}",
+        val next = CrackleReporter.recordAndComputeNextPreampDb(
+            live.preampAttenuationDb,
+            settings.manualPreampDb,
+            uiState.value.activeMode,
+            settings.autoProfileEnabled,
+            settings.safeDspMode,
+            live.sampleRateHz,
         )
         OrbitEngineRepository.setManualPreampDb(next)
     }
@@ -534,8 +538,8 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
         OrbitEngineRepository.togglePinTrack(packageName, trackTitle, mode)
     }
 
-    fun setThemeMode(themeMode: OrbitThemeMode) {
-        OrbitEngineRepository.setThemeMode(themeMode)
+    fun setColors(mode: ColorMode, accentColor: Int) {
+        OrbitEngineRepository.setColors(mode, accentColor)
     }
 
     fun setSessionMode(mode: SessionAttachmentMode) {

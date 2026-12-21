@@ -1,5 +1,8 @@
 package com.orbiteq.app.ui.theme
 
+import androidx.compose.runtime.remember
+import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
+import com.orbiteq.app.model.ColorMode
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -15,7 +18,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.orbiteq.app.R
-import com.orbiteq.app.model.OrbitThemeMode
 
 val TiniFamily = FontFamily(
     Font(R.font.archivo_regular, FontWeight.Normal),
@@ -32,7 +34,7 @@ val ReadoutStyle = TextStyle(
 val TiniTypography = Typography(
     displayLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 40.sp),
     displayMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp),
-    headlineLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp),
+    headlineLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp),
     headlineMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
     titleLarge = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
     titleMedium = TextStyle(fontFamily = TiniFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
@@ -47,7 +49,6 @@ val TiniTypography = Typography(
 
 @Immutable
 data class OrbitColors(
-    val themeMode: OrbitThemeMode,
     val background: Color,
     val surface: Color,
     val surfaceElevated: Color,
@@ -69,11 +70,10 @@ data class OrbitColors(
 )
 
 val AccentOrbitColors = OrbitColors(
-    themeMode = OrbitThemeMode.DEEP_SPACE_HUD,
     background = Color(0xFF000000),
-    surface = Color(0xFF141517),
-    surfaceElevated = Color(0xFF212327),
-    borderHairline = Color(0xFF2A2C30),
+    surface = Color(0xFF000000),
+    surfaceElevated = Color(0xFF121316),
+    borderHairline = Color(0xFF232529),
     borderActive = Color(0xFFF0A63C),
     textPrimary = Color(0xFFF2F3F5),
     textSecondary = Color(0xFFABAFB6),
@@ -90,25 +90,25 @@ val AccentOrbitColors = OrbitColors(
     scrim = Color(0xFF000000).copy(alpha = 0.86f),
 )
 
-val MonochromeOrbitColors = AccentOrbitColors.copy(
-    themeMode = OrbitThemeMode.LUNAR_MONOCHROME,
-    borderActive = AccentOrbitColors.textPrimary,
-    primaryAccent = AccentOrbitColors.textPrimary,
-    ionAccent = AccentOrbitColors.textPrimary,
-    liveAudioPrimary = AccentOrbitColors.textPrimary,
-)
-
 val LocalOrbitColors = staticCompositionLocalOf { AccentOrbitColors }
 
 @Composable
 fun OrbitTheme(
-    themeMode: OrbitThemeMode = OrbitThemeMode.DEEP_SPACE_HUD,
+    colorChoice: ColorChoice = ColorChoice(ColorMode.SOLID, Color(DEFAULT_ACCENT_COLOR)),
     content: @Composable () -> Unit,
 ) {
-    val orbitColors = when (themeMode) {
-        OrbitThemeMode.DEEP_SPACE_HUD -> AccentOrbitColors
-        OrbitThemeMode.LUNAR_MONOCHROME -> MonochromeOrbitColors
+    val orbitColors = remember(colorChoice) {
+        // Moving colours are drawn, never composed; words then stay white.
+        val accent = if (colorChoice.mode == ColorMode.SOLID) colorChoice.readable else AccentOrbitColors.textPrimary
+        AccentOrbitColors.copy(
+            borderActive = accent,
+            primaryAccent = accent,
+            onPrimaryAccent = ColorChoice.onColor(accent),
+            ionAccent = accent,
+            liveAudioPrimary = accent,
+        )
     }
+    val liveColor = remember { LiveColorState() }
 
     val materialColors = darkColorScheme(
         primary = orbitColors.primaryAccent,
@@ -131,6 +131,8 @@ fun OrbitTheme(
 
     CompositionLocalProvider(
         LocalOrbitColors provides orbitColors,
+        LocalColorChoice provides colorChoice,
+        LocalLiveColor provides liveColor,
         LocalContentColor provides orbitColors.textPrimary,
     ) {
         MaterialTheme(

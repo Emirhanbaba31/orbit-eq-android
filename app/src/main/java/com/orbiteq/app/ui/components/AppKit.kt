@@ -1,7 +1,33 @@
 package com.orbiteq.app.ui.components
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.border
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import kotlin.math.abs
+import com.orbiteq.app.ui.theme.LocalLiveColor
+import com.orbiteq.app.ui.theme.LocalColorChoice
+import com.orbiteq.app.ui.LocalReducedMotion
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,15 +40,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,21 +66,43 @@ import androidx.compose.ui.unit.dp
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.ReadoutStyle
 
-internal val CardShape = RoundedCornerShape(16.dp)
-internal val ControlShape = RoundedCornerShape(10.dp)
+internal val ControlShape = RoundedCornerShape(16.dp)
+private val PillShape = RoundedCornerShape(22.dp)
 
-/** One group of settings on a raised surface. */
+/** Colour of active controls. Read it while drawing only, it can change every frame. */
+@Composable
+internal fun rememberLiveAccent(): () -> Color {
+    val choice = LocalColorChoice.current
+    val live = LocalLiveColor.current
+    return remember(choice, live) { { (live.preview ?: choice).control(live.phase, live.dominant) } }
+}
+
+/** One group of settings, closed by a hairline. Rises into place the first time it is seen. */
 @Composable
 internal fun SectionCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(vertical = 18.dp),
+    divider: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val hairline = LocalOrbitColors.current.borderHairline
+    var seen by rememberSaveable { mutableStateOf(false) }
+    val arrival = remember { Animatable(if (seen || reducedMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        seen = true
+        arrival.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 210f))
+    }
     Column(
         modifier = modifier
+            .graphicsLayer {
+                alpha = arrival.value.coerceIn(0f, 1f)
+                translationY = (1f - arrival.value) * 28.dp.toPx()
+            }
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(LocalOrbitColors.current.surface)
+            .drawBehind {
+                if (divider) drawLine(hairline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            }
             .padding(contentPadding),
         content = content,
     )
@@ -67,19 +112,42 @@ internal fun SectionCard(
 @Composable
 internal fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
     val colors = LocalOrbitColors.current
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = colors.onPrimaryAccent,
-            checkedTrackColor = colors.primaryAccent,
-            checkedBorderColor = colors.primaryAccent,
-            uncheckedThumbColor = colors.textSecondary,
-            uncheckedTrackColor = colors.surfaceElevated,
-            uncheckedBorderColor = colors.gridMajor,
-        ),
+    val reducedMotion = LocalReducedMotion.current
+    val position by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "switch",
     )
+    val touch = if (onCheckedChange != null) {
+        Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+    } else {
+        Modifier
+    }
+    Box(modifier = modifier.then(touch).sizeIn(minHeight = 48.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(width = 46.dp, height = 28.dp)) {
+            val on = position.coerceIn(0f, 1f)
+            val stroke = 1.5.dp.toPx()
+            val outline = Size(size.width - stroke, size.height - stroke)
+            drawRoundRect(colors.textPrimary, size = size, cornerRadius = CornerRadius(size.height / 2), alpha = on)
+            drawRoundRect(
+                color = lerp(colors.textMuted, colors.textPrimary, on),
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = outline,
+                cornerRadius = CornerRadius(outline.height / 2),
+                style = Stroke(stroke),
+            )
+            val radius = 9.dp.toPx()
+            // Stretches while it travels, like something with mass.
+            val stretch = (1f - abs(position * 2f - 1f)).coerceIn(0f, 1f) * 4.dp.toPx()
+            val x = size.height / 2 + (size.width - size.height) * position
+            drawRoundRect(
+                color = lerp(colors.textSecondary, Color.Black, on),
+                topLeft = Offset(x - radius - stretch / 2, size.height / 2 - radius),
+                size = Size(radius * 2 + stretch, radius * 2),
+                cornerRadius = CornerRadius(radius),
+            )
+        }
+    }
 }
 
 @Composable
@@ -116,52 +184,7 @@ internal fun SwitchRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun AppSlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
-    steps: Int = 0,
-    onValueChangeFinished: (() -> Unit)? = null,
-    enabled: Boolean = true,
-) {
-    val colors = LocalOrbitColors.current
-    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
-    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-    // Ranges around zero fill from zero, so "no change" looks empty.
-    val origin = if (valueRange.start < 0f && valueRange.endInclusive > 0f) -valueRange.start / span else 0f
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        enabled = enabled,
-        valueRange = valueRange,
-        steps = steps,
-        onValueChangeFinished = onValueChangeFinished,
-        thumb = {
-            Canvas(Modifier.size(20.dp)) { drawCircle(if (enabled) colors.textPrimary else colors.textMuted) }
-        },
-        track = {
-            Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-                val y = size.height / 2
-                val stroke = 4.dp.toPx()
-                drawLine(colors.gridMajor, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
-                if (fraction != origin) {
-                    drawLine(
-                        color = if (enabled) colors.primaryAccent else colors.textMuted,
-                        start = Offset(size.width * origin, y),
-                        end = Offset(size.width * fraction, y),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-        },
-    )
-}
-
+/** One of a few choices, or with [Role.Tab] the tabs of a page: plain words, the live colour marks the chosen one. */
 @Composable
 internal fun <T> SegmentedRow(
     options: List<Pair<T, String>>,
@@ -169,18 +192,30 @@ internal fun <T> SegmentedRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     optionTestTag: ((T) -> String)? = null,
-    minHeight: Dp = 44.dp,
+    minHeight: Dp = 48.dp,
     role: Role = Role.RadioButton,
 ) {
     val colors = LocalOrbitColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val accent = rememberLiveAccent()
+    val index = options.indexOfFirst { it.first == selectedOption }
+    val place by animateFloatAsState(
+        targetValue = index.coerceAtLeast(0).toFloat(),
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 420f),
+        label = "segment",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ControlShape)
-            .background(colors.surfaceElevated)
-            .padding(2.dp)
+            .drawBehind {
+                val y = size.height - 1.dp.toPx()
+                if (role == Role.Tab) drawLine(colors.borderHairline, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                if (index < 0) return@drawBehind
+                val cell = size.width / options.size
+                val inset = cell * 0.14f
+                drawLine(accent(), Offset(cell * place + inset, y), Offset(cell * (place + 1f) - inset, y), 2.dp.toPx())
+            }
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { (option, label) ->
             val selected = option == selectedOption
@@ -189,8 +224,6 @@ internal fun <T> SegmentedRow(
                     .weight(1f)
                     .heightIn(min = minHeight)
                     .then(optionTestTag?.let { Modifier.testTag(it(option)) } ?: Modifier)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) colors.gridMajor else Color.Transparent)
                     .selectable(selected = selected, role = role, onClick = { onSelect(option) })
                     .padding(horizontal = 2.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -224,8 +257,8 @@ internal fun TonalButton(
         modifier = modifier
             .padding(vertical = 4.dp)
             .heightIn(min = 44.dp)
-            .clip(ControlShape)
-            .background(colors.surfaceElevated)
+            .clip(PillShape)
+            .border(1.dp, colors.gridMajor, PillShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -254,5 +287,56 @@ internal fun ReadoutPair(label: String, value: String, modifier: Modifier = Modi
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** A setting that opens in place. [summary] says what is set, so most visits need no tap. */
+@Composable
+internal fun FoldSection(
+    title: String,
+    summary: String,
+    testTag: String,
+    summaryColor: Color = LocalOrbitColors.current.textSecondary,
+    initiallyOpen: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalOrbitColors.current
+    val reducedMotion = LocalReducedMotion.current
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val turn by animateFloatAsState(if (open) 90f else 0f, if (reducedMotion) snap() else spring(stiffness = 420f), label = "fold")
+    SectionCard(contentPadding = PaddingValues(0.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .testTag(testTag)
+                .toggleable(value = open, role = Role.Button, onValueChange = { open = it })
+                .padding(end = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+            Text(
+                text = summary,
+                modifier = Modifier.widthIn(max = 168.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = summaryColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Canvas(Modifier.size(width = 8.dp, height = 14.dp).graphicsLayer { rotationZ = turn }) {
+                val stroke = 1.6.dp.toPx()
+                drawLine(colors.textSecondary, Offset(stroke, stroke), Offset(size.width - stroke, size.height / 2), stroke, StrokeCap.Round)
+                drawLine(colors.textSecondary, Offset(size.width - stroke, size.height / 2), Offset(stroke, size.height - stroke), stroke, StrokeCap.Round)
+            }
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = if (reducedMotion) expandVertically(snap()) else expandVertically(spring(stiffness = 380f)) + fadeIn(),
+            exit = if (reducedMotion) shrinkVertically(snap()) else shrinkVertically(spring(stiffness = 380f)) + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 18.dp), content = content)
+        }
     }
 }

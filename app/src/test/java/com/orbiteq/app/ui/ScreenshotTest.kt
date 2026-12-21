@@ -1,5 +1,14 @@
 package com.orbiteq.app.ui
 
+import com.orbiteq.app.ui.theme.ColorChoice
+import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.SceneHost
+import com.orbiteq.app.model.ColorMode
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -52,15 +61,21 @@ class ScreenshotTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun shoot(name: String, pages: List<Int>, content: @Composable () -> Unit) {
+    private fun shoot(name: String, view: SceneView, state: OrbitUiState, pages: List<Int>, choice: ColorChoice = ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D)), taps: List<String> = emptyList(), content: @Composable () -> Unit) {
         rule.setContent {
             CompositionLocalProvider(LocalReducedMotion provides true) {
-                OrbitTheme {
-                    Box(Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) { content() }
+                OrbitTheme(colorChoice = choice) {
+                    SceneHost(view, state, null, null, Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) { content() }
                 }
             }
         }
         val dir = File("build/screens").apply { mkdirs() }
+        taps.forEach { tag ->
+            rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag(tag))
+            rule.onNodeWithTag(tag).performClick()
+            rule.waitForIdle()
+            rule.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(0)
+        }
         pages.forEach { page ->
             if (page > 0) rule.onAllNodes(hasScrollAction()).onFirst().performScrollToIndex(page)
             rule.waitForIdle()
@@ -75,6 +90,7 @@ class ScreenshotTest {
         settings = OrbitSettings(
             powerEnabled = true,
             selectedMode = mode,
+            colorMode = if (mode == PleasureMode.HORIZON) ColorMode.REACTIVE else ColorMode.SOLID,
             autoProfileEnabled = true,
             manualTrimsDb = listOf(0f, 2.5f, 0f, -3f, 0f, 0f, 1.5f, 0f, 0f, 4f),
             appRules = mapOf("com.spotify.music" to AppRule("com.spotify.music", "Spotify", AppRuleAction.USE_MODE, mode)),
@@ -112,7 +128,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun setup() = shoot("setup", listOf(0, 1, 2, 4, 6)) {
+    fun setup() = shoot("setup", SceneView.SETTINGS, playing(PleasureMode.ECLIPSE), listOf(0, 1)) {
         ActivityScreen(
             uiState = playing(PleasureMode.ECLIPSE),
             permissionState = OrbitPermissionState(),
@@ -123,7 +139,6 @@ class ScreenshotTest {
             onSetAppRule = {},
             onRemoveAppRule = {},
             onTogglePinTrack = { _, _, _ -> },
-            onThemeModeChange = {},
             onRequestRecordAudio = {},
             onOpenNotificationListenerSettings = {},
             onRequestPostNotifications = {},
@@ -132,7 +147,26 @@ class ScreenshotTest {
     }
 
     @Test
-    fun play() = shoot("play", listOf(0, 5)) {
+    fun setupOpen() = shoot("setupopen", SceneView.SETTINGS, playing(PleasureMode.ECLIPSE), listOf(2, 4), taps = listOf("fold_headphones", "fold_permissions", "fold_engine"), choice = ColorChoice(ColorMode.RGB, Color.White)) {
+        ActivityScreen(
+            uiState = playing(PleasureMode.ECLIPSE),
+            permissionState = OrbitPermissionState(),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
+            onHeadphoneProfileChange = {},
+            onDismissQ30Tip = {},
+            onSessionModeChange = {},
+            onSetAppRule = {},
+            onRemoveAppRule = {},
+            onTogglePinTrack = { _, _, _ -> },
+            onRequestRecordAudio = {},
+            onOpenNotificationListenerSettings = {},
+            onRequestPostNotifications = {},
+            onRequestBatteryOptimizationExemption = {},
+        )
+    }
+
+    @Test
+    fun play() = shoot("play", SceneView.HOME, playing(PleasureMode.GRAVITY), listOf(0, 4)) {
         StudioScreen(
             uiState = playing(PleasureMode.GRAVITY),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -148,7 +182,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun tune() = shoot("tune", listOf(0, 1, 3, 5, 7)) {
+    fun tune() = shoot("tune", SceneView.EQUALIZER, playing(PleasureMode.HORIZON), listOf(0, 1), ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
         MixerScreen(
             uiState = playing(PleasureMode.HORIZON),
             contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
@@ -163,5 +197,91 @@ class ScreenshotTest {
             onApplyPreset = {},
             onDeletePreset = {},
         )
+    }
+
+    @Test
+    fun tuneTools() = shoot("tools", SceneView.EQUALIZER, playing(PleasureMode.HORIZON), listOf(1, 3), taps = listOf("mixer_tab_tools"), choice = ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
+        MixerScreen(
+            uiState = playing(PleasureMode.HORIZON),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
+            onBandTrimChange = { _, _ -> },
+            onResetTrims = {},
+            onMbcModeChange = {},
+            onSubsonicFilterChange = {},
+            onTrueHeadroomChange = {},
+            onChannelBalanceChange = {},
+            onResponseSpeedChange = {},
+            onSavePreset = {},
+            onApplyPreset = {},
+            onDeletePreset = {},
+        )
+    }
+
+    @Test
+    fun tuneTone() = shoot("tone", SceneView.EQUALIZER, playing(PleasureMode.HORIZON), listOf(1, 3), taps = listOf("mixer_tab_tone"), choice = ColorChoice(ColorMode.REACTIVE, Color(0xFFFF8A3D))) {
+        MixerScreen(
+            uiState = playing(PleasureMode.HORIZON),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 20.dp),
+            onBandTrimChange = { _, _ -> },
+            onResetTrims = {},
+            onMbcModeChange = {},
+            onSubsonicFilterChange = {},
+            onTrueHeadroomChange = {},
+            onChannelBalanceChange = {},
+            onResponseSpeedChange = {},
+            onSavePreset = {},
+            onApplyPreset = {},
+            onDeletePreset = {},
+        )
+    }
+
+    /** A small phone, nothing playing, with the navigation in place. */
+    @Test
+    @Config(qualifiers = "tr-w360dp-h640dp-xhdpi")
+    fun smallHome() {
+        val silent = OrbitUiState(settings = OrbitSettings(powerEnabled = true, manualTrimsDb = List(10) { if (it == 6) 3f else 0f }))
+        shoot("smallHome", SceneView.HOME, silent, listOf(0)) {
+            Box(Modifier.fillMaxSize()) {
+                StudioScreen(
+                    uiState = silent,
+                    contentPadding = PaddingValues(top = 36.dp, bottom = 86.dp),
+                    onTogglePower = {},
+                    onToggleBypass = {},
+                    onSelectMode = {},
+                    onSaveForActiveApp = {},
+                    onIntensityChange = {},
+                    onBassMacroChange = {},
+                    onAirMacroChange = {},
+                    onDynamicLoudnessChange = {},
+                )
+                Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { AppNavBar(OrbitTab.STUDIO) {} }
+            }
+        }
+    }
+
+    /** A small phone, nothing playing, with the navigation in place. */
+    @Test
+    @Config(qualifiers = "tr-w360dp-h640dp-xhdpi")
+    fun smallTune() {
+        val silent = OrbitUiState(settings = OrbitSettings(powerEnabled = true, manualTrimsDb = List(10) { if (it == 6) 3f else 0f }))
+        shoot("smallTune", SceneView.EQUALIZER, silent, listOf(0)) {
+            Box(Modifier.fillMaxSize()) {
+                MixerScreen(
+                    uiState = silent,
+                    contentPadding = PaddingValues(top = 36.dp, bottom = 86.dp),
+                    onBandTrimChange = { _, _ -> },
+                    onResetTrims = {},
+                    onMbcModeChange = {},
+                    onSubsonicFilterChange = {},
+                    onTrueHeadroomChange = {},
+                    onChannelBalanceChange = {},
+                    onResponseSpeedChange = {},
+                    onSavePreset = {},
+                    onApplyPreset = {},
+                    onDeletePreset = {},
+                )
+                Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { AppNavBar(OrbitTab.MIXER) {} }
+            }
+        }
     }
 }

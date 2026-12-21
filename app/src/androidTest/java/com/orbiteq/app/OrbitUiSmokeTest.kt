@@ -99,6 +99,8 @@ class OrbitUiSmokeTest {
         composeRule.onNodeWithText(subsonicTitle).assertIsDisplayed().performClick()
         assertEquals(false, latestSubsonic)
 
+        composeRule.onNodeWithTag("mixer_list").performScrollToNode(hasTestTag("mixer_tab_tone"))
+        composeRule.onNodeWithTag("mixer_tab_tone").performClick()
         composeRule.onNodeWithTag("mixer_list")
             .performScrollToNode(hasTestTag("mbc_mode_punchy"))
         composeRule.onNodeWithTag("mbc_mode_off").assertIsDisplayed()
@@ -139,7 +141,6 @@ class OrbitUiSmokeTest {
                     onSetAppRule = {},
                     onRemoveAppRule = {},
                     onTogglePinTrack = { _, _, _ -> },
-                    onThemeModeChange = {},
                     onRequestRecordAudio = {},
                     onOpenNotificationListenerSettings = {},
                     onRequestPostNotifications = {},
@@ -164,6 +165,8 @@ class OrbitUiSmokeTest {
         assertTrue(bannerDismissed)
 
         val importAutoEqBtn = str(R.string.autoeq_import_btn)
+        composeRule.onNodeWithTag("activity_list").performScrollToNode(hasTestTag("fold_headphones"))
+        composeRule.onNodeWithTag("fold_headphones").performClick()
         composeRule.onNodeWithTag("activity_list")
             .performScrollToNode(hasText(importAutoEqBtn))
         composeRule.onNodeWithText(importAutoEqBtn).assertIsDisplayed().performClick()
@@ -189,6 +192,8 @@ class OrbitUiSmokeTest {
         val copyLabel = str(R.string.diagnostics_copy_btn)
         val shareLabel = str(R.string.diagnostics_share_btn)
 
+        composeRule.onNodeWithTag("activity_list").performScrollToNode(hasTestTag("fold_backup"))
+        composeRule.onNodeWithTag("fold_backup").performClick()
         composeRule.onNodeWithTag("activity_list")
             .performScrollToNode(hasText(shareLabel))
         composeRule.onNodeWithText("Ready").assertIsDisplayed()
@@ -246,7 +251,7 @@ class OrbitUiSmokeTest {
         composeRule.onNodeWithContentDescription(str(R.string.ab_bypass_cd)).performClick()
         assertTrue(bypassClicked)
 
-        composeRule.onNodeWithText(str(R.string.mode_gravity_name)).performClick()
+        composeRule.onNodeWithTag("profile_gravity").performScrollTo().performClick()
         assertEquals(PleasureMode.GRAVITY, selectedMode)
     }
 
@@ -287,9 +292,9 @@ class OrbitUiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithTag("mixer_list")
-            .performScrollToNode(hasText(str(R.string.dsp_tone_comfort_title)))
-        composeRule.onNodeWithText(str(R.string.dsp_tone_comfort_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("mixer_list").performScrollToNode(hasTestTag("mixer_tab_tone"))
+        composeRule.onNodeWithTag("mixer_tab_tone").performClick()
+        composeRule.onNodeWithTag("mixer_list").performScrollToNode(hasTestTag("tone_tilt_reset_btn"))
         composeRule.onNodeWithText(str(R.string.dsp_tone_tilt_title)).assertIsDisplayed()
 
         composeRule.onNodeWithTag("tone_tilt_reset_btn").assertIsDisplayed().performClick()
@@ -343,7 +348,6 @@ class OrbitUiSmokeTest {
                     onSetAppRule = {},
                     onRemoveAppRule = {},
                     onTogglePinTrack = { _, _, _ -> },
-                    onThemeModeChange = {},
                     onRequestRecordAudio = {},
                     onOpenNotificationListenerSettings = {},
                     onRequestPostNotifications = {},
@@ -353,8 +357,12 @@ class OrbitUiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithText(str(R.string.telemetry_backend_dp_fmt, 31, 5)).assertIsDisplayed()
+        composeRule.onNodeWithTag("activity_list").performScrollToNode(hasTestTag("fold_engine"))
+        composeRule.onNodeWithTag("fold_engine").performClick()
+        composeRule.onNodeWithText(str(R.string.telemetry_backend_dp_fmt, 31, 5)).assertExists()
 
+        composeRule.onNodeWithTag("activity_list").performScrollToNode(hasTestTag("fold_headphones"))
+        composeRule.onNodeWithTag("fold_headphones").performClick()
         composeRule.onNodeWithTag("activity_list")
             .performScrollToNode(hasTestTag("headphone_curve_sparkline"))
         composeRule.onNodeWithTag("headphone_curve_sparkline").assertIsDisplayed()

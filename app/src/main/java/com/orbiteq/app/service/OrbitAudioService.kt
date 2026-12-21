@@ -20,8 +20,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -51,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -72,6 +75,7 @@ class OrbitAudioService : Service() {
 
     private lateinit var audioManager: AudioManager
     private lateinit var notificationManager: NotificationManager
+    private lateinit var powerManager: PowerManager
 
     private data class ObservedServiceState(
         val settings: OrbitSettings,
@@ -91,6 +95,10 @@ class OrbitAudioService : Service() {
     private var stateObserverJob: Job? = null
     private var deviceCallback: AudioDeviceCallback? = null
     private var dynamicReceiver: BroadcastReceiver? = null
+    private var screenStateReceiver: BroadcastReceiver? = null
+    private var trailingNotifyJob: Job? = null
+    private var trailingWidgetJob: Job? = null
+    private val notifyLock = Any()
 
     @Volatile
     private var currentTier: FgsTier = FgsTier.TIER2_PROFILE_ONLY
@@ -105,15 +113,20 @@ class OrbitAudioService : Service() {
     private var isStopping: Boolean = false
 
     @Volatile
-    private var lastNotificationSignature: String? = null
+    private var useStandardNotificationFallback: Boolean = false
+
+    private val notificationThrottle = NotificationThrottle()
+    private val widgetThrottle = WidgetUpdateThrottle()
 
     override fun onCreate() {
         super.onCreate()
         isStopping = false
         isRunning = true
+        useStandardNotificationFallback = false
         OrbitEngineRepository.init(applicationContext)
         audioManager = getSystemService(AudioManager::class.java)
         notificationManager = getSystemService(NotificationManager::class.java)
+        powerManager = getSystemService(PowerManager::class.java)
         ensureNotificationChannel()
         dspController.onControlStatusChanged = { granted ->
             if (granted) {
@@ -124,6 +137,7 @@ class OrbitAudioService : Service() {
         refreshMusicVolumeRatio()
         registerAudioDeviceMonitor()
         registerDynamicAudioReceiver()
+        registerScreenStateReceiver()
         refreshConnectedOutputDevice(reattachDsp = false)
         startStateObserver()
     }
@@ -131,7 +145,6 @@ class OrbitAudioService : Service() {
     private fun startStateObserver() {
         stateObserverJob?.cancel()
         stateObserverJob = serviceScope.launch {
-            var lastWidgetSignature: WidgetTileSignature? = null
             combine(
                 OrbitEngineRepository.uiState,
                 OrbitEngineRepository.bypassOverride,
@@ -147,15 +160,20 @@ class OrbitAudioService : Service() {
                     artist = state.nowPlaying.artist,
                     connectedDevice = state.connectedDevice,
                     bypassOverride = override,
-                ) to OrbitWidgetUpdater.signatureFor(state, override)
+                )
             }
                 .distinctUntilChanged()
-                .collect { (_, widgetSignature) ->
+                .collect {
                     wakeSignal.trySend(Unit)
-                    if (widgetSignature != lastWidgetSignature) {
-                        lastWidgetSignature = widgetSignature
-                        OrbitWidgetUpdater.requestUpdate(applicationContext)
-                    }
+                    val state = OrbitEngineRepository.uiState.value
+                    val override = OrbitEngineRepository.bypassOverride.value
+                    val telemetry = OrbitEngineRepository.telemetry.value
+                    updateWidgetIfChanged(
+                        state = state,
+                        bypassOverride = override,
+                        status = telemetry.engineStatus,
+                        curve31Db = telemetry.liveEqCurve31Db,
+                    )
                 }
         }
     }
@@ -195,6 +213,37 @@ class OrbitAudioService : Service() {
 
             ACTION_NEXT_MODE -> {
                 OrbitEngineRepository.cycleNextMode()
+            }
+
+            ACTION_SELECT_MODE -> {
+                val parsed = NotificationLogic.parsePleasureMode(intent.getStringExtra(EXTRA_MODE_NAME))
+                if (parsed != null) {
+                    OrbitEngineRepository.selectModeManually(parsed)
+                }
+            }
+
+            ACTION_REPORT_CRACKLE -> {
+                val state = OrbitEngineRepository.uiState.value
+                val live = OrbitEngineRepository.telemetry.value
+                val next = CrackleReporter.recordAndComputeNextPreampDb(
+                    preampAttenuationDb = live.preampAttenuationDb,
+                    currentManualPreampDb = state.settings.manualPreampDb,
+                    activeMode = state.activeMode,
+                    autoProfileEnabled = state.settings.autoProfileEnabled,
+                    safeDspMode = state.settings.safeDspMode,
+                    sampleRateHz = live.sampleRateHz,
+                )
+                OrbitEngineRepository.setManualPreampDb(next)
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        Toast.makeText(
+                            applicationContext,
+                            getString(R.string.crackle_heard_done),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } catch (_: RuntimeException) {
+                    }
+                }
             }
 
             ACTION_TOGGLE_AUTOPILOT -> {
@@ -250,6 +299,10 @@ class OrbitAudioService : Service() {
         isStopping = true
         isRunning = false
         isForegroundPromoted = false
+        useStandardNotificationFallback = false
+        cancelTrailingJobs()
+        notificationThrottle.reset()
+        widgetThrottle.reset()
         stateObserverJob?.cancel()
         stateObserverJob = null
         dspLoopJob?.cancel()
@@ -257,6 +310,7 @@ class OrbitAudioService : Service() {
 
         unregisterAudioDeviceMonitor()
         unregisterDynamicAudioReceiver()
+        unregisterScreenStateReceiver()
 
         visualizerController.stop()
         dspController.release()
@@ -329,7 +383,6 @@ class OrbitAudioService : Service() {
             var lastVisualizerSessionId: Int? = null
             var lastBackendAttachAttemptMs = 0L
             var lastVisualizerAttachAttemptMs = 0L
-            var lastWidgetStatus: EngineStatus? = null
             var lastPersistedAcousticTrackKey: String? = null
             val loopStartedAtMs = SystemClock.elapsedRealtime()
 
@@ -415,10 +468,12 @@ class OrbitAudioService : Service() {
                         )
                         visualizerController.stop()
                         lastVisualizerSessionId = null
-                        if (idleFrame.engineStatus != lastWidgetStatus) {
-                            lastWidgetStatus = idleFrame.engineStatus
-                            OrbitWidgetUpdater.requestUpdate(applicationContext)
-                        }
+                        updateWidgetIfChanged(
+                            state = state,
+                            bypassOverride = override,
+                            status = idleFrame.engineStatus,
+                            curve31Db = ZERO_EQ_31,
+                        )
                     } else {
                         val externalSession = AudioSessionRegistry.resolveActiveSessionId(
                             preferredPackage = state.nowPlaying.packageName,
@@ -664,11 +719,12 @@ class OrbitAudioService : Service() {
                             )
 
                             updateNotificationIfChanged(state, frame.engineStatus)
-
-                            if (frame.engineStatus != lastWidgetStatus) {
-                                lastWidgetStatus = frame.engineStatus
-                                OrbitWidgetUpdater.requestUpdate(applicationContext)
-                            }
+                            updateWidgetIfChanged(
+                                state = state,
+                                bypassOverride = override,
+                                status = frame.engineStatus,
+                                curve31Db = if (effectiveBypass) ZERO_EQ_31 else frame.totalEq31Db.toList(),
+                            )
                         }
                     }
 
@@ -691,9 +747,6 @@ class OrbitAudioService : Service() {
                 dspController.release()
                 if (isStopping || !isRunning) {
                     OrbitEngineRepository.updateTelemetry(idleTelemetry())
-                    if (lastWidgetStatus != EngineStatus.IDLE) {
-                        OrbitWidgetUpdater.requestUpdate(applicationContext)
-                    }
                 }
             }
         }
@@ -724,6 +777,10 @@ class OrbitAudioService : Service() {
         runningJob?.cancel()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         isForegroundPromoted = false
+        useStandardNotificationFallback = false
+        cancelTrailingJobs()
+        notificationThrottle.reset()
+        widgetThrottle.reset()
         OrbitEngineRepository.updateTelemetry(idleTelemetry())
         stopSelf()
     }
@@ -821,6 +878,65 @@ class OrbitAudioService : Service() {
         }
     }
 
+    private fun registerScreenStateReceiver() {
+        if (screenStateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> cancelTrailingJobs()
+                    Intent.ACTION_SCREEN_ON -> {
+                        if (isRunning && !isStopping) {
+                            serviceScope.launch { refreshOnScreenOn() }
+                        }
+                    }
+                }
+            }
+        }
+        screenStateReceiver = receiver
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private fun unregisterScreenStateReceiver() {
+        val receiver = screenStateReceiver ?: return
+        screenStateReceiver = null
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: IllegalArgumentException) {
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    private fun isScreenInteractive(): Boolean = try {
+        powerManager.isInteractive
+    } catch (_: RuntimeException) {
+        true
+    }
+
+    private fun cancelTrailingJobs() {
+        synchronized(notifyLock) {
+            trailingNotifyJob?.cancel()
+            trailingNotifyJob = null
+            trailingWidgetJob?.cancel()
+            trailingWidgetJob = null
+        }
+    }
+
+    private fun refreshOnScreenOn() {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (notificationThrottle.consumePendingForScreenOn(nowMs) != null) {
+            val state = OrbitEngineRepository.uiState.value
+            val status = OrbitEngineRepository.telemetry.value.engineStatus
+            postNotification(state, status, currentTier)
+        }
+        if (widgetThrottle.consumePendingForScreenOn(nowMs) != null) {
+            OrbitWidgetUpdater.requestUpdate(applicationContext)
+        }
+    }
+
     private fun refreshConnectedOutputDevice(reattachDsp: Boolean) {
         val outputs = try {
             audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -868,26 +984,149 @@ class OrbitAudioService : Service() {
 
     private fun updateNotificationIfChanged(state: OrbitUiState, status: EngineStatus) {
         val override = OrbitEngineRepository.bypassOverride.value
+        val telemetry = OrbitEngineRepository.telemetry.value
         val effectiveBypass = override?.bypassed ?: (state.settings.bypassed || state.autoBypassedByRule)
         val hideBypassHint = override?.hideBypassIndicators == true
-        val signature = buildString {
-            append(state.activeMode.name)
-            append('|').append(if (hideBypassHint && status == EngineStatus.BYPASSED) "MASKED" else status.name)
-            append('|').append(currentTier.name)
-            append('|').append(state.nowPlaying.trackTitle)
-            append('|').append(state.nowPlaying.artist)
-            append('|').append(state.connectedDevice.name)
-            append('|').append(if (hideBypassHint) "HIDDEN" else effectiveBypass)
-            append('|').append(state.settings.autoProfileEnabled)
-            append('|').append(state.settings.safeDspMode)
-            append('|').append(dspController.isControlLost)
+        val signature = NotificationLogic.buildSignature(
+            state = state,
+            telemetry = telemetry,
+            status = status,
+            tier = currentTier,
+            controlLost = dspController.isControlLost,
+            effectiveBypass = effectiveBypass,
+            hideBypassHint = hideBypassHint,
+        )
+        val nowMs = SystemClock.elapsedRealtime()
+        val interactive = isScreenInteractive()
+        when (notificationThrottle.evaluate(signature, nowMs, screenInteractive = interactive)) {
+            NotifyDecision.SKIP -> {
+                synchronized(notifyLock) {
+                    trailingNotifyJob?.cancel()
+                    trailingNotifyJob = null
+                }
+                return
+            }
+
+            NotifyDecision.THROTTLED -> {
+                scheduleTrailingNotification(nowMs)
+                return
+            }
+
+            NotifyDecision.NOTIFY -> {
+                synchronized(notifyLock) {
+                    trailingNotifyJob?.cancel()
+                    trailingNotifyJob = null
+                }
+                postNotification(state, status, currentTier)
+            }
         }
-        if (signature == lastNotificationSignature) return
-        lastNotificationSignature = signature
-        try {
-            notificationManager.notify(NOTIFICATION_ID, buildNotification(state, status, currentTier))
-        } catch (_: SecurityException) {
-        } catch (_: RuntimeException) {
+    }
+
+    private fun scheduleTrailingNotification(nowMs: Long) {
+        synchronized(notifyLock) {
+            if (trailingNotifyJob?.isActive == true) return
+            val initialWait = notificationThrottle.pendingTrailingDelayMs(nowMs) ?: return
+            trailingNotifyJob = serviceScope.launch {
+                var remaining = initialWait
+                while (remaining > 0L) {
+                    delay(remaining)
+                    if (isStopping || !isRunning || !isScreenInteractive()) return@launch
+                    remaining = notificationThrottle.pendingTrailingDelayMs(SystemClock.elapsedRealtime())
+                        ?: return@launch
+                }
+                if (isStopping || !isRunning || !isScreenInteractive()) return@launch
+                val state = OrbitEngineRepository.uiState.value
+                val status = OrbitEngineRepository.telemetry.value.engineStatus
+                if (notificationThrottle.consumePendingIfDue(SystemClock.elapsedRealtime()) != null) {
+                    postNotification(state, status, currentTier)
+                }
+            }
+        }
+    }
+
+    private fun updateWidgetIfChanged(
+        state: OrbitUiState,
+        bypassOverride: EphemeralBypassOverride?,
+        status: EngineStatus,
+        curve31Db: List<Float>,
+    ) {
+        val signature = OrbitWidgetUpdater.signatureFor(
+            state = state,
+            bypassOverride = bypassOverride,
+            engineStatus = status,
+            liveCurve31Db = curve31Db,
+        )
+        val nowMs = SystemClock.elapsedRealtime()
+        val interactive = isScreenInteractive()
+        when (widgetThrottle.evaluate(signature, nowMs, screenInteractive = interactive)) {
+            NotifyDecision.SKIP -> {
+                synchronized(notifyLock) {
+                    trailingWidgetJob?.cancel()
+                    trailingWidgetJob = null
+                }
+            }
+
+            NotifyDecision.THROTTLED -> scheduleTrailingWidget(nowMs)
+
+            NotifyDecision.NOTIFY -> {
+                synchronized(notifyLock) {
+                    trailingWidgetJob?.cancel()
+                    trailingWidgetJob = null
+                }
+                OrbitWidgetUpdater.requestUpdate(applicationContext)
+            }
+        }
+    }
+
+    private fun scheduleTrailingWidget(nowMs: Long) {
+        synchronized(notifyLock) {
+            if (trailingWidgetJob?.isActive == true) return
+            val initialWait = widgetThrottle.pendingTrailingDelayMs(nowMs) ?: return
+            trailingWidgetJob = serviceScope.launch {
+                var remaining = initialWait
+                while (remaining > 0L) {
+                    delay(remaining)
+                    if (isStopping || !isRunning || !isScreenInteractive()) return@launch
+                    remaining = widgetThrottle.pendingTrailingDelayMs(SystemClock.elapsedRealtime())
+                        ?: return@launch
+                }
+                if (isStopping || !isRunning || !isScreenInteractive()) return@launch
+                if (widgetThrottle.consumePendingIfDue(SystemClock.elapsedRealtime()) != null) {
+                    OrbitWidgetUpdater.requestUpdate(applicationContext)
+                }
+            }
+        }
+    }
+
+    private fun postNotification(
+        state: OrbitUiState,
+        status: EngineStatus,
+        tier: FgsTier,
+    ) {
+        synchronized(notifyLock) {
+            if (useStandardNotificationFallback) {
+                try {
+                    notificationManager.notify(
+                        NOTIFICATION_ID,
+                        buildStandardNotificationForState(state, status, tier),
+                    )
+                } catch (_: SecurityException) {
+                } catch (e: RuntimeException) {
+                    DspEventLog.record("NOTIF standard failed: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                }
+                return
+            }
+            val result = NotificationPostHelper.postWithFallback(
+                buildCustom = { buildCustomNotification(state, status, tier) },
+                buildStandard = { buildStandardNotificationForState(state, status, tier) },
+                notify = { notificationManager.notify(NOTIFICATION_ID, it) },
+            )
+            // Stay on the standard notification after a failure to avoid repeating failing binder calls.
+            if (result == NotificationPostHelper.PostResult.FALLBACK_POSTED ||
+                result == NotificationPostHelper.PostResult.FAILED
+            ) {
+                useStandardNotificationFallback = true
+            }
         }
     }
 
@@ -896,22 +1135,131 @@ class OrbitAudioService : Service() {
         status: EngineStatus,
         tier: FgsTier,
     ): Notification {
+        if (useStandardNotificationFallback) {
+            return buildStandardNotificationForState(state, status, tier)
+        }
+        return try {
+            buildCustomNotification(state, status, tier)
+        } catch (e: RuntimeException) {
+            DspEventLog.record("NOTIF fallback: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            useStandardNotificationFallback = true
+            buildStandardNotificationForState(state, status, tier)
+        }
+    }
+
+    private fun buildCustomNotification(
+        state: OrbitUiState,
+        status: EngineStatus,
+        tier: FgsTier,
+    ): Notification {
         val override = OrbitEngineRepository.bypassOverride.value
+        val telemetry = OrbitEngineRepository.telemetry.value
         val effectiveBypass = override?.bypassed ?: (state.settings.bypassed || state.autoBypassedByRule)
         val hideBypassHint = override?.hideBypassIndicators == true
-        val stateLabel = when {
-            dspController.isControlLost -> getString(R.string.notif_state_control_lost)
-            !hideBypassHint && (status == EngineStatus.BYPASSED || effectiveBypass) ->
-                getString(R.string.notif_state_bypassed)
-            state.settings.autoProfileEnabled && tier == FgsTier.TIER2_PROFILE_ONLY ->
-                getString(R.string.notif_state_autopilot_standby)
-            status == EngineStatus.AUTO_FFT_LOCKED -> getString(R.string.notif_state_live)
-            status == EngineStatus.PROFILE_FALLBACK -> getString(R.string.notif_state_fallback)
-            tier == FgsTier.TIER1_LIVE_FFT -> getString(R.string.notif_state_live)
-            else -> getString(R.string.notif_state_fallback)
-        }
-        val title = getString(R.string.notif_title_fmt, state.activeMode.name, stateLabel)
+        val modeLabel = getString(NotificationLogic.modeNameRes(state.activeMode))
+        val statusLine = OrbitNotificationRenderer.buildStatusLine(
+            context = this,
+            state = state,
+            telemetry = telemetry,
+            status = status,
+            tier = tier,
+            controlLost = dspController.isControlLost,
+            effectiveBypass = effectiveBypass,
+            hideBypassHint = hideBypassHint,
+        )
+        val contentPendingIntent = buildContentPendingIntent()
+        val intents = OrbitNotificationRenderer.buildActionIntents(this)
+        val accent = NotificationColorUtils.withFullAlpha(state.settings.effectiveAccentColor)
 
+        val collapsed = OrbitNotificationRenderer.buildCollapsedViews(
+            context = this,
+            state = state,
+            telemetry = telemetry,
+            hideBypassHint = hideBypassHint,
+            effectiveBypass = effectiveBypass,
+            intents = intents,
+        )
+        val expanded = OrbitNotificationRenderer.buildExpandedViews(
+            context = this,
+            state = state,
+            telemetry = telemetry,
+            status = status,
+            tier = tier,
+            controlLost = dspController.isControlLost,
+            effectiveBypass = effectiveBypass,
+            hideBypassHint = hideBypassHint,
+            intents = intents,
+        )
+        val builder = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_orbit)
+            .setColor(accent)
+            .setContentTitle(getString(R.string.notif_profile_title_fmt, modeLabel))
+            .setContentText(statusLine)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(collapsed)
+            .setCustomBigContentView(expanded)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (contentPendingIntent != null) {
+            builder.setContentIntent(contentPendingIntent)
+        }
+        return builder.build()
+    }
+
+    private fun buildStandardNotificationForState(
+        state: OrbitUiState,
+        status: EngineStatus,
+        tier: FgsTier,
+    ): Notification {
+        val override = OrbitEngineRepository.bypassOverride.value
+        val telemetry = OrbitEngineRepository.telemetry.value
+        val effectiveBypass = override?.bypassed ?: (state.settings.bypassed || state.autoBypassedByRule)
+        val hideBypassHint = override?.hideBypassIndicators == true
+        val modeLabel = getString(NotificationLogic.modeNameRes(state.activeMode))
+        val statusLine = OrbitNotificationRenderer.buildStatusLine(
+            context = this,
+            state = state,
+            telemetry = telemetry,
+            status = status,
+            tier = tier,
+            controlLost = dspController.isControlLost,
+            effectiveBypass = effectiveBypass,
+            hideBypassHint = hideBypassHint,
+        )
+        return buildStandardNotification(
+            state = state,
+            modeLabel = modeLabel,
+            statusLine = statusLine,
+            contentPendingIntent = buildContentPendingIntent(),
+            intents = OrbitNotificationRenderer.buildActionIntents(this),
+        )
+    }
+
+    private fun buildContentPendingIntent(): PendingIntent? {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        } ?: return null
+        return PendingIntent.getActivity(
+            this,
+            OrbitNotificationRenderer.REQ_OPEN_APP,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun buildStandardNotification(
+        state: OrbitUiState,
+        modeLabel: String,
+        statusLine: String,
+        contentPendingIntent: PendingIntent?,
+        intents: NotificationActionIntents,
+    ): Notification {
+        val title = getString(R.string.notif_title_fmt, modeLabel, statusLine)
         val contentText = if (state.nowPlaying.trackTitle.isNotBlank()) {
             if (state.nowPlaying.artist.isNotBlank()) {
                 "${state.nowPlaying.trackTitle} - ${state.nowPlaying.artist}"
@@ -921,34 +1269,6 @@ class OrbitAudioService : Service() {
         } else {
             getString(R.string.now_playing_idle_sub)
         }
-
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPendingIntent = launchIntent?.let {
-            PendingIntent.getActivity(
-                this,
-                REQ_OPEN_APP,
-                it,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
-
-        val bypassIntent = Intent(this, OrbitAudioService::class.java).setAction(ACTION_TOGGLE_BYPASS)
-        val bypassPendingIntent = PendingIntent.getService(
-            this,
-            REQ_TOGGLE_BYPASS,
-            bypassIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val autopilotIntent = Intent(this, OrbitAudioService::class.java).setAction(ACTION_TOGGLE_AUTOPILOT)
-        val autopilotPendingIntent = PendingIntent.getService(
-            this,
-            REQ_TOGGLE_AUTOPILOT,
-            autopilotIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val autopilotActionLabel = getString(
             if (state.settings.autoProfileEnabled) {
                 R.string.notif_action_autopilot_on
@@ -956,15 +1276,6 @@ class OrbitAudioService : Service() {
                 R.string.notif_action_autopilot_off
             },
         )
-
-        val stopIntent = Intent(this, OrbitAudioService::class.java).setAction(ACTION_STOP_ENGINE)
-        val stopPendingIntent = PendingIntent.getService(
-            this,
-            REQ_STOP_ENGINE,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
         val builder = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_orbit)
             .setContentTitle(title)
@@ -976,9 +1287,9 @@ class OrbitAudioService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, getString(R.string.notif_action_bypass), bypassPendingIntent)
-            .addAction(0, autopilotActionLabel, autopilotPendingIntent)
-            .addAction(0, getString(R.string.notif_action_stop), stopPendingIntent)
+            .addAction(0, getString(R.string.notif_action_bypass), intents.toggleBypass)
+            .addAction(0, autopilotActionLabel, intents.toggleAutopilot)
+            .addAction(0, getString(R.string.notif_action_stop), intents.powerOff)
 
         state.connectedDevice.name.takeIf { it.isNotBlank() }?.let { deviceName ->
             builder.setSubText(deviceName)
@@ -986,7 +1297,6 @@ class OrbitAudioService : Service() {
         if (contentPendingIntent != null) {
             builder.setContentIntent(contentPendingIntent)
         }
-
         return builder.build()
     }
 
@@ -996,11 +1306,14 @@ class OrbitAudioService : Service() {
         const val ACTION_PROMOTE_TO_FULL = FgsTierPlanner.ACTION_PROMOTE_TO_FULL
         const val ACTION_TOGGLE_BYPASS = FgsTierPlanner.ACTION_TOGGLE_BYPASS
         const val ACTION_NEXT_MODE = FgsTierPlanner.ACTION_NEXT_MODE
+        const val ACTION_SELECT_MODE = FgsTierPlanner.ACTION_SELECT_MODE
+        const val ACTION_REPORT_CRACKLE = FgsTierPlanner.ACTION_REPORT_CRACKLE
         const val ACTION_TOGGLE_AUTOPILOT = FgsTierPlanner.ACTION_TOGGLE_AUTOPILOT
         const val ACTION_TOGGLE_SAFE_DSP = FgsTierPlanner.ACTION_TOGGLE_SAFE_DSP
         const val ACTION_STOP_ENGINE = FgsTierPlanner.ACTION_STOP_ENGINE
         const val ACTION_UPDATE_SESSION = FgsTierPlanner.ACTION_UPDATE_SESSION
 
+        const val EXTRA_MODE_NAME = FgsTierPlanner.EXTRA_MODE_NAME
         const val EXTRA_SESSION_ID = "com.orbiteq.app.extra.SESSION_ID"
         const val EXTRA_SESSION_OPEN = "com.orbiteq.app.extra.SESSION_OPEN"
         const val EXTRA_SESSION_PACKAGE = "com.orbiteq.app.extra.SESSION_PACKAGE"
@@ -1009,10 +1322,6 @@ class OrbitAudioService : Service() {
 
         private const val NOTIFICATION_CHANNEL_ID = "orbit_eq_engine_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val REQ_OPEN_APP = 100
-        private const val REQ_TOGGLE_BYPASS = 101
-        private const val REQ_STOP_ENGINE = 102
-        private const val REQ_TOGGLE_AUTOPILOT = 104
 
         private const val BACKEND_RETRY_INTERVAL_MS = 3000L
         private const val STARTUP_POWER_GRACE_MS = 2500L
