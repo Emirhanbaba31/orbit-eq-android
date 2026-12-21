@@ -1,12 +1,21 @@
 package com.orbiteq.app.ui.screens
 
+import com.orbiteq.app.ui.components.AppSwitch
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import com.orbiteq.app.ui.components.rememberLiveAccent
+import com.orbiteq.app.ui.components.DjInput
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import com.orbiteq.app.ui.components.edgeToEdge
 import com.orbiteq.app.ui.components.SceneWindow
 import com.orbiteq.app.ui.components.SceneView
 import com.orbiteq.app.ui.components.ProfileStrip
 import com.orbiteq.app.ui.components.PowerRing
+import com.orbiteq.app.ui.components.AutopilotDj
 import com.orbiteq.app.ui.components.PageMargin
-import com.orbiteq.app.ui.components.CorrectionTrace
+import com.orbiteq.app.ui.components.djActionText
+import com.orbiteq.app.ui.components.rememberDjStage
 import com.orbiteq.app.ui.LocalReducedMotion
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -44,6 +53,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,6 +185,7 @@ fun StudioScreen(
             AutopilotSection(
                 uiState = uiState,
                 effectiveBypass = effectiveBypass,
+                hideBypass = hideBypass,
                 telemetryFlow = telemetryFlow,
                 onToggle = onAutoProfileChange,
                 onSelectTaste = { tap(); onAutopilotTasteChange(it) },
@@ -369,7 +380,7 @@ private fun FactLine(
         ) {
             add(stringResource(R.string.ab_matched_chip_fmt, telemetry.bypassMatchGainDb) to colors.danger)
         }
-        if (processing) {
+        if (processing && !hideBypass) {
             val preamp = formatPreampAttenuation(telemetry.preampAttenuationDb, true)
             add("${stringResource(R.string.hud_preamp_label)} $preamp" to colors.textSecondary)
             if (uiState.settings.safeDspMode) add(stringResource(R.string.hud_safe_dsp_badge) to colors.primaryAccent)
@@ -470,6 +481,7 @@ private fun ModeWords(
 private fun AutopilotSection(
     uiState: OrbitUiState,
     effectiveBypass: Boolean,
+    hideBypass: Boolean,
     telemetryFlow: StateFlow<LiveAudioTelemetry>?,
     onToggle: (Boolean) -> Unit,
     onSelectTaste: (AutopilotTaste) -> Unit,
@@ -479,16 +491,37 @@ private fun AutopilotSection(
     val colors = LocalOrbitColors.current
     val telemetry = collectTelemetryOrFallback(telemetryFlow, uiState.telemetry)
     val enabled = uiState.settings.autoProfileEnabled
-    val live = uiState.settings.powerEnabled && !effectiveBypass &&
+    val live = uiState.settings.powerEnabled && !effectiveBypass && !hideBypass &&
         telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED
 
-    SectionCard {
-        SwitchRow(
-            title = stringResource(R.string.auto_profile_title),
-            description = stringResource(R.string.auto_profile_desc),
-            checked = enabled,
-            onCheckedChange = onToggle,
+    // Kept across scrolling so the DJ does not start over each time it comes into view.
+    val dj = rememberDjStage()
+    val track = uiState.nowPlaying
+    SideEffect {
+        dj.update(
+            DjInput(
+                enabled = enabled && uiState.settings.powerEnabled,
+                // In a blind test both sides have to look the same, so the DJ plays on and touches nothing.
+                playing = live || (hideBypass && telemetry.engineStatus != EngineStatus.IDLE),
+                analysing = !hideBypass && telemetry.autoDetectedMode == null,
+                song = "${track.packageName.orEmpty()}|${track.trackTitle}".takeIf { track.trackTitle.isNotBlank() }.orEmpty(),
+                bassDb = if (hideBypass) 0f else telemetry.autoBassMacroDb,
+                vocalDb = if (hideBypass) 0f else telemetry.autoVocalClarityDb,
+                trebleDb = if (hideBypass) 0f else telemetry.autoAirMacroDb,
+                blind = hideBypass,
+            ),
         )
+    }
+
+    SectionCard {
+        Box(Modifier.fillMaxWidth()) {
+            AutopilotDj(dj, Modifier.matchParentSize().edgeToEdge(PageMargin))
+            Column(Modifier.fillMaxWidth().heightIn(min = 236.dp)) {
+                AutopilotHeader(enabled, djActionText(dj.action), onToggle)
+                Spacer(Modifier.height(48.dp))
+                AutopilotReadouts(telemetry, live)
+            }
+        }
         if (uiState.settings.powerEnabled && enabled && telemetry.profileOnlyTier) {
             Text(
                 text = stringResource(R.string.autopilot_standby_banner),
@@ -516,12 +549,10 @@ private fun AutopilotSection(
                         stringResource(R.string.auto_profile_cached_chip).takeIf { telemetry.autoFromTrackCache },
                     ).joinToString(" · ")
                 }
-                Text(
-                    text = state,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (live) colors.textPrimary else colors.textSecondary,
-                )
-                if (live) AutopilotReadouts(telemetry)
+                if (live) {
+                    Text(text = state, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    AutopilotDynamics(telemetry)
+                }
                 Text(
                     stringResource(R.string.auto_profile_taste_label),
                     style = MaterialTheme.typography.labelSmall,
@@ -560,14 +591,72 @@ private fun AutopilotSection(
     }
 }
 
-/** What autopilot is changing right now; dynamics only show up while they act. */
+/** Title, what the DJ is doing, and the switch; the whole line is the touch target. */
 @Composable
-private fun AutopilotReadouts(telemetry: LiveAudioTelemetry) {
-    Column {
-        CorrectionTrace(stringResource(R.string.auto_profile_param_sub), telemetry.autoBassMacroDb, 0.04f)
-        CorrectionTrace(stringResource(R.string.auto_profile_param_vocal), telemetry.autoVocalClarityDb, 0.45f)
-        CorrectionTrace(stringResource(R.string.auto_profile_param_air), telemetry.autoAirMacroDb, 0.95f)
+private fun AutopilotHeader(enabled: Boolean, doing: String, onToggle: (Boolean) -> Unit) {
+    val colors = LocalOrbitColors.current
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(value = enabled, role = Role.Switch) { next ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle(next)
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.auto_profile_title), style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+            Text(doing, Modifier.widthIn(max = 168.dp), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        }
+        AppSwitch(checked = enabled, onCheckedChange = null)
     }
+}
+
+/** The corrections in numbers next to the DJ, each with a line that fills from its middle. */
+@Composable
+private fun AutopilotReadouts(telemetry: LiveAudioTelemetry, live: Boolean) {
+    val colors = LocalOrbitColors.current
+    val accent = rememberLiveAccent()
+    Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp)) {
+        listOf(
+            R.string.auto_profile_param_sub to telemetry.autoBassMacroDb,
+            R.string.auto_profile_param_vocal to telemetry.autoVocalClarityDb,
+            R.string.auto_profile_param_air to telemetry.autoAirMacroDb,
+        ).forEach { (label, raw) ->
+            val db = if (live && raw.isFinite()) raw else 0f
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 38.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .drawBehind {
+                        val y = size.height - 4.dp.toPx()
+                        val middle = size.width / 2f
+                        drawLine(colors.borderHairline, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                        if (abs(db) >= 0.05f) {
+                            drawLine(accent(), Offset(middle, y), Offset(middle + (db / 6f).coerceIn(-1f, 1f) * middle, y), 2.dp.toPx())
+                        }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1)
+                Text(
+                    text = formatSignedDbWithUnit(db),
+                    style = ReadoutStyle.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize, fontWeight = FontWeight.SemiBold),
+                    color = if (abs(db) >= 0.05f) colors.textPrimary else colors.textMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Dynamics only show up while they act. */
+@Composable
+private fun AutopilotDynamics(telemetry: LiveAudioTelemetry) {
     val dynamics = listOfNotNull(
         stringResource(R.string.auto_profile_param_deess).takeIf { telemetry.autoDeEsserMode != DeEsserMode.OFF },
         stringResource(R.string.auto_profile_param_mbc).takeIf { telemetry.autoMbcMode != MbcMode.OFF },

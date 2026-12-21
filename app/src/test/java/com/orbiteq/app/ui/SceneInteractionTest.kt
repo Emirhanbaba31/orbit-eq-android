@@ -193,4 +193,34 @@ class SceneInteractionTest {
         assertTrue("$chosen", chosen.single().ordinal < PleasureMode.ECLIPSE.ordinal)
         rule.onNodeWithTag("profile_${chosen.single().name.lowercase()}").assertIsDisplayed()
     }
+
+    /** Whatever the engine reports for the hidden side, the page must read the same. */
+    @Test
+    fun aBlindTestLooksTheSameOnBothSides() {
+        val on = LiveAudioTelemetry(engineStatus = EngineStatus.AUTO_FFT_LOCKED, autoBassMacroDb = -2.4f, preampAttenuationDb = -5f, autoDetectedMode = PleasureMode.GRAVITY)
+        var telemetry by mutableStateOf(on)
+        rule.setContent {
+            CompositionLocalProvider(LocalReducedMotion provides true) {
+                OrbitTheme {
+                    com.orbiteq.app.ui.screens.StudioScreen(
+                        uiState = OrbitUiState(settings = OrbitSettings(powerEnabled = true, autoProfileEnabled = true), telemetry = telemetry),
+                        contentPadding = PaddingValues(0.dp),
+                        onTogglePower = {}, onToggleBypass = {}, onSelectMode = {}, onSaveForActiveApp = {}, onIntensityChange = {},
+                        onBassMacroChange = {}, onAirMacroChange = {}, onDynamicLoudnessChange = {},
+                        bypassOverride = com.orbiteq.app.model.EphemeralBypassOverride(bypassed = false, hideBypassIndicators = true),
+                    )
+                }
+            }
+        }
+        fun words(): List<String> {
+            rule.waitForIdle()
+            return rule.onAllNodes(androidx.compose.ui.test.hasText("", substring = true)).fetchSemanticsNodes().map { node ->
+                node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().joinToString()
+            }
+        }
+        val first = words()
+        assertTrue("$first", first.any { it.contains("dB") } && first.none { it.contains("2.4") || it.contains("5.0") })
+        telemetry = LiveAudioTelemetry(engineStatus = EngineStatus.BYPASSED)
+        assertEquals(first, words())
+    }
 }

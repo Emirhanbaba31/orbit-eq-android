@@ -467,4 +467,13 @@
     <string name="home_headphone_test_hint">Left, right, bass, treble</string>
     <string name="setup_missing_fmt">%1$d missing</string>
     <string name="count_rules_fmt">Rules: %1$d</string>
+    <string name="dj_new_song">Moving to the new song</string>
+    <string name="dj_listening">Listening to the song</string>
+    <string name="dj_balanced">Keeping it balanced</string>
+    <string name="dj_bass_down">Turning bass down</string>
+    <string name="dj_bass_up">Turning bass up</string>
+    <string name="dj_vocal_down">Turning vocals down</string>
+    <string name="dj_vocal_up">Bringing vocals forward</string>
+    <string name="dj_treble_down">Softening treble</string>
+    <string name="dj_treble_up">Turning treble up</string>
 </resources>

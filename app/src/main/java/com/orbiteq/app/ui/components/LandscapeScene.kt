@@ -232,7 +232,7 @@ internal class LandscapeScene {
 
     internal fun step(dt: Float, live: LiveColorState?, mode: ColorMode, nanos: Long = 0L) {
         bins.stepFrame(nanos)
-        time += dt
+        time = (time + dt) % SWAY_PERIOD
         moveCamera(dt)
         power = if (abs(powerTarget - power) < 0.01f) powerTarget else power + (powerTarget - power) * (1f - exp(-dt * 6f))
 
@@ -553,6 +553,8 @@ internal class LandscapeScene {
         private const val ROWS_PER_SECOND = 20f
         private const val RGB_TURNS_PER_SECOND = 0.09f
         private const val CAMERA_SPEED = 8.5f
+        // One full turn of the slow sway, so the clock never grows.
+        private const val SWAY_PERIOD = 6.2831855f / 0.21f
         private const val HANDOVER_SECONDS = 1.6f
         // 60 fps is plenty; a 120 Hz panel would double the work.
         private const val MIN_FRAME_SECONDS = 0.0145f

@@ -1,6 +1,6 @@
 # Tını
 
-Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 7.0.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
+Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 7.1.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
 
 - **Ses:** müziğin son saniyelerini ufka akan sıradağlar olarak gösteren 3B ses manzarası, beş ses profili (Dengeli, Bas, Detay, Yumuşak, Vokal), otopilot, bas ve tiz.
 - **Ekolayzer:** on bant, ön kazanç ve cızırtı koruması, parametrik ekolayzer, kulak kalibrasyonu, ton, sıkıştırma, kör test, uyku zamanlayıcısı.

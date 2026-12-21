@@ -467,4 +467,13 @@
     <string name="home_headphone_test_hint">Sol, sağ, bas, tiz</string>
     <string name="setup_missing_fmt">%1$d izin eksik</string>
     <string name="count_rules_fmt">%1$d kural</string>
+    <string name="dj_new_song">Yeni şarkıya geçiyor</string>
+    <string name="dj_listening">Şarkıyı dinliyor</string>
+    <string name="dj_balanced">Dengede tutuyor</string>
+    <string name="dj_bass_down">Bası kısıyor</string>
+    <string name="dj_bass_up">Bası açıyor</string>
+    <string name="dj_vocal_down">Vokali kısıyor</string>
+    <string name="dj_vocal_up">Vokali öne alıyor</string>
+    <string name="dj_treble_down">Tizi yumuşatıyor</string>
+    <string name="dj_treble_up">Tizi açıyor</string>
 </resources>

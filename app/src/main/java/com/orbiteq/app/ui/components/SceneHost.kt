@@ -77,6 +77,10 @@ import kotlin.math.hypot
 internal val PageMargin = 22.dp
 
 internal val LocalScene = staticCompositionLocalOf<LandscapeScene?> { null }
+private val LocalDj = staticCompositionLocalOf<DjStage?> { null }
+
+@Composable
+internal fun rememberDjStage(): DjStage = LocalDj.current ?: remember { DjStage() }
 
 /** Draws the one landscape behind [content] and keeps it moving. */
 @Composable
@@ -89,6 +93,7 @@ internal fun SceneHost(
     content: @Composable () -> Unit,
 ) {
     val scene = remember { LandscapeScene() }
+    val dj = remember { DjStage() }
     val choice = LocalColorChoice.current
     val live = LocalLiveColor.current
     val reducedMotion = LocalReducedMotion.current
@@ -113,7 +118,7 @@ internal fun SceneHost(
                 drawIntoCanvas { scene.draw(it.nativeCanvas, density, shown, live.phase) }
             },
         )
-        CompositionLocalProvider(LocalScene provides scene, content = content)
+        CompositionLocalProvider(LocalScene provides scene, LocalDj provides dj, content = content)
     }
 }
 

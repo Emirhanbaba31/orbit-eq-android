@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
@@ -21,8 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -33,7 +29,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,13 +48,11 @@ import com.orbiteq.app.ui.modeDisplayName
 import com.orbiteq.app.ui.theme.LocalColorChoice
 import com.orbiteq.app.ui.theme.LocalLiveColor
 import com.orbiteq.app.ui.theme.LocalOrbitColors
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 private const val LAYERS = 10
 private const val CURVE_STEPS = 36
-private const val HISTORY = 120
 
 /** The sound profiles as small landscapes made of their own curve. Swipe or tap. */
 @Composable
@@ -170,76 +163,6 @@ private fun ProfileCard(mode: PleasureMode, selected: Boolean, nearness: () -> F
             color = if (selected) colors.textPrimary else colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** One correction of the autopilot over the last quarter minute, around its zero line. */
-@Composable
-internal fun CorrectionTrace(label: String, valueDb: Float, position: Float, modifier: Modifier = Modifier) {
-    val colors = LocalOrbitColors.current
-    val choice = LocalColorChoice.current
-    val live = LocalLiveColor.current
-    val scene = LocalScene.current
-    val reducedMotion = LocalReducedMotion.current
-    val safe = if (valueDb.isFinite()) valueDb else 0f
-    val history = remember { FloatArray(HISTORY) { safe } }
-    var end by remember { mutableFloatStateOf(safe) }
-    var version by remember { mutableStateOf(0) }
-    val target by rememberUpdatedState(safe)
-    LaunchedEffect(reducedMotion) {
-        if (reducedMotion) return@LaunchedEffect
-        while (true) {
-            // Stops once the whole trace is one flat line.
-            if (history.all { it == target }) snapshotFlow { target }.first { next -> history.any { it != next } }
-            delay(125)
-            history.copyInto(history, 0, 1, HISTORY)
-            end += (target - end) * 0.3f
-            if (abs(target - end) < 0.02f) end = target
-            history[HISTORY - 1] = end
-            version++
-        }
-    }
-    LabelledTrace(label, formatSignedDb(valueDb) + " dB", modifier) {
-        Spacer(
-            Modifier.fillMaxSize().drawWithCache {
-                val path = Path()
-                onDrawBehind {
-                    version
-                    if (choice.mode != ColorMode.SOLID) scene?.frame
-                    val color = (live.preview ?: choice).at(position, live.phase, 1f)
-                    val middle = size.height / 2f
-                    val gain = middle / 6f
-                    val step = size.width / (HISTORY - 1)
-                    fun y(i: Int) = middle - (if (reducedMotion) target else history[i]).coerceIn(-6f, 6f) * gain
-                    drawLine(colors.textPrimary, Offset(0f, middle), Offset(size.width, middle), 1.dp.toPx(), alpha = 0.16f)
-                    path.rewind()
-                    for (i in 0 until HISTORY) {
-                        val x = i * step
-                        drawLine(color, Offset(x, middle), Offset(x, y(i)), 1.dp.toPx(), alpha = 0.08f + 0.5f * i / HISTORY)
-                        if (i == 0) path.moveTo(x, y(i)) else path.lineTo(x, y(i))
-                    }
-                    drawPath(path, color, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
-                    drawCircle(Color.White, 2.6.dp.toPx(), Offset(size.width, y(HISTORY - 1)))
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun LabelledTrace(label: String, value: String, modifier: Modifier, trace: @Composable () -> Unit) {
-    val colors = LocalOrbitColors.current
-    androidx.compose.foundation.layout.Row(modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(0.17f), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1)
-        Box(Modifier.weight(0.63f).height(34.dp)) { trace() }
-        Text(
-            value,
-            Modifier.weight(0.20f),
-            style = com.orbiteq.app.ui.theme.ReadoutStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
-            color = colors.textPrimary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            maxLines = 1,
         )
     }
 }
