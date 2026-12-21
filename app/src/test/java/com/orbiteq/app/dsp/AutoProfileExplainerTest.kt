@@ -1,9 +1,11 @@
 package com.orbiteq.app.dsp
 
+import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.UserParametricBand
 import org.junit.Assert.assertEquals
@@ -59,6 +61,23 @@ class AutoProfileExplainerTest {
 
         assertClean(tr)
         assertClean(en)
+    }
+
+    /** The readouts add taste and correction up; the explanation must not blame the song for the listener's taste. */
+    @Test
+    fun personalTasteIsNotExplainedAsAFaultOfTheSong() {
+        val settings = OrbitSettings(
+            autoProfileEnabled = true,
+            autopilotTaste = AutopilotTaste.PERSONAL,
+            personalTaste = PersonalTaste(bassDb = 3f, vocalDb = 0f, trebleDb = -1.5f),
+        )
+        val telemetry = LiveAudioTelemetry(autoBassMacroDb = 3f, autoVocalClarityDb = 0f, autoAirMacroDb = -3f)
+        val tr = AutoProfileExplainer.build(telemetry, settings, PleasureMode.NOVA, isTurkish = true)
+        assertTrue(tr.items.any { it.title == "Sizin dengeniz" && it.detail.contains("bas +3,0 dB") })
+        assertFalse(tr.items.any { it.title == "Bas" })
+        assertTrue(tr.items.any { it.title == "Tiz" && it.badge == "-1,5 dB" })
+        assertClean(tr)
+        assertClean(AutoProfileExplainer.build(telemetry, settings, PleasureMode.NOVA, isTurkish = false))
     }
 
     @Test

@@ -34,13 +34,12 @@ data class BalanceDecision(
 }
 
 /**
- * Feed-forward long-term spectral balancer driven by pre-EQ Visualizer waveforms.
+ * Compares the long-term spectrum of a song with what well-mastered popular music measures, and gently corrects what
+ * falls outside of it.
  *
- * Measures octave-band shape via an in-place power-of-two Hann-windowed FFT, averages
- * per-track spectrum in the power domain (plain mean ramping into a 20 s exponential
- * time constant), compares against a mastered popular-music reference curve, and
- * emits gentle, slew-limited tonal corrections that preserve genre character and
- * avoid boosting empty or quantisation-floor-limited bands.
+ * It listens to the music before our own EQ, in captures of about 20 ms. A capture counts by how loud it was, as in any
+ * long-term spectrum: the gaps between kick drums would otherwise make a track look several dB brighter than it is.
+ * The correction belongs to the song, not to the moment, so breakdowns and choruses keep their own colour.
  */
 class SpectralBalancer {
 
@@ -49,10 +48,7 @@ class SpectralBalancer {
     private val imag = FloatArray(MAX_FFT_SIZE)
     private val binPower = FloatArray(MAX_FFT_SIZE / 2 + 1)
 
-    private var cachedFftSize = 0
-    private val bitRev = IntArray(MAX_FFT_SIZE)
-    private val twiddleCos = FloatArray(MAX_FFT_SIZE / 2)
-    private val twiddleSin = FloatArray(MAX_FFT_SIZE / 2)
+    private val fft = Fft()
 
     private var cachedSampleRateHz = 0
     private var cachedBinFftSize = 0
@@ -61,7 +57,14 @@ class SpectralBalancer {
     private val effectiveRefDb = REFERENCE_DB.copyOf()
 
     private val frameBandPower = DoubleArray(BAND_COUNT)
-    private val frameQuantPower = DoubleArray(BAND_COUNT)
+    // Energy per band over the song, weighted by time and slowly forgotten.
+    private val bandEnergy = DoubleArray(BAND_COUNT)
+    private val quantEnergy = DoubleArray(BAND_COUNT)
+    private var totalEnergy = 0.0
+    private val rememberedShape = DoubleArray(BAND_COUNT)
+    private val rememberedQuant = DoubleArray(BAND_COUNT)
+    private var rememberedSec = 0.0
+    // The same as fractions of the whole, including what was remembered.
     private val avgBandShape = DoubleArray(BAND_COUNT)
     private val avgQuantRatio = DoubleArray(BAND_COUNT)
     private val avgBandDensity = DoubleArray(BAND_COUNT)
@@ -79,16 +82,44 @@ class SpectralBalancer {
     private val medianWeights = FloatArray(LEVEL_BAND_COUNT)
     private val medianOrder = IntArray(LEVEL_BAND_COUNT)
 
-    private var hasAverage = false
-    private var trackWeightSec = 0.0
-    private var musicTimeSec = 0.0
+    private var heardSec = 0.0
     private var lastNowMs = Long.MIN_VALUE
     private var lastTrackKey: String? = null
+    private var unnamedSinceMs = 0L
     private var confidence = 0f
+    private var catchUpSec = 0f
+
+    /** Relative power of the music per octave band so far (31 and 62 Hz are one value), or null. */
+    val bandShape: DoubleArray?
+        get() = if (!hasAverage) {
+            null
+        } else {
+            // Gives back what a short capture loses of the lowest octaves.
+            DoubleArray(BAND_COUNT) { b ->
+                val nominalDb = if (b <= 1) REF_LOW_COMBINED_DB else REFERENCE_DB[b]
+                avgBandShape[b] * 10.0.pow((nominalDb - effectiveRefDb[b]) / 10.0)
+            }
+        }
+
+    private val hasAverage: Boolean get() = heardSec > 0.0 || rememberedSec > 0.0
+
+    /** 0 while there is too little to remember, then 1, then 2 once most of the song has been heard. */
+    val memoryStage: Int
+        get() = when {
+            heardSec < MEMORY_AFTER_SEC -> 0
+            heardSec < MEMORY_COMPLETE_SEC -> 1
+            else -> 2
+        }
+
+    /** What to store so that the next play of this song starts corrected; null until it is trustworthy. */
+    fun memory(): List<Float>? {
+        if (memoryStage == 0) return null
+        fun db(v: Double) = (10.0 * log10(v.coerceAtLeast(MIN_BAND_SHAPE))).toFloat()
+        return avgBandShape.map(::db) + avgQuantRatio.map(::db)
+    }
 
     fun reset() {
-        avgBandShape.fill(0.0)
-        avgQuantRatio.fill(0.0)
+        forgetSong()
         rawDevDb.fill(0f)
         alignedDevDb.fill(0f)
         rawCorrDb.fill(0f)
@@ -97,26 +128,41 @@ class SpectralBalancer {
         appliedCorrDb.fill(0f)
         reportedDevDb.fill(0f)
         bandMeasured.fill(false)
-        hasAverage = false
-        trackWeightSec = 0.0
-        musicTimeSec = 0.0
         lastNowMs = Long.MIN_VALUE
         lastTrackKey = null
-        confidence = 0f
     }
 
+    /**
+     * @param asPlayed the capture kept the level of the music. Otherwise it was scaled up, and [levelDb] says how loud
+     * the music was in dBFS (NaN if unknown: then every capture counts the same).
+     * @param remembered [memory] of an earlier play of this song.
+     */
     fun observe(
         waveform: ByteArray,
         sampleRateHz: Int,
         nowMs: Long,
         trackKey: String?,
+        remembered: List<Float> = emptyList(),
+        asPlayed: Boolean = false,
+        levelDb: Float = Float.NaN,
     ): BalanceDecision {
-        // Track switch restarts the spectral average without jumping the current correction.
-        if (trackKey != null) {
-            if (lastTrackKey != null && trackKey != lastTrackKey) {
-                restartAverageForNewTrack()
+        // A new song starts a new average; the current correction only slides away, it does not jump.
+        if (trackKey == null) {
+            // Players drop the title for a moment now and then; for longer it is another source.
+            if (lastTrackKey == null) {
+                unnamedSinceMs = nowMs
+            } else if (nowMs - unnamedSinceMs > UNNAMED_AFTER_MS) {
+                forgetSong()
+                lastTrackKey = null
             }
-            lastTrackKey = trackKey
+        } else {
+            if (trackKey != lastTrackKey) {
+                // A title that arrives shortly after the music belongs to it.
+                if (lastTrackKey != null || heardSec > LATE_TITLE_SEC) forgetSong()
+                recall(remembered)
+                lastTrackKey = trackKey
+            }
+            unnamedSinceMs = nowMs
         }
 
         val n = waveform.size
@@ -126,7 +172,6 @@ class SpectralBalancer {
 
         val window = windowFor(n)
         val powerScale = powerScaleFor(n)
-        ensureFftTables(n)
         ensureBandMap(n, sampleRateHz)
 
         // Convert unsigned 8-bit PCM (128 = zero) and compute frame DC mean.
@@ -155,7 +200,7 @@ class SpectralBalancer {
             return snapshot()
         }
         val frameRms = sqrt(framePower).toFloat()
-        if (!frameRms.isFinite() || frameRms < MIN_ACTIVE_RMS) {
+        if (!frameRms.isFinite() || frameRms < (if (asPlayed) MIN_ACTIVE_RMS_AS_PLAYED else MIN_ACTIVE_RMS)) {
             return snapshot()
         }
         val crest = peak / frameRms
@@ -163,8 +208,7 @@ class SpectralBalancer {
             return snapshot()
         }
 
-        // In-place radix-2 Cooley-Tukey FFT.
-        runFft(n)
+        fft.run(real, imag, n)
 
         val halfN = n / 2
         var sumLog = 0.0
@@ -230,57 +274,51 @@ class SpectralBalancer {
         }
         lastNowMs = nowMs
 
-        // Frame weight favours steady, well-modulated captures over faint or spiky ones.
-        val rmsNorm = (frameRms / NOMINAL_RMS).coerceIn(MIN_WEIGHT_FACTOR, MAX_WEIGHT_FACTOR)
-        val frameWeight = (rmsNorm * rmsNorm).toDouble()
-
-        val invFramePower = 1.0 / framePower
-        for (b in 1 until BAND_COUNT) {
-            frameQuantPower[b] = qPerBin * bandBinCounts[b].toDouble()
+        val scale = when {
+            asPlayed -> 1.0
+            levelDb.isFinite() -> 10.0.pow(levelDb / 10.0) / framePower
+            else -> UNKNOWN_LEVEL_POWER / framePower
         }
-        frameQuantPower[0] = frameQuantPower[1]
-
-        if (!hasAverage) {
-            for (b in 0 until BAND_COUNT) {
-                avgBandShape[b] = sanitizeDouble(frameBandPower[b] * invFramePower)
-                avgQuantRatio[b] = sanitizeDouble(frameQuantPower[b] * invFramePower)
-            }
-            trackWeightSec = frameWeight * NOMINAL_FRAME_SEC
-            musicTimeSec = 0.0
-            hasAverage = true
-        } else if (dtSec > 0.0) {
-            val wDt = frameWeight * dtSec
-            val newWeightSec = (trackWeightSec + wDt).coerceAtMost(AVG_TAU_SEC * 2.0)
-            val alphaPlain = (wDt / newWeightSec).coerceIn(0.0, 1.0)
-            val alphaExp = ((1.0 - exp(-dtSec / AVG_TAU_SEC)) * frameWeight.coerceIn(0.25, 1.5)).coerceIn(0.0, 0.25)
-            val alpha = if (musicTimeSec < AVG_TAU_SEC) alphaPlain else alphaExp
-            for (b in 0 until BAND_COUNT) {
-                val shapeSample = sanitizeDouble(frameBandPower[b] * invFramePower)
-                val quantSample = sanitizeDouble(frameQuantPower[b] * invFramePower)
-                avgBandShape[b] += alpha * (shapeSample - avgBandShape[b])
-                avgQuantRatio[b] += alpha * (quantSample - avgQuantRatio[b])
-            }
-            trackWeightSec = newWeightSec
-            musicTimeSec += dtSec
+        val frameSec = if (heardSec == 0.0) NOMINAL_FRAME_SEC else dtSec
+        val keep = exp(-frameSec / (if (trackKey != null) SONG_TAU_SEC else UNKNOWN_SONG_TAU_SEC))
+        val take = scale * frameSec
+        totalEnergy = totalEnergy * keep + framePower * take
+        for (b in 0 until BAND_COUNT) {
+            bandEnergy[b] = bandEnergy[b] * keep + sanitizeDouble(frameBandPower[b]) * take
+            quantEnergy[b] = quantEnergy[b] * keep + qPerBin * bandBinCounts[b] * take
+        }
+        heardSec += frameSec
+        rememberedSec *= keep
+        val heardWeight = min(heardSec, SONG_TAU_SEC) / (min(heardSec, SONG_TAU_SEC) + rememberedSec)
+        for (b in 0 until BAND_COUNT) {
+            avgBandShape[b] = heardWeight * bandEnergy[b] / totalEnergy + (1.0 - heardWeight) * rememberedShape[b]
+            avgQuantRatio[b] = heardWeight * quantEnergy[b] / totalEnergy + (1.0 - heardWeight) * rememberedQuant[b]
         }
 
-        // Confidence ramps linearly from 0 at 1.5 s of active music to 1 at 6.0 s.
-        confidence = ((musicTimeSec - CONFIDENCE_START_SEC) / (CONFIDENCE_FULL_SEC - CONFIDENCE_START_SEC))
-            .toFloat()
-            .coerceIn(0f, 1f)
-            .let { normalizeZero(it) }
+        // The first seconds of a song are often not like the rest of it.
+        confidence = if (rememberedSec > 0.0) {
+            1f
+        } else {
+            normalizeZero(((heardSec - CONFIDENCE_START_SEC) / (CONFIDENCE_FULL_SEC - CONFIDENCE_START_SEC)).toFloat().coerceIn(0f, 1f))
+        }
 
         computeTargetCorrection()
 
         // Slew-limit corrections so nothing pumps or jumps (including across track changes).
-        val maxRate = if (confidence < 1.0f) SLEW_RISING_DB_PER_SEC else SLEW_SETTLED_DB_PER_SEC
-        val maxDelta = if (dtSec > 0.0) maxRate * dtSec.toFloat() else 0f
         for (b in 0 until BAND_COUNT) {
             val diff = targetCorrDb[b] - appliedCorrDb[b]
+            // Taking a correction back is always safe, so it goes faster than adding one.
+            val rate = when {
+                catchUpSec > 0f -> SLEW_REMEMBERED_DB_PER_SEC
+                diff * appliedCorrDb[b] < 0f -> SLEW_BACK_DB_PER_SEC
+                else -> SLEW_DB_PER_SEC
+            }
+            val maxDelta = rate * dtSec.toFloat()
             val step = if (diff.isFinite()) diff.coerceIn(-maxDelta, maxDelta) else 0f
             appliedCorrDb[b] = normalizeZero(sanitizeFloat(appliedCorrDb[b] + step))
             reportedDevDb[b] = normalizeZero(sanitizeFloat(alignedDevDb[b]))
         }
+        catchUpSec -= dtSec.toFloat()
         // Guarantee identical correction for the combined 31 and 62 Hz region.
         appliedCorrDb[0] = appliedCorrDb[1]
         reportedDevDb[0] = reportedDevDb[1]
@@ -288,21 +326,38 @@ class SpectralBalancer {
         return snapshot()
     }
 
-    private fun restartAverageForNewTrack() {
+    /** Clears the average but not the applied correction. */
+    private fun forgetSong() {
+        bandEnergy.fill(0.0)
+        quantEnergy.fill(0.0)
+        totalEnergy = 0.0
         avgBandShape.fill(0.0)
         avgQuantRatio.fill(0.0)
-        hasAverage = false
-        trackWeightSec = 0.0
-        musicTimeSec = 0.0
+        heardSec = 0.0
+        rememberedSec = 0.0
         confidence = 0f
-        // Keep appliedCorrDb and lastNowMs intact so the correction slews smoothly.
+        catchUpSec = 0f
+    }
+
+    /** A song heard before starts from its stored average; a different master replaces it within a minute or two. */
+    private fun recall(remembered: List<Float>) {
+        if (remembered.size != 2 * BAND_COUNT || remembered.any { !it.isFinite() }) return
+        for (b in 0 until BAND_COUNT) {
+            rememberedShape[b] = 10.0.pow(remembered[b] / 10.0)
+            rememberedQuant[b] = 10.0.pow(remembered[BAND_COUNT + b] / 10.0)
+        }
+        rememberedShape.copyInto(avgBandShape)
+        rememberedQuant.copyInto(avgQuantRatio)
+        rememberedSec = REMEMBERED_WEIGHT_SEC
+        catchUpSec = CATCH_UP_SEC
     }
 
     private fun computeTargetCorrection() {
         // Determine measurable bands and raw deviation (track minus reference).
         for (b in 1 until BAND_COUNT) {
             val bins = bandBinCounts[b]
-            val p = avgBandShape[b]
+            // 8-bit captures add a known amount of white noise, which matters when the volume is low.
+            val p = max(avgBandShape[b] - avgQuantRatio[b], avgBandShape[b] * 0.1)
             if (bins > 0 && p.isFinite() && p > MIN_BAND_SHAPE) {
                 val measuredDb = (10.0 * log10(p)).toFloat()
                 val refDb = effectiveRefDb[b]
@@ -356,7 +411,7 @@ class SpectralBalancer {
             }
             val dev = alignedDevDb[b]
             val absDev = abs(dev)
-            val excess = softDeadband(absDev)
+            val excess = softDeadband(absDev, NATURAL_SPREAD_DB[b])
             var corr = if (dev > 0f) -STRENGTH * excess else STRENGTH * excess
             if (b == 1 && dev > 0f) {
                 corr *= bassCharFactor
@@ -401,12 +456,12 @@ class SpectralBalancer {
         targetCorrDb[0] = targetCorrDb[1]
     }
 
-    private fun softDeadband(absDev: Float): Float {
-        val start = DEADBAND_DB - DEADBAND_KNEE_DB
-        val end = DEADBAND_DB + DEADBAND_KNEE_DB
+    private fun softDeadband(absDev: Float, width: Float): Float {
+        val start = width - DEADBAND_KNEE_DB
+        val end = width + DEADBAND_KNEE_DB
         return when {
             absDev <= start -> 0f
-            absDev >= end -> absDev - DEADBAND_DB
+            absDev >= end -> absDev - width
             else -> {
                 val t = absDev - start
                 (t * t) / (4f * DEADBAND_KNEE_DB)
@@ -459,71 +514,6 @@ class SpectralBalancer {
         if (count < 5 || sumLinear <= 0.0) return false
         val flatness = exp(sumLog / count.toDouble()) / ((sumLinear / count.toDouble()) + WIENER_POWER_FLOOR)
         return flatness.isFinite() && flatness > MAX_BAND_DENSITY_FLATNESS
-    }
-
-    private fun runFft(n: Int) {
-        for (i in 0 until n) {
-            val j = bitRev[i]
-            if (i < j) {
-                val tr = real[i]
-                real[i] = real[j]
-                real[j] = tr
-                val ti = imag[i]
-                imag[i] = imag[j]
-                imag[j] = ti
-            }
-        }
-        var len = 2
-        while (len <= n) {
-            val halfLen = len ushr 1
-            val stride = n / len
-            var i = 0
-            while (i < n) {
-                var k = 0
-                while (k < halfLen) {
-                    val twIdx = k * stride
-                    val wRe = twiddleCos[twIdx]
-                    val wIm = twiddleSin[twIdx]
-                    val even = i + k
-                    val odd = even + halfLen
-                    val oddRe = real[odd]
-                    val oddIm = imag[odd]
-                    val tRe = wRe * oddRe - wIm * oddIm
-                    val tIm = wRe * oddIm + wIm * oddRe
-                    val uRe = real[even]
-                    val uIm = imag[even]
-                    real[even] = uRe + tRe
-                    imag[even] = uIm + tIm
-                    real[odd] = uRe - tRe
-                    imag[odd] = uIm - tIm
-                    k++
-                }
-                i += len
-            }
-            len = len shl 1
-        }
-    }
-
-    private fun ensureFftTables(n: Int) {
-        if (cachedFftSize == n) return
-        cachedFftSize = n
-        val bits = Integer.numberOfTrailingZeros(n)
-        for (i in 0 until n) {
-            var x = i
-            var rev = 0
-            for (b in 0 until bits) {
-                rev = (rev shl 1) or (x and 1)
-                x = x ushr 1
-            }
-            bitRev[i] = rev
-        }
-        val halfN = n ushr 1
-        val step = -2.0 * PI / n.toDouble()
-        for (k in 0 until halfN) {
-            val angle = k.toDouble() * step
-            twiddleCos[k] = cos(angle).toFloat()
-            twiddleSin[k] = sin(angle).toFloat()
-        }
     }
 
     private fun ensureBandMap(n: Int, sampleRateHz: Int) {
@@ -685,29 +675,40 @@ class SpectralBalancer {
 
         // Frame gating thresholds.
         private const val MIN_ACTIVE_RMS = 0.02f
+        private const val MIN_ACTIVE_RMS_AS_PLAYED = 0.006f
         private const val MAX_CREST_FACTOR = 10.0f
         private const val MAX_BIN_FLATNESS = 0.46
         private const val MAX_BAND_DENSITY_FLATNESS = 0.80
         private const val PAUSE_GAP_MS = 500L
 
-        // Weighting & averaging.
-        private const val NOMINAL_RMS = 0.22f
-        private const val MIN_WEIGHT_FACTOR = 0.35f
-        private const val MAX_WEIGHT_FACTOR = 1.6f
+        // Averaging. Without a song title the average has to follow the music on its own.
+        private const val UNKNOWN_LEVEL_POWER = 0.04
         private const val NOMINAL_FRAME_SEC = 0.08
-        private const val AVG_TAU_SEC = 20.0
+        private const val SONG_TAU_SEC = 90.0
+        private const val UNKNOWN_SONG_TAU_SEC = 25.0
+
+        private const val UNNAMED_AFTER_MS = 3000L
+        private const val LATE_TITLE_SEC = 10.0
+
+        // Memory of a song.
+        private const val MEMORY_AFTER_SEC = 25.0
+        private const val MEMORY_COMPLETE_SEC = 100.0
+        private const val REMEMBERED_WEIGHT_SEC = 60.0
+        private const val CATCH_UP_SEC = 1.5f
 
         // Confidence & slew rates.
         private const val CONFIDENCE_START_SEC = 1.5
-        private const val CONFIDENCE_FULL_SEC = 6.0
-        private const val SLEW_RISING_DB_PER_SEC = 1.5f
-        private const val SLEW_SETTLED_DB_PER_SEC = 0.4f
+        private const val CONFIDENCE_FULL_SEC = 12.0
+        internal const val SLEW_DB_PER_SEC = 1.0f
+        internal const val SLEW_BACK_DB_PER_SEC = 1.5f
+        /** Hidden by the start of the song itself. */
+        private const val SLEW_REMEMBERED_DB_PER_SEC = 6f
 
-        // Correction curve tuning (deadband 1.1 dB / strength 0.72 so moderate ~3.4 dB tilts
-        // still achieve >= 45% RMS reduction while balanced mixes stay well under 1 dB).
-        private const val DEADBAND_DB = 1.1f
+        // How far good records differ from each other per band. Bass and air are a matter of style (hip-hop against
+        // folk), the midrange is not, so only what goes beyond this is corrected.
+        private val NATURAL_SPREAD_DB = floatArrayOf(2.0f, 2.0f, 1.5f, 1.1f, 1.0f, 1.0f, 1.0f, 1.2f, 1.8f, 2.5f)
         private const val DEADBAND_KNEE_DB = 0.7f
-        private const val STRENGTH = 0.72f
+        private const val STRENGTH = 0.78f
         private const val HEALTHY_BASS_CUT_SCALE = 0.50f
         private const val SMOOTH_CENTER = 0.70f
         private const val SMOOTH_SIDE = 0.15f
@@ -721,12 +722,17 @@ class SpectralBalancer {
         private const val EMPTY_DEFICIT_ZERO_DB = -18.0f
         private const val EMPTY_DEFICIT_FULL_DB = -12.0f
 
-        // Well-mastered popular music octave-band reference (31..16k) relative to 1 kHz.
+        /**
+         * Power per octave band (31 Hz to 16 kHz) of US and UK number ones released after 2000, relative to 1 kHz.
+         * Read from the curves in Pestana et al., "Spectral Characteristics of Popular Commercial Recordings
+         * 1950-2010" (AES 135, 2013). Their curve for the 1990s differs by less than 0.5 dB from 125 Hz up; between
+         * 190 Hz and 1 kHz, which they only show for all years together, that curve is used.
+         */
         internal val REFERENCE_DB = floatArrayOf(
-            5.0f, 9.0f, 8.0f, 5.0f, 3.0f, 0.0f, -3.0f, -6.0f, -10.5f, -19.0f,
+            -6.6f, 8.1f, 6.3f, 3.9f, 2.1f, 0.0f, -1.8f, -4.5f, -7.6f, -16.2f,
         )
 
-        // Combined 31 + 62 Hz reference power relative to 1 kHz: 10*log10(10^0.5 + 10^0.9).
+        // Combined 31 + 62 Hz reference power relative to 1 kHz.
         internal val REF_LOW_COMBINED_DB = (
             10.0 * log10(10.0.pow(REFERENCE_DB[0] / 10.0) + 10.0.pow(REFERENCE_DB[1] / 10.0))
             ).toFloat()

@@ -1,10 +1,12 @@
 package com.orbiteq.app.dsp
 
 import androidx.compose.runtime.Immutable
+import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import java.util.Locale
 import kotlin.math.abs
@@ -108,10 +110,13 @@ object AutoProfileExplainer {
         }
 
         val auto = settings.autoProfileEnabled
+        // The readouts hold song and taste together; here each gets its own line.
+        val taste = settings.personalTaste.takeIf { auto && settings.autopilotTaste == AutopilotTaste.PERSONAL } ?: PersonalTaste()
+        addTasteItem(items, taste, isTurkish)
         addTiltItem(items, if (auto) telemetry.autoToneTiltDbPerOct else settings.toneTiltDbPerOct, isTurkish)
         addChangeItem(
             items = items,
-            valueDb = if (auto) telemetry.autoBassMacroDb else settings.bassMacroDb,
+            valueDb = if (auto) telemetry.autoBassMacroDb - taste.bassDb else settings.bassMacroDb,
             trTitle = "Bas",
             enTitle = "Bass",
             trCut = "Bu kayıtta bas fazla, %s kısıldı.",
@@ -125,7 +130,7 @@ object AutoProfileExplainer {
         )
         addChangeItem(
             items = items,
-            valueDb = if (auto) telemetry.autoVocalClarityDb else settings.vocalClarityDb,
+            valueDb = if (auto) telemetry.autoVocalClarityDb - taste.vocalDb else settings.vocalClarityDb,
             trTitle = "Vokal",
             enTitle = "Vocals",
             trCut = "Bu kayıtta orta sesler baskın, %s kısıldı.",
@@ -139,7 +144,7 @@ object AutoProfileExplainer {
         )
         addChangeItem(
             items = items,
-            valueDb = if (auto) telemetry.autoAirMacroDb else settings.airMacroDb,
+            valueDb = if (auto) telemetry.autoAirMacroDb - taste.trebleDb else settings.airMacroDb,
             trTitle = "Tiz",
             enTitle = "Treble",
             trCut = "Bu kayıtta tiz sert, %s kısıldı.",
@@ -296,6 +301,26 @@ object AutoProfileExplainer {
         } else {
             val dir = if (tilt < 0f) "warmer" else "brighter"
             SoundExplanationItem("Tone tilt", "Overall sound leans $dir ($enFormatted).", enFormatted)
+        }
+    }
+
+    private fun addTasteItem(items: MutableList<SoundExplanationItem>, taste: PersonalTaste, isTurkish: Boolean) {
+        if (taste == PersonalTaste()) return
+        fun db(v: Float) = formatDb(v, isTurkish, signed = true)
+        items += if (isTurkish) {
+            SoundExplanationItem(
+                title = "Sizin dengeniz",
+                detail = "Her şarkıya eklenir: bas ${db(taste.bassDb)}, vokal ${db(taste.vocalDb)}, tiz ${db(taste.trebleDb)}.",
+                badge = "Bana göre",
+                tone = ExplanationTone.POSITIVE,
+            )
+        } else {
+            SoundExplanationItem(
+                title = "Your balance",
+                detail = "Added to every song: bass ${db(taste.bassDb)}, vocals ${db(taste.vocalDb)}, treble ${db(taste.trebleDb)}.",
+                badge = "Mine",
+                tone = ExplanationTone.POSITIVE,
+            )
         }
     }
 

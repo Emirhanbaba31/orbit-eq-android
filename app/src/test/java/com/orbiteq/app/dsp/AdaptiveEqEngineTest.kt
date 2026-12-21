@@ -1216,33 +1216,17 @@ class AdaptiveEqEngineTest {
     }
 
     @Test
-    fun computePerceivedNetGainDbAndEqEngineFrameEqualityContracts() {
-        val weights = AdaptiveEqEngine.PERCEPTUAL_LOUDNESS_WEIGHTS_31
-        assertEquals(31, weights.size)
-        assertEquals(1.0f, weights.sum(), 1e-5f)
-        assertTrue(weights.all { it.isFinite() && it > 0f })
-        val minMidbandWeight = (14..23).minOf { weights[it] }
-        val maxOutsideMidband = ((0..13) + (24..30)).maxOf { weights[it] }
-        assertTrue(
-            "Every 500 Hz - 4 kHz weight ($minMidbandWeight) should exceed outside weights ($maxOutsideMidband)",
-            minMidbandWeight > maxOutsideMidband,
-        )
-        assertTrue(weights[0] < weights[7])
-        assertTrue(weights[30] < weights[26])
-
+    fun netLoudnessAndEqEngineFrameEqualityContracts() {
         val engine = AdaptiveEqEngine()
-        assertEquals(0f, engine.computePerceivedNetGainDb(FloatArray(31) { 3.0f }, -3.0f), 0.001f)
-        assertEquals(1.5f, engine.computePerceivedNetGainDb(FloatArray(31) { 4.0f }, -2.5f), 0.001f)
+        assertEquals(0f, engine.netLoudnessDb(FloatArray(10) { 3.0f }, -3.0f), 0.001f)
+        assertEquals(1.5f, engine.netLoudnessDb(FloatArray(10) { 4.0f }, -2.5f), 0.001f)
+        assertTrue(engine.netLoudnessDb(FloatArray(10) { Float.NaN }, Float.NaN).isFinite())
 
-        val subBassOnly = FloatArray(31) { idx -> if (idx < 5) 10.0f else 0f }
-        val midbandOnly = FloatArray(31) { idx -> if (idx in 14..23) 10.0f else 0f }
-        val topEndOnly = FloatArray(31) { idx -> if (idx >= 27) 10.0f else 0f }
-        val subScore = engine.computePerceivedNetGainDb(subBassOnly, 0f)
-        val midScore = engine.computePerceivedNetGainDb(midbandOnly, 0f)
-        val topScore = engine.computePerceivedNetGainDb(topEndOnly, 0f)
-        assertTrue("Midband ($midScore) must carry higher perceptual weight than sub-bass ($subScore)", midScore > subScore * 3f)
-        assertTrue("Midband ($midScore) must carry higher perceptual weight than 10-20 kHz extremes ($topScore)", midScore > topScore * 3f)
-        assertTrue(engine.computePerceivedNetGainDb(FloatArray(31) { Float.NaN }, Float.NaN).isFinite())
+        fun boost(vararg bands: Int) = engine.netLoudnessDb(FloatArray(10) { if (it in bands) 5f else 0f }, 0f)
+        val bass = boost(0, 1, 2)
+        println("5 dB more: bass %.1f, mids %.1f, 16 kHz %.1f, 31 Hz %.1f".format(bass, boost(4, 5, 6), boost(9), boost(0)))
+        assertTrue("5 dB of bass make modern music clearly louder: $bass", bass in 2f..3.5f)
+        assertTrue("16 kHz and 31 Hz hardly matter", boost(9) < 0.2f && boost(0) < 0.4f)
 
         val frameA = EqEngineFrame(
             preEqDb = FloatArray(10),
@@ -1321,8 +1305,8 @@ class AdaptiveEqEngineTest {
         assertEquals(0f, manualMatchedBypass.leftBalanceTrimDb, 0.0001f)
         assertEquals(0f, manualMatchedBypass.rightBalanceTrimDb, 0.0001f)
         assertTrue(
-            "Matched bypass gain (${manualMatchedBypass.bypassMatchGainDb}) must be strictly in [-9.0, -0.05)",
-            manualMatchedBypass.bypassMatchGainDb in -9.0f..-0.05f,
+            "Matched bypass gain (${manualMatchedBypass.bypassMatchGainDb}) must be strictly in [-14.0, -0.05)",
+            manualMatchedBypass.bypassMatchGainDb in -14.0f..-0.05f,
         )
         assertEquals(manualMatchedBypass.bypassMatchGainDb, manualMatchedBypass.inputGainDb, 0.0001f)
 
@@ -1483,8 +1467,8 @@ class AdaptiveEqEngineTest {
             loudnessMatchedBypass = true,
             isAutoBypassed = false,
         )
-        assertEquals(-9.0f, clampedBypass.bypassMatchGainDb, 0.0001f)
-        assertEquals(-9.0f, clampedBypass.inputGainDb, 0.0001f)
+        assertEquals(-14.0f, clampedBypass.bypassMatchGainDb, 0.0001f)
+        assertEquals(-14.0f, clampedBypass.inputGainDb, 0.0001f)
     }
 
     @Test

@@ -46,21 +46,18 @@ object PleasureProfiles {
     private val ECLIPSE_REF_SHIFT = floatArrayOf(0.02f, 0.02f, 0.01f, 0f, 0f, 0f, -0.02f, -0.03f, -0.02f, -0.02f)
     private val COMMS_REF_SHIFT = floatArrayOf(-0.03f, -0.02f, 0f, 0.02f, 0.03f, 0.04f, 0.02f, 0f, -0.02f, -0.02f)
 
-    private val Q30_CLEAN_BASE_CURVE = floatArrayOf(-1.5f, -3.5f, -4.5f, -3.0f, -0.5f, 0.5f, 2.0f, 2.5f, -1.5f, 0.5f)
-    private val Q30_SAFE_STACK_CURVE = floatArrayOf(-1.0f, -2.0f, -2.5f, -1.5f, 0.0f, 0.5f, 1.0f, 1.0f, -1.0f, 0.0f)
-    private val FLAT_GENERIC_CURVE = FloatArray(10)
-    private val PHONE_SPEAKER_SAFE_CURVE = floatArrayOf(-6.0f, -4.0f, -1.5f, 0.0f, 0.5f, 1.0f, 1.0f, 0.5f, 0.0f, -1.0f)
-
-    // Calibrated 31-band curves preserving Q30 sub-bass extension while taming 80-250 Hz bloom and 6.3-8 kHz glare.
+    // Median of three published measurements with noise cancelling on; the same curve as in AutoEqCatalog.
     private val Q30_CLEAN_BASE_31_CURVE = floatArrayOf(
-        0.0f, -0.3f, -0.8f, -1.6f, -2.5f, -3.5f, -4.4f, -5.0f, -5.2f, -4.7f,
-        -3.9f, -3.0f, -1.8f, -0.9f, -0.3f, 0.1f, 0.4f, 0.6f, 0.9f, 1.5f,
-        2.4f, 3.2f, 3.5f, 2.6f, 0.6f, -2.2f, -2.8f, -0.8f, 0.8f, 1.0f, 0.4f,
+        -6.7f, -5.3f, -4.7f, -5.7f, -6.9f, -7.0f, -6.8f, -7.3f, -7.2f, -5.5f,
+        -2.6f, -0.9f, -0.8f, -1.6f, -3.6f, 0.7f, 2.0f, 2.0f, 1.9f, 1.7f,
+        -0.4f, -2.0f, 2.7f, 3.6f, 1.6f, 0.9f, -0.6f, -3.1f, -3.0f, -2.2f, -2.5f,
     )
+
+    // Half of it, for listeners who also have an EQ running in the Soundcore app.
     private val Q30_SAFE_STACK_31_CURVE = floatArrayOf(
-        -0.6f, -0.8f, -1.0f, -1.3f, -1.7f, -2.0f, -2.3f, -2.5f, -2.6f, -2.3f,
-        -1.9f, -1.5f, -0.9f, -0.4f, 0.0f, 0.2f, 0.3f, 0.5f, 0.7f, 0.9f,
-        1.0f, 1.3f, 1.4f, 1.0f, 0.2f, -0.8f, -1.1f, -0.4f, 0.0f, 0.0f, -0.2f,
+        -3.4f, -2.6f, -2.4f, -2.8f, -3.4f, -3.5f, -3.4f, -3.6f, -3.6f, -2.8f,
+        -1.3f, -0.4f, -0.4f, -0.8f, -1.8f, 0.4f, 1.0f, 1.0f, 1.0f, 0.8f,
+        -0.2f, -1.0f, 1.4f, 1.8f, 0.8f, 0.4f, -0.3f, -1.6f, -1.5f, -1.1f, -1.2f,
     )
     private val FLAT_GENERIC_31_CURVE = FloatArray(31)
     private val PHONE_SPEAKER_SAFE_31_CURVE = floatArrayOf(
@@ -132,13 +129,6 @@ object PleasureProfiles {
         0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 0.0f, 0.0f, -0.2f, -0.4f, -0.7f, -1.0f, -1.2f, -1.4f, -1.5f, -1.5f,
     )
-
-    fun compensationCurveFor(profile: HeadphoneProfile): FloatArray = when (profile) {
-        HeadphoneProfile.Q30_CLEAN_BASE -> Q30_CLEAN_BASE_CURVE.copyOf()
-        HeadphoneProfile.Q30_SAFE_STACK -> Q30_SAFE_STACK_CURVE.copyOf()
-        HeadphoneProfile.FLAT_GENERIC -> FLAT_GENERIC_CURVE.copyOf()
-        HeadphoneProfile.PHONE_SPEAKER_SAFE -> PHONE_SPEAKER_SAFE_CURVE.copyOf()
-    }
 
     fun compensationCurve31For(profile: HeadphoneProfile): FloatArray {
         val raw = when (profile) {

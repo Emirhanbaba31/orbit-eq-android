@@ -48,10 +48,12 @@ import com.orbiteq.app.model.LiveAudioTelemetry
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.TasteProbe
 import com.orbiteq.app.model.UserParametricBand
 import com.orbiteq.app.service.AudioRouteResolver
 import com.orbiteq.app.service.OrbitAudioService
@@ -288,6 +290,20 @@ class OrbitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutopilotTaste(taste: AutopilotTaste) {
         OrbitEngineRepository.setAutopilotTaste(taste)
+    }
+
+    fun setPersonalTaste(taste: PersonalTaste) {
+        OrbitEngineRepository.setPersonalTaste(taste)
+    }
+
+    /** Our sound has to be on to compare two versions of it, and the picture must not tell them apart. */
+    fun setTasteProbe(probe: TasteProbe?) {
+        OrbitEngineRepository.setTasteProbe(probe)
+        if (probe != null) setBlindAbBypass(false) else clearBlindAbBypass()
+    }
+
+    fun setSongDynamicsEnabled(enabled: Boolean) {
+        OrbitEngineRepository.setSongDynamicsEnabled(enabled)
     }
 
     fun setBtCodecMode(mode: BluetoothCodecMode) {

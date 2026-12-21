@@ -32,6 +32,7 @@ import com.orbiteq.app.data.OrbitEngineRepository
 import com.orbiteq.app.dsp.AdaptiveEqEngine
 import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.dsp.AutoProfileReason
+import com.orbiteq.app.dsp.WaveformFft
 import com.orbiteq.app.model.ConnectedOutputDevice
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.DspBackend
@@ -44,6 +45,7 @@ import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitUiState
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.TasteProbe
 import com.orbiteq.app.model.TrackAcousticSignature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +62,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
@@ -68,6 +71,7 @@ class OrbitAudioService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dspController = DspEffectController()
     private val visualizerController = VisualizerController()
+    private val waveformFft = WaveformFft()
     private val adaptiveEngine = AdaptiveEqEngine()
     private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
     private val routeReattachPending = AtomicBoolean(false)
@@ -88,6 +92,7 @@ class OrbitAudioService : Service() {
         val artist: String,
         val connectedDevice: ConnectedOutputDevice,
         val bypassOverride: EphemeralBypassOverride?,
+        val tasteProbe: TasteProbe?,
     )
 
     private var dspLoopJob: Job? = null
@@ -105,6 +110,12 @@ class OrbitAudioService : Service() {
 
     @Volatile
     private var currentVolumeRatio: Float = 1.0f
+
+    /** The same in dB below the maximum, NaN if the phone does not say. */
+    @Volatile
+    private var currentVolumeDb: Float = Float.NaN
+    private var volumeDbKey: Pair<Int, Int>? = null
+    private val volumeLock = Any()
 
     @Volatile
     private var isForegroundPromoted: Boolean = false
@@ -148,7 +159,8 @@ class OrbitAudioService : Service() {
             combine(
                 OrbitEngineRepository.uiState,
                 OrbitEngineRepository.bypassOverride,
-            ) { state, override ->
+                OrbitEngineRepository.tasteProbe,
+            ) { state, override, tasteProbe ->
                 ObservedServiceState(
                     settings = state.settings,
                     activeMode = state.activeMode,
@@ -160,6 +172,7 @@ class OrbitAudioService : Service() {
                     artist = state.nowPlaying.artist,
                     connectedDevice = state.connectedDevice,
                     bypassOverride = override,
+                    tasteProbe = tasteProbe,
                 )
             }
                 .distinctUntilChanged()
@@ -383,7 +396,8 @@ class OrbitAudioService : Service() {
             var lastVisualizerSessionId: Int? = null
             var lastBackendAttachAttemptMs = 0L
             var lastVisualizerAttachAttemptMs = 0L
-            var lastPersistedAcousticTrackKey: String? = null
+            var persistedSongKey: String? = null
+            var persistedSongStage = 0
             val loopStartedAtMs = SystemClock.elapsedRealtime()
 
             try {
@@ -540,11 +554,15 @@ class OrbitAudioService : Service() {
 
                         val canCaptureFft = currentTier == FgsTier.TIER1_LIVE_FFT &&
                             visualizerController.isRunning
-                        val fftBytes = if (canCaptureFft) {
-                            visualizerController.captureFft()
+                        val capture = if (canCaptureFft) visualizerController.captureWaveform(loopStartMs) else null
+                        val fftBytes = capture?.let { waveformFft.bytes(it.pcm) }
+                        val musicLevelDb = if (capture != null && (state.settings.autoProfileEnabled || isUiVisible)) {
+                            visualizerController.captureLoudnessDb()
                         } else {
-                            null
+                            Float.NaN
                         }
+                        val songKey = trackKey?.let { "$it|${state.nowPlaying.artist.trim().lowercase(Locale.ROOT)}" }
+                        val tasteProbe = OrbitEngineRepository.tasteProbe.value
                         val fftCaptureAvailable = currentTier == FgsTier.TIER1_LIVE_FFT &&
                             visualizerController.isRunning
                         val lossyBtGuard = AudioRouteResolver.isLossyBluetoothGuardActive(
@@ -557,8 +575,8 @@ class OrbitAudioService : Service() {
                             detectedCodec = state.connectedDevice.detectedCodec,
                             codecMode = state.settings.btCodecMode,
                         )
-                        val cachedTrackSignature = if (state.settings.autoProfileEnabled && trackKey != null) {
-                            OrbitEngineRepository.getTrackAcousticSignature(trackKey)
+                        val cachedTrackSignature = if (state.settings.autoProfileEnabled && songKey != null) {
+                            OrbitEngineRepository.getTrackAcousticSignature(songKey)
                         } else {
                             null
                         }
@@ -584,7 +602,7 @@ class OrbitAudioService : Service() {
                             subsonicFilterEnabled = state.settings.subsonicFilterEnabled,
                             trueHeadroomMode = state.settings.trueHeadroomMode,
                             channelBalance = state.settings.channelBalance,
-                            trackKey = trackKey,
+                            trackKey = songKey,
                             toneTiltDbPerOct = state.settings.toneTiltDbPerOct,
                             deEsserMode = state.settings.deEsserMode,
                             loudnessMatchedBypass = effectiveLoudnessMatch,
@@ -602,29 +620,35 @@ class OrbitAudioService : Service() {
                             earCalibrationEnabled = state.settings.earCalibrationEnabled,
                             earCalibrationGains31Db = state.settings.earCalibrationGains31Db,
                             lossyBluetoothGuard = lossyBtGuard,
-                            waveform = if (state.settings.autoProfileEnabled && fftBytes != null) {
-                                visualizerController.captureWaveform()
-                            } else {
-                                null
-                            },
+                            waveform = capture?.pcm,
+                            waveformAsPlayed = capture?.asPlayed == true,
+                            // Not an app rule: it only applies until the song is recognised, so its curve would
+                            // come and go at the start of every song.
                             autopilotKeepsMode = state.modeSource == ModeResolutionSource.MANUAL_OVERRIDE ||
-                                state.modeSource == ModeResolutionSource.PINNED_TRACK ||
-                                state.modeSource == ModeResolutionSource.APP_RULE,
+                                state.modeSource == ModeResolutionSource.PINNED_TRACK,
+                            // A phone speaker has no bass to give; the taste was found on headphones.
+                            personalTaste = state.settings.personalTaste.takeIf { !state.connectedDevice.isSpeaker },
+                            tasteProbe = tasteProbe,
+                            volumeDb = currentVolumeDb,
+                            musicLevelDb = musicLevelDb,
+                            songDynamicsEnabled = state.settings.songDynamicsEnabled,
                         )
 
                         val autoDecision = frame.autoProfileDecision
                         if (state.settings.autoProfileEnabled) {
                             OrbitEngineRepository.updateAutoDetectedMode(autoDecision?.lockedMode)
                             val locked = autoDecision?.lockedMode
-                            if (trackKey != null &&
+                            val songStage = adaptiveEngine.songMemoryStage
+                            if (songKey != null &&
                                 locked != null &&
                                 autoDecision.readyToPersist &&
-                                trackKey != lastPersistedAcousticTrackKey
+                                (songKey != persistedSongKey || songStage > persistedSongStage)
                             ) {
-                                lastPersistedAcousticTrackKey = trackKey
+                                persistedSongKey = songKey
+                                persistedSongStage = songStage
                                 OrbitEngineRepository.saveTrackAcousticSignature(
                                     TrackAcousticSignature(
-                                        trackKey = trackKey,
+                                        trackKey = songKey,
                                         lockedMode = locked,
                                         reason = autoDecision.reason,
                                         toneTiltDbPerOct = autoDecision.autoToneTiltDbPerOct,
@@ -634,6 +658,8 @@ class OrbitAudioService : Service() {
                                         deEsserMode = autoDecision.autoDeEsserMode,
                                         mbcMode = autoDecision.autoMbcMode,
                                         updatedAtMs = nowEpochMs,
+                                        spectrumMemory = adaptiveEngine.songMemory()
+                                            ?: cachedTrackSignature?.spectrumMemory.orEmpty(),
                                     ),
                                 )
                             }
@@ -678,6 +704,11 @@ class OrbitAudioService : Service() {
                             val activeCompensationName = state.activeCustomHeadphoneProfile?.name
                                 ?: state.activeHeadphoneProfile.name
 
+                            // The picture must not give away which side of the taste test is playing.
+                            val held = OrbitEngineRepository.telemetry.value.takeIf { tasteProbe != null }
+                            val liveCurve31 = held?.liveEqCurve31Db
+                                ?: if (effectiveBypass) ZERO_EQ_31 else frame.totalEq31Db.toList()
+
                             OrbitEngineRepository.updateTelemetry(
                                 LiveAudioTelemetry(
                                     engineStatus = frame.engineStatus,
@@ -685,7 +716,7 @@ class OrbitAudioService : Service() {
                                     activeSessionId = dspController.currentSessionId,
                                     sampleRateHz = visualizerController.sampleRateHz,
                                     spectrumBins36 = spectrumBins,
-                                    liveEqCurveDb = frame.totalEqDb.toList(),
+                                    liveEqCurveDb = held?.liveEqCurveDb ?: frame.totalEqDb.toList(),
                                     adaptiveDeltaDb = frame.adaptiveDeltaDb.toList(),
                                     preampAttenuationDb = frame.inputGainDb,
                                     loudnessBoostDb = frame.loudnessBoostDb,
@@ -693,7 +724,7 @@ class OrbitAudioService : Service() {
                                     dominantSpectralTag = frame.spectralTag,
                                     preEqBandCount = dspController.currentPreEqBandCount,
                                     activeCompensationName = activeCompensationName,
-                                    liveEqCurve31Db = if (effectiveBypass) ZERO_EQ_31 else frame.totalEq31Db.toList(),
+                                    liveEqCurve31Db = liveCurve31,
                                     bypassMatchGainDb = frame.bypassMatchGainDb,
                                     mbcBandCount = dspController.currentMbcBandCount,
                                     bluetoothProtected = state.connectedDevice.isBluetooth,
@@ -702,9 +733,9 @@ class OrbitAudioService : Service() {
                                     autoProfileConfidence = autoDecision?.confidencePercent ?: 0,
                                     autoProfileReason = autoDecision?.reason ?: AutoProfileReason.ANALYZING,
                                     autoToneTiltDbPerOct = autoDecision?.autoToneTiltDbPerOct ?: 0f,
-                                    autoVocalClarityDb = autoDecision?.autoVocalClarityDb ?: 0f,
-                                    autoBassMacroDb = autoDecision?.autoBassMacroDb ?: 0f,
-                                    autoAirMacroDb = autoDecision?.autoAirMacroDb ?: 0f,
+                                    autoVocalClarityDb = held?.autoVocalClarityDb ?: autoDecision?.autoVocalClarityDb ?: 0f,
+                                    autoBassMacroDb = held?.autoBassMacroDb ?: autoDecision?.autoBassMacroDb ?: 0f,
+                                    autoAirMacroDb = held?.autoAirMacroDb ?: autoDecision?.autoAirMacroDb ?: 0f,
                                     autoDeEsserMode = autoDecision?.autoDeEsserMode ?: state.settings.deEsserMode,
                                     autoMbcMode = autoDecision?.autoMbcMode ?: state.settings.mbcMode,
                                     autoLowEnergyRatio = autoDecision?.lowEnergyRatio ?: 0.33f,
@@ -715,7 +746,7 @@ class OrbitAudioService : Service() {
                                     btCodecTrebleGuardActive = lossyBtGuard,
                                     dspControlLost = dspController.isControlLost,
                                     profileOnlyTier = currentTier == FgsTier.TIER2_PROFILE_ONLY,
-                                    loudnessDb = if (isUiVisible && isLiveFftActive) visualizerController.captureLoudnessDb() else Float.NaN,
+                                    loudnessDb = if (isUiVisible && isLiveFftActive) musicLevelDb else Float.NaN,
                                 ),
                             )
 
@@ -724,7 +755,7 @@ class OrbitAudioService : Service() {
                                 state = state,
                                 bypassOverride = override,
                                 status = frame.engineStatus,
-                                curve31Db = if (effectiveBypass) ZERO_EQ_31 else frame.totalEq31Db.toList(),
+                                curve31Db = liveCurve31,
                             )
                         }
                     }
@@ -960,11 +991,30 @@ class OrbitAudioService : Service() {
         }
     }
 
-    private fun refreshMusicVolumeRatio() {
+    private fun volumeDbBelowMax(index: Int, maxIndex: Int, deviceType: Int): Float = try {
+        fun db(i: Int) = audioManager.getStreamVolumeDb(AudioManager.STREAM_MUSIC, i, deviceType)
+        (db(index) - db(maxIndex)).let { if (it.isNaN()) it else it.coerceIn(-100f, 0f) }
+    } catch (_: RuntimeException) {
+        Float.NaN
+    }
+
+    /** Called by the audio loop and by the volume broadcast. */
+    private fun refreshMusicVolumeRatio() = synchronized(volumeLock) {
         try {
             val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVolume)
             currentVolumeRatio = (current.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+            val device = OrbitEngineRepository.uiState.value.connectedDevice
+            val deviceType = when {
+                device.isBluetooth -> AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                device.isSpeaker -> AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                else -> AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+            }
+            val key = current to deviceType
+            if (key != volumeDbKey) {
+                currentVolumeDb = volumeDbBelowMax(current, maxVolume, deviceType)
+                volumeDbKey = key
+            }
         } catch (_: RuntimeException) {
         }
     }

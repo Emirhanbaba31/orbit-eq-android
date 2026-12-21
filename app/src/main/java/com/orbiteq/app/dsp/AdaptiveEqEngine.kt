@@ -5,11 +5,14 @@ import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.EngineStatus
 import com.orbiteq.app.model.HeadphoneProfile
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
+import com.orbiteq.app.model.TasteProbe
 import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.UserParametricBand
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -79,11 +82,20 @@ class AdaptiveEqEngine {
     private val smoothedDisplay = FloatArray(DISPLAY_BIN_COUNT)
     private val profileClassifier = RealTimeProfileClassifier()
     private val balancer = SpectralBalancer()
+    private val songDynamics = SongDynamics()
     private var balance: BalanceDecision? = null
     private var lastTrackKey: String? = null
     private var silentSinceMs: Long? = null
     private var inProfileFallback: Boolean = false
     private var lastActiveBypassMatchGainDb: Float = 0f
+    /** What our EQ and preamp do to the loudness of the music; held during a taste test, so both sides get the same. */
+    private var listeningLossDb: Float = 0f
+
+    /** How much of the current song the autopilot has heard; see [SpectralBalancer.memoryStage]. */
+    val songMemoryStage: Int get() = balancer.memoryStage
+
+    /** Average spectrum of the current song once it is worth storing. */
+    fun songMemory(): List<Float>? = balancer.memory()
 
     fun processFrame(
         fftBytes: ByteArray?,
@@ -124,10 +136,20 @@ class AdaptiveEqEngine {
         earCalibrationEnabled: Boolean = false,
         earCalibrationGains31Db: List<Float> = emptyList(),
         lossyBluetoothGuard: Boolean = false,
-        /** Visualizer waveform; finer than its 8-bit FFT. Drives the autopilot's tonal balance. */
+        /** Visualizer waveform. Drives the autopilot's tonal balance. */
         waveform: ByteArray? = null,
-        /** The user, a rule or a pinned track chose [mode], so autopilot only balances on top of it. */
+        /** [waveform] kept the level of the music instead of being scaled up. */
+        waveformAsPlayed: Boolean = false,
+        /** The user or a pinned track chose [mode], so autopilot only balances on top of it. */
         autopilotKeepsMode: Boolean = false,
+        personalTaste: PersonalTaste? = null,
+        /** A running taste test; replaces the listener's taste. */
+        tasteProbe: TasteProbe? = null,
+        /** Position of the volume control in dB below its maximum, NaN if unknown. */
+        volumeDb: Float = Float.NaN,
+        /** Loudness of the music in dBFS before our processing, NaN if unknown. */
+        musicLevelDb: Float = Float.NaN,
+        songDynamicsEnabled: Boolean = false,
     ): EqEngineFrame {
         if (!powerEnabled) {
             reset()
@@ -223,19 +245,34 @@ class AdaptiveEqEngine {
             null
         }
         if (detectedProfile != null && fftCaptureAvailable && waveform != null && hasActiveSignal) {
-            balance = balancer.observe(waveform, sampleRateHz, nowMs, trackKey)
+            balance = balancer.observe(
+                waveform = waveform,
+                sampleRateHz = sampleRateHz,
+                nowMs = nowMs,
+                trackKey = trackKey,
+                remembered = cachedTrackSignature?.takeIf { it.trackKey == trackKey }?.spectrumMemory.orEmpty(),
+                asPlayed = waveformAsPlayed,
+                levelDb = musicLevelDb,
+            )
         }
         val activeBalance = balance
         val taste = TasteCurve.of(autopilotTaste)
+        val listenerTaste = when {
+            !autoProfileEnabled -> null
+            tasteProbe != null -> tasteProbe.playing
+            autopilotTaste == AutopilotTaste.PERSONAL -> personalTaste
+            else -> null
+        }
+        val shownTaste = listenerTaste ?: PersonalTaste()
         val balanceStrength = (intensityScale / FULL_BALANCE_INTENSITY).coerceAtMost(1f)
         val autoProfileDecision = if (detectedProfile != null && activeBalance != null) {
             val correction = FloatArray(BAND_COUNT) { activeBalance.correctionDb[it] * balanceStrength }
             detectedProfile.copy(
                 confidencePercent = (activeBalance.confidence * 100f).toInt(),
                 autoToneTiltDbPerOct = taste.tiltDbPerOct,
-                autoVocalClarityDb = (correction[5] + correction[6]) / 2f + taste.vocalDb,
-                autoBassMacroDb = (correction[0] + correction[1]) / 2f + taste.bassDb,
-                autoAirMacroDb = (correction[8] + correction[9]) / 2f + taste.airDb,
+                autoVocalClarityDb = (correction[5] + correction[6]) / 2f + taste.vocalDb + shownTaste.vocalDb,
+                autoBassMacroDb = (correction[0] + correction[1]) / 2f + taste.bassDb + shownTaste.bassDb,
+                autoAirMacroDb = (correction[8] + correction[9]) / 2f + taste.airDb + shownTaste.trebleDb,
             )
         } else {
             detectedProfile
@@ -249,25 +286,26 @@ class AdaptiveEqEngine {
         } else {
             deEsserMode
         }
-        val effectiveToneTiltDbPerOct = if (autopilotActive) {
-            autoProfileDecision!!.autoToneTiltDbPerOct
-        } else {
-            toneTiltDbPerOct
+        // A personal taste stands in for the manual tone settings, also while live analysis is unavailable.
+        val effectiveToneTiltDbPerOct = when {
+            autopilotActive -> autoProfileDecision!!.autoToneTiltDbPerOct
+            listenerTaste != null -> 0f
+            else -> toneTiltDbPerOct
         }
-        val effectiveVocalClarityDb = if (autopilotActive) {
-            if (activeBalance != null) taste.vocalDb else autoProfileDecision!!.autoVocalClarityDb
-        } else {
-            vocalClarityDb
+        val effectiveVocalClarityDb = when {
+            autopilotActive -> if (activeBalance != null) taste.vocalDb else autoProfileDecision!!.autoVocalClarityDb
+            listenerTaste != null -> 0f
+            else -> vocalClarityDb
         }
-        val effectiveBassMacroDb = if (autopilotActive) {
-            if (activeBalance != null) taste.bassDb else autoProfileDecision!!.autoBassMacroDb
-        } else {
-            bassMacroDb
+        val effectiveBassMacroDb = when {
+            autopilotActive -> if (activeBalance != null) taste.bassDb else autoProfileDecision!!.autoBassMacroDb
+            listenerTaste != null -> 0f
+            else -> bassMacroDb
         }
-        val effectiveAirMacroDb = if (autopilotActive) {
-            if (activeBalance != null) taste.airDb else autoProfileDecision!!.autoAirMacroDb
-        } else {
-            airMacroDb
+        val effectiveAirMacroDb = when {
+            autopilotActive -> if (activeBalance != null) taste.airDb else autoProfileDecision!!.autoAirMacroDb
+            listenerTaste != null -> 0f
+            else -> airMacroDb
         }
 
         val balancing = autopilotActive && activeBalance != null
@@ -290,6 +328,7 @@ class AdaptiveEqEngine {
         }
 
         val preEq31Db = buildPreEq31Db(
+            tasteCurve31 = listenerTaste?.let(TasteCurves::curve31),
             headphoneProfile = headphoneProfile,
             customHeadphoneProfile = customHeadphoneProfile,
             manualTrimsDb = manualTrimsDb,
@@ -314,10 +353,17 @@ class AdaptiveEqEngine {
         } else {
             0f
         }
-        val loudnessBoostDb = MAX_LOW_LOUDNESS_DB * loudnessScale
+        val loudness10Db = if (volumeDb.isFinite()) {
+            // Our own preamp makes the music quieter too.
+            val listeningDb = volumeDb + listeningLossDb.coerceAtMost(0f)
+            if (dynamicLoudness) PleasureProfiles.sample31To10(LoudnessContour.curve31(listeningDb)) else FloatArray(BAND_COUNT)
+        } else {
+            FloatArray(BAND_COUNT) { LOUDNESS_WEIGHTS[it] * loudnessScale }
+        }
+        val loudnessBoostDb = loudness10Db.max()
 
         // A detected character only names the music. Adding its curve would exaggerate what the track already has.
-        val modeTarget = if (balancing && !autopilotKeepsMode) {
+        val modeTarget = if ((autopilotActive || listenerTaste != null) && !autopilotKeepsMode) {
             FloatArray(BAND_COUNT)
         } else {
             PleasureProfiles.targetCurveFor(mode)
@@ -329,7 +375,7 @@ class AdaptiveEqEngine {
                 smoothedDelta[i] +
                 safeBass * BASS_MACRO_WEIGHTS[i] +
                 safeAir * AIR_MACRO_WEIGHTS[i] +
-                LOUDNESS_WEIGHTS[i] * loudnessScale
+                loudness10Db[i]
             // AAC / SBC Bluetooth encoder pre-echo guard: cap extreme 16 kHz post-EQ boost
             if (lossyBluetoothGuard && i == 9 && preEqDb[i] + rawPost > LOSSY_BT_16KHZ_CEILING_DB) {
                 rawPost = (LOSSY_BT_16KHZ_CEILING_DB - preEqDb[i]).coerceAtMost(rawPost)
@@ -340,38 +386,20 @@ class AdaptiveEqEngine {
         val postEq31Db = PleasureProfiles.interpolate10To31(postEqDb)
         if (lossyBluetoothGuard) {
             // Smoothly protect 12.5 kHz, 16 kHz, 20 kHz against lossy AAC/SBC treble aliasing & sibilance shatter
-            val ceilings = arrayOf(
-                28 to LOSSY_BT_12K5_CEILING_DB,
-                29 to LOSSY_BT_16KHZ_CEILING_DB,
-                30 to LOSSY_BT_20KHZ_CEILING_DB,
-            )
-            for ((idx, ceiling) in ceilings) {
+            for ((idx, ceiling) in LOSSY_BT_CEILINGS_DB) {
                 val combined = preEq31Db[idx] + postEq31Db[idx]
                 if (combined > ceiling) {
                     postEq31Db[idx] = (ceiling - preEq31Db[idx]).coerceIn(MIN_EQ_DB, MAX_EQ_DB)
                 }
             }
         }
-        var peakPositiveCascadeDb = 0f
         val totalEq31Db = FloatArray(PRE_EQ_31_BAND_COUNT) { i ->
-            val cascade31 = preEq31Db[i] + postEq31Db[i]
-            if (cascade31.isFinite() && cascade31 > peakPositiveCascadeDb) {
-                peakPositiveCascadeDb = cascade31
-            }
-            normalizeZero(sanitizeFinite(cascade31).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
+            normalizeZero(sanitizeFinite(preEq31Db[i] + postEq31Db[i]).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
         }
 
         val totalEqDb = FloatArray(BAND_COUNT) { i ->
-            val combined = preEqDb[i] + postEqDb[i]
-            if (combined.isFinite() && combined > peakPositiveCascadeDb) {
-                peakPositiveCascadeDb = combined
-            }
-            normalizeZero(sanitizeFinite(combined).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
+            normalizeZero(sanitizeFinite(preEqDb[i] + postEqDb[i]).coerceIn(MIN_EQ_DB, MAX_EQ_DB))
         }
-
-        // The whole curve is applied in one stage after the compressor, so only its highest point needs room.
-        val adjacentOverlapMarginDb = computeAdjacentOverlapMarginDb(totalEqDb)
-        val peakPositiveRequiredDb = peakPositiveCascadeDb + adjacentOverlapMarginDb
 
         val effectiveTrueHeadroom = trueHeadroomMode || safeDspMode || autopilotActive
         // Never allow planned overshoot: the platform limiter is RMS based and does not catch peaks.
@@ -381,27 +409,52 @@ class AdaptiveEqEngine {
         } else {
             PleasureProfiles.extraHeadroomDbFor(headphoneProfile)
         }
-        val peakGrowthMarginDb = when {
-            isBluetoothOutput && lossyBluetoothGuard -> PEAK_GROWTH_MARGIN_DB + BLUETOOTH_LOSSY_EXTRA_ISP_DB
-            isBluetoothOutput -> PEAK_GROWTH_MARGIN_DB
-            // Wired: filtering a loud master raises its peaks a little even when no band exceeds the preamp.
-            else -> peakPositiveRequiredDb.coerceAtMost(PEAK_GROWTH_MARGIN_DB)
-        }
         val safeModeMarginDb = if (safeDspMode) SAFE_DSP_EXTRA_HEADROOM_DB else 0f
         val clampedManualPreampDb = sanitizeFinite(manualPreampDb).coerceIn(MIN_MANUAL_PREAMP_DB, 0f)
-        val inputGainDb = normalizeZero(
-            sanitizeFinite(
-                -peakPositiveRequiredDb -
-                    truePeakReserveDb -
-                    extraHeadroomDb -
-                    peakGrowthMarginDb -
-                    safeModeMarginDb +
-                    clampedManualPreampDb,
-            ),
+        /** Preamp that leaves room for a curve. */
+        fun preampFor(curve31Db: FloatArray, curve10Db: FloatArray): Float {
+            // The whole curve is applied in one stage after the compressor, so only its highest point needs room.
+            val peakRequiredDb = maxOf(0f, curve31Db.max(), curve10Db.max()) + computeAdjacentOverlapMarginDb(curve10Db)
+            val peakGrowthMarginDb = when {
+                isBluetoothOutput && lossyBluetoothGuard -> PEAK_GROWTH_MARGIN_DB + BLUETOOTH_LOSSY_EXTRA_ISP_DB
+                isBluetoothOutput -> PEAK_GROWTH_MARGIN_DB
+                // Wired: filtering a loud master raises its peaks a little even when no band exceeds the preamp.
+                else -> peakRequiredDb.coerceAtMost(PEAK_GROWTH_MARGIN_DB)
+            }
+            return sanitizeFinite(
+                -peakRequiredDb - truePeakReserveDb - extraHeadroomDb - peakGrowthMarginDb - safeModeMarginDb + clampedManualPreampDb,
+            )
+        }
+        val preampDb = preampFor(totalEq31Db, totalEqDb)
+        val ownLoudnessDb = netLoudnessDb(totalEqDb, preampDb)
+        if (tasteProbe == null) listeningLossDb = ownLoudnessDb
+        // In a taste test the louder side would win, so it is turned down to the quieter one.
+        val probeTrimDb = if (tasteProbe != null && listenerTaste != null) {
+            val playing31 = TasteCurves.curve31(tasteProbe.playing)
+            val other31 = TasteCurves.curve31(tasteProbe.other)
+            val difference31 = FloatArray(PRE_EQ_31_BAND_COUNT) { other31[it] - playing31[it] }
+            val difference10 = PleasureProfiles.sample31To10(difference31)
+            val rival31 = FloatArray(PRE_EQ_31_BAND_COUNT) { (totalEq31Db[it] + difference31[it]).coerceIn(MIN_EQ_DB, MAX_EQ_DB) }
+            if (lossyBluetoothGuard) {
+                for ((idx, ceiling) in LOSSY_BT_CEILINGS_DB) rival31[idx] = rival31[idx].coerceAtMost(ceiling)
+            }
+            val rival10 = FloatArray(BAND_COUNT) { (totalEqDb[it] + difference10[it]).coerceIn(MIN_EQ_DB, MAX_EQ_DB) }
+            if (lossyBluetoothGuard) rival10[9] = rival10[9].coerceAtMost(LOSSY_BT_16KHZ_CEILING_DB)
+            (netLoudnessDb(rival10, preampFor(rival31, rival10)) - ownLoudnessDb).coerceAtMost(0f)
+        } else {
+            0f
+        }
+        val songGainDb = songDynamics.update(
+            levelDb = musicLevelDb,
+            nowMs = nowMs,
+            trackKey = trackKey,
+            volumeNowDb = volumeDb,
+            enabled = songDynamicsEnabled && autopilotActive && tasteProbe == null,
         )
+        val inputGainDb = normalizeZero(preampDb + probeTrimDb + sanitizeFinite(songGainDb))
 
         lastActiveBypassMatchGainDb = normalizeZero(
-            computePerceivedNetGainDb(totalEq31Db, inputGainDb)
+            (ownLoudnessDb + inputGainDb - preampDb)
                 .coerceIn(MIN_BYPASS_MATCH_GAIN_DB, 0.0f),
         )
 
@@ -429,28 +482,32 @@ class AdaptiveEqEngine {
     }
 
     /**
-     * Estimates perceived midband-weighted net gain in dB so loudness-matched bypass
-     * can attenuate bypass to match active EQ without letting sub-bass or 20 kHz extremes skew it.
+     * How much louder or quieter a curve with its preamp makes this song, by ITU-R BS.1770 band weighting.
+     * Without a measured spectrum it assumes a typical modern song.
      */
-    internal fun computePerceivedNetGainDb(
-        totalEq31Db: FloatArray,
-        inputGainDb: Float,
-    ): Float {
-        var weightedEqDb = 0f
-        for (i in 0 until PRE_EQ_31_BAND_COUNT) {
-            val eqDb = sanitizeFinite(totalEq31Db.getOrElse(i) { 0f })
-            weightedEqDb += eqDb * PERCEPTUAL_LOUDNESS_WEIGHTS_31[i]
+    internal fun netLoudnessDb(total10Db: FloatArray, inputGainDb: Float): Float {
+        val shape = balancer.bandShape?.takeIf { balance != null } ?: TYPICAL_BAND_SHAPE
+        var before = 0.0
+        var after = 0.0
+        // Slot 1 holds 31 and 62 Hz together; music has far more to hear at 62.
+        for (b in 1 until BAND_COUNT) {
+            val weighted = shape[b] * 10.0.pow(K_WEIGHT_DB[b] / 10.0)
+            val gain = sanitizeFinite(if (b == 1) 0.1f * total10Db[0] + 0.9f * total10Db[1] else total10Db[b])
+            before += weighted
+            after += weighted * 10.0.pow(gain / 10.0)
         }
-        return normalizeZero(sanitizeFinite(inputGainDb) + sanitizeFinite(weightedEqDb))
+        return normalizeZero(sanitizeFinite((10.0 * log10(after / before)).toFloat()) + sanitizeFinite(inputGainDb))
     }
 
     fun reset() {
+        songDynamics.reset()
         smoothedDelta.fill(0f)
         smoothedDisplay.fill(0f)
         lastTrackKey = null
         silentSinceMs = null
         inProfileFallback = false
         lastActiveBypassMatchGainDb = 0f
+        listeningLossDb = 0f
         profileClassifier.reset()
         balancer.reset()
         balance = null
@@ -483,6 +540,7 @@ class AdaptiveEqEngine {
     }
 
     private fun buildPreEq31Db(
+        tasteCurve31: FloatArray?,
         headphoneProfile: HeadphoneProfile,
         customHeadphoneProfile: CustomHeadphoneProfile?,
         manualTrimsDb: List<Float>,
@@ -545,7 +603,8 @@ class AdaptiveEqEngine {
             val earGain = if (hasEarCal) sanitizeFinite(earCalibrationGains31Db[i]).coerceIn(-4.5f, 4.5f) else 0f
             normalizeZero(
                 sanitizeFinite(
-                    baseCurve31[i] + trims31[i] + subsonic + tilt31[i] + vocal31[i] + night31[i] + peqGain + earGain,
+                    baseCurve31[i] + trims31[i] + subsonic + tilt31[i] + vocal31[i] + night31[i] + peqGain + earGain +
+                        (tasteCurve31?.get(i) ?: 0f),
                 ).coerceIn(MIN_EQ_DB, MAX_EQ_DB),
             )
         }
@@ -730,7 +789,6 @@ class AdaptiveEqEngine {
         private const val DRM_FALLBACK_DELAY_MS = 1500L
         private const val LOUDNESS_VOLUME_THRESHOLD = 0.70f
         private const val LOUDNESS_EXPONENT = 1.35f
-        private const val MAX_LOW_LOUDNESS_DB = 4.8f
         private const val TRUE_PEAK_RESERVE_DB = 1.0f
         private const val MAX_CUSTOM_EXTRA_HEADROOM_DB = 6f
         private const val PEAK_GROWTH_MARGIN_DB = 0.8f
@@ -738,6 +796,11 @@ class AdaptiveEqEngine {
         private const val LOSSY_BT_12K5_CEILING_DB = 2.0f
         private const val LOSSY_BT_16KHZ_CEILING_DB = 1.2f
         private const val LOSSY_BT_20KHZ_CEILING_DB = 0.5f
+        private val LOSSY_BT_CEILINGS_DB = arrayOf(
+            28 to LOSSY_BT_12K5_CEILING_DB,
+            29 to LOSSY_BT_16KHZ_CEILING_DB,
+            30 to LOSSY_BT_20KHZ_CEILING_DB,
+        )
         private const val SAFE_DSP_EXTRA_HEADROOM_DB = 1.0f
         private const val MIN_MANUAL_PREAMP_DB = -6.0f
         private const val ADJACENT_OVERLAP_THRESHOLD_DB = 2.0f
@@ -747,7 +810,7 @@ class AdaptiveEqEngine {
         private const val DEADBAND = 0.05f
         private const val MIN_EFFECTIVE_REF_NORM = 0.20f
         private const val MAX_EFFECTIVE_REF_NORM = 0.65f
-        private const val MIN_BYPASS_MATCH_GAIN_DB = -9.0f
+        private const val MIN_BYPASS_MATCH_GAIN_DB = -14.0f
         private const val BYPASS_MATCH_ACTIVATION_THRESHOLD_DB = -0.05f
         private const val DISPLAY_ATTACK_ALPHA = 0.50f
         private const val DISPLAY_RELEASE_ALPHA = 0.25f
@@ -759,14 +822,11 @@ class AdaptiveEqEngine {
         private val LOUDNESS_WEIGHTS = floatArrayOf(4.8f, 4.4f, 2.0f, 0.6f, 0.0f, 0.0f, 0.2f, 1.0f, 2.4f, 2.2f)
         private val PINK_REFERENCE_NORM = floatArrayOf(0.42f, 0.48f, 0.48f, 0.46f, 0.46f, 0.46f, 0.44f, 0.42f, 0.38f, 0.34f)
 
-        internal val PERCEPTUAL_LOUDNESS_WEIGHTS_31: FloatArray = run {
-            val raw = floatArrayOf(
-                0.10f, 0.14f, 0.19f, 0.25f, 0.32f, 0.40f, 0.47f, 0.54f, 0.65f, 0.76f,
-                0.86f, 0.96f, 1.05f, 1.14f, 1.25f, 1.31f, 1.37f, 1.42f, 1.45f, 1.47f,
-                1.47f, 1.45f, 1.40f, 1.33f, 1.18f, 1.03f, 0.88f, 0.72f, 0.57f, 0.43f, 0.31f,
-            )
-            val sum = raw.sum()
-            FloatArray(PRE_EQ_31_BAND_COUNT) { i -> raw[i] / sum }
+        /** ITU-R BS.1770 loudness weighting per octave band; the second value covers 31 and 62 Hz together. */
+        private val K_WEIGHT_DB = doubleArrayOf(-7.9, -3.0, -0.8, -0.2, 0.0, 0.7, 3.0, 3.9, 4.0, 4.0)
+
+        private val TYPICAL_BAND_SHAPE = DoubleArray(BAND_COUNT) { b ->
+            10.0.pow((if (b <= 1) SpectralBalancer.REF_LOW_COMBINED_DB else SpectralBalancer.REFERENCE_DB[b]) / 10.0)
         }
 
         private val EMPTY_SPECTRAL = SpectralFrame(
@@ -783,7 +843,8 @@ class AdaptiveEqEngine {
 private class TasteCurve(val tiltDbPerOct: Float, val bassDb: Float, val vocalDb: Float, val airDb: Float) {
     companion object {
         fun of(taste: AutopilotTaste): TasteCurve = when (taste) {
-            AutopilotTaste.REFERENCE -> TasteCurve(0f, 0f, 0f, 0f)
+            // The personal curve is added to the EQ directly.
+            AutopilotTaste.REFERENCE, AutopilotTaste.PERSONAL -> TasteCurve(0f, 0f, 0f, 0f)
             AutopilotTaste.WARM -> TasteCurve(-0.35f, 1.0f, 0f, -0.5f)
             AutopilotTaste.BRIGHT -> TasteCurve(0.25f, 0f, 1.0f, 1.0f)
             AutopilotTaste.BASS_CLEAN -> TasteCurve(0f, 3.0f, 0.5f, 0f)

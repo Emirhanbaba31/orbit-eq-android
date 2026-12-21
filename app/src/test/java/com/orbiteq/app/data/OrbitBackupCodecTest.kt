@@ -4,6 +4,7 @@ import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.dsp.ParametricFilterType
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
+import com.orbiteq.app.dsp.AutoEqCatalog
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomHeadphoneProfile
@@ -14,6 +15,7 @@ import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitThemeMode
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
@@ -414,6 +416,8 @@ class OrbitBackupCodecTest {
             nightModeEnabled = true,
             autoProfileEnabled = true,
             autopilotTaste = AutopilotTaste.WARM,
+            personalTaste = PersonalTaste(3f, 0.5f, -1.5f),
+            songDynamicsEnabled = false,
             btCodecMode = BluetoothCodecMode.AAC_SBC,
             userPeqEnabled = true,
             userParametricBands = listOf(
@@ -474,6 +478,12 @@ class OrbitBackupCodecTest {
 
         val merged = OrbitBackupCodec.mergeInto(OrbitSettings(), payload)
         assertEquals(AutopilotTaste.WARM, merged.autopilotTaste)
+        assertEquals(PersonalTaste(3f, 0.5f, -1.5f), merged.personalTaste)
+        assertFalse(merged.songDynamicsEnabled)
+        val older = payload.copy(personalTaste = null, songDynamicsEnabled = null)
+        val kept = OrbitBackupCodec.mergeInto(OrbitSettings(personalTaste = PersonalTaste(1f), songDynamicsEnabled = false), older)
+        assertEquals("a backup from before the taste test keeps the current taste", PersonalTaste(1f), kept.personalTaste)
+        assertFalse(kept.songDynamicsEnabled)
         assertEquals(BluetoothCodecMode.AAC_SBC, merged.btCodecMode)
         assertEquals(1, merged.userParametricBands.size)
         assertTrue(merged.earCalibrationEnabled)
@@ -607,7 +617,9 @@ class OrbitBackupCodecTest {
         assertFalse(merged.loudnessMatchedBypass)
         assertEquals(1, merged.customHeadphoneProfiles.size)
         assertEquals("catalog_soundcore_q30", merged.customHeadphoneProfiles[0].id)
-        assertEquals("Soundcore Life Q30 (ANC On · Oratory1990)", merged.customHeadphoneProfiles[0].name)
-        assertEquals(-2.0f, merged.customHeadphoneProfiles[0].gains31Db[0], 0.0001f)
+        // Whatever an older version stored under a catalog id, the measured curve is used.
+        val measured = AutoEqCatalog.entries.first { it.catalogId == "catalog_soundcore_q30" }
+        assertEquals(measured.name, merged.customHeadphoneProfiles[0].name)
+        assertEquals(measured.gains31Db, merged.customHeadphoneProfiles[0].gains31Db)
     }
 }

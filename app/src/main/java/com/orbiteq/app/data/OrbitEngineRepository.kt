@@ -23,10 +23,12 @@ import com.orbiteq.app.model.NowPlayingInfo
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitThemeMode
 import com.orbiteq.app.model.OrbitUiState
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
+import com.orbiteq.app.model.TasteProbe
 import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.TrackActivityEntry
 import com.orbiteq.app.model.UserParametricBand
@@ -122,6 +124,9 @@ object OrbitEngineRepository {
     private val _bypassOverride = MutableStateFlow<EphemeralBypassOverride?>(null)
     val bypassOverride: StateFlow<EphemeralBypassOverride?> = _bypassOverride.asStateFlow()
 
+    private val _tasteProbe = MutableStateFlow<TasteProbe?>(null)
+    val tasteProbe: StateFlow<TasteProbe?> = _tasteProbe.asStateFlow()
+
     private val _nowPlayingArtwork = MutableStateFlow<Bitmap?>(null)
     val nowPlayingArtwork: StateFlow<Bitmap?> = _nowPlayingArtwork.asStateFlow()
 
@@ -204,6 +209,7 @@ object OrbitEngineRepository {
             lastSpectralTrackKey = null
             bypassOverrides.clear()
             _bypassOverride.value = null
+            _tasteProbe.value = null
             clockMs = { System.currentTimeMillis() }
             trackMemoryStore.clear()
             isUiVisible = false
@@ -882,6 +888,21 @@ object OrbitEngineRepository {
 
     fun setAutopilotTaste(taste: AutopilotTaste) {
         mutateSettings { settings -> settings.copy(autopilotTaste = taste) }
+    }
+
+    fun setPersonalTaste(taste: PersonalTaste) {
+        mutateSettings { settings ->
+            settings.copy(personalTaste = taste.sanitized(), autopilotTaste = AutopilotTaste.PERSONAL)
+        }
+    }
+
+    fun setSongDynamicsEnabled(enabled: Boolean) {
+        mutateSettings { settings -> settings.copy(songDynamicsEnabled = enabled) }
+    }
+
+    /** Side of the taste test to play, or null when no test is running. */
+    fun setTasteProbe(probe: TasteProbe?) {
+        _tasteProbe.value = probe
     }
 
     fun setBtCodecMode(mode: BluetoothCodecMode) {

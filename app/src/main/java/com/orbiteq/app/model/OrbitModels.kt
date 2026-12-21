@@ -86,7 +86,33 @@ enum class AutopilotTaste {
     WARM,
     BRIGHT,
     BASS_CLEAN,
+    /** Learned from the listener's own answers in the taste test. */
+    PERSONAL,
 }
+
+/** How much more or less bass, vocals and treble a listener likes on top of a balanced song. */
+@Immutable
+data class PersonalTaste(
+    val bassDb: Float = 0f,
+    val vocalDb: Float = 0f,
+    val trebleDb: Float = 0f,
+) {
+    fun sanitized(): PersonalTaste {
+        fun safe(v: Float) = if (v.isFinite()) v.coerceIn(-LIMIT_DB, LIMIT_DB) + 0f else 0f
+        return PersonalTaste(safe(bassDb), safe(vocalDb), safe(trebleDb))
+    }
+
+    companion object {
+        const val LIMIT_DB = 6f
+    }
+}
+
+/** The side of a taste question that plays now, and the other side it has to be as loud as. */
+@Immutable
+data class TasteProbe(
+    val playing: PersonalTaste,
+    val other: PersonalTaste,
+)
 
 enum class BluetoothCodecMode {
     AUTO,
@@ -146,6 +172,8 @@ data class TrackAcousticSignature(
     val deEsserMode: DeEsserMode = DeEsserMode.OFF,
     val mbcMode: MbcMode = MbcMode.OFF,
     val updatedAtMs: Long = 0L,
+    /** Average spectrum of the song from the autopilot, so that the next play starts corrected. */
+    val spectrumMemory: List<Float> = emptyList(),
 )
 
 @Immutable
@@ -255,6 +283,8 @@ data class OrbitSettings(
     val nightModeEnabled: Boolean = false,
     val autoProfileEnabled: Boolean = false,
     val autopilotTaste: AutopilotTaste = AutopilotTaste.REFERENCE,
+    val personalTaste: PersonalTaste? = null,
+    val songDynamicsEnabled: Boolean = true,
     val btCodecMode: BluetoothCodecMode = BluetoothCodecMode.AUTO,
     val userPeqEnabled: Boolean = true,
     val userParametricBands: List<UserParametricBand> = emptyList(),

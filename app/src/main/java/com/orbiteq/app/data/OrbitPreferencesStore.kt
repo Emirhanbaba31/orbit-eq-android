@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.orbiteq.app.dsp.AppRuleResolver
+import com.orbiteq.app.dsp.AutoEqCatalog
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.DeEsserMode
@@ -132,6 +133,8 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
         val NIGHT_MODE_ENABLED = booleanPreferencesKey("night_mode_enabled")
         val AUTO_PROFILE_ENABLED = booleanPreferencesKey("auto_profile_enabled")
         val AUTOPILOT_TASTE = stringPreferencesKey("autopilot_taste")
+        val PERSONAL_TASTE = stringPreferencesKey("personal_taste")
+        val SONG_DYNAMICS = booleanPreferencesKey("song_dynamics")
         val BT_CODEC_MODE = stringPreferencesKey("bt_codec_mode")
         val USER_PEQ_ENABLED = booleanPreferencesKey("user_peq_enabled")
         val USER_PEQ_BANDS_JSON = stringPreferencesKey("user_peq_bands_json")
@@ -203,6 +206,13 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
             prefs[Keys.NIGHT_MODE_ENABLED] = updated.nightModeEnabled
             prefs[Keys.AUTO_PROFILE_ENABLED] = updated.autoProfileEnabled
             prefs[Keys.AUTOPILOT_TASTE] = updated.autopilotTaste.name
+            val taste = updated.personalTaste
+            if (taste != null) {
+                prefs[Keys.PERSONAL_TASTE] = HistoryCodec.encodePersonalTaste(taste)
+            } else {
+                prefs.remove(Keys.PERSONAL_TASTE)
+            }
+            prefs[Keys.SONG_DYNAMICS] = updated.songDynamicsEnabled
             prefs[Keys.BT_CODEC_MODE] = updated.btCodecMode.name
             prefs[Keys.USER_PEQ_ENABLED] = updated.userPeqEnabled
             prefs[Keys.USER_PEQ_BANDS_JSON] = HistoryCodec.encodeUserParametricBands(updated.userParametricBands)
@@ -280,8 +290,8 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 subsonicFilterEnabled = prefs[Keys.SUBSONIC_FILTER_ENABLED] ?: true,
                 trueHeadroomMode = prefs[Keys.TRUE_HEADROOM_MODE] ?: false,
                 channelBalance = if (balance == 0f) 0f else balance,
-                customHeadphoneProfiles = HistoryCodec.decodeCustomHeadphoneProfiles(
-                    prefs[Keys.CUSTOM_HEADPHONE_PROFILES_JSON],
+                customHeadphoneProfiles = AutoEqCatalog.refresh(
+                    HistoryCodec.decodeCustomHeadphoneProfiles(prefs[Keys.CUSTOM_HEADPHONE_PROFILES_JSON]),
                 ),
                 deviceCustomProfileIds = HistoryCodec.decodeStringMap(
                     prefs[Keys.DEVICE_CUSTOM_PROFILE_IDS_JSON],
@@ -295,6 +305,8 @@ class OrbitPreferencesStore(context: Context) : OrbitPersistenceGateway {
                 nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
                 autoProfileEnabled = prefs[Keys.AUTO_PROFILE_ENABLED] ?: false,
                 autopilotTaste = parseEnumOrDefault(prefs[Keys.AUTOPILOT_TASTE], AutopilotTaste.REFERENCE),
+                personalTaste = HistoryCodec.decodePersonalTaste(prefs[Keys.PERSONAL_TASTE]),
+                songDynamicsEnabled = prefs[Keys.SONG_DYNAMICS] ?: true,
                 btCodecMode = parseEnumOrDefault(prefs[Keys.BT_CODEC_MODE], BluetoothCodecMode.AUTO),
                 userPeqEnabled = prefs[Keys.USER_PEQ_ENABLED] ?: true,
                 userParametricBands = HistoryCodec.decodeUserParametricBands(prefs[Keys.USER_PEQ_BANDS_JSON]),

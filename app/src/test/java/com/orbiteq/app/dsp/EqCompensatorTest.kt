@@ -80,7 +80,7 @@ class EqCompensatorTest {
             val raw = curves.map { bassErrorRms(it, it, rate) }.average()
             val fixed = curves.map { bassErrorRms(it, EqCompensator.compensate(it), rate) }.average()
             println("bass error at $rate Hz: raw %.2f dB, compensated %.2f dB".format(raw, fixed))
-            assertTrue("rate $rate: raw $raw, compensated $fixed", fixed < raw * 0.5 && fixed < 0.6)
+            assertTrue("rate $rate: raw $raw, compensated $fixed", fixed < raw * 0.6 && fixed < 0.5)
         }
     }
 

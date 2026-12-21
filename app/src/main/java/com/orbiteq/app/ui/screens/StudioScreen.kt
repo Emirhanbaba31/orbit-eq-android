@@ -83,6 +83,7 @@ import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitUiState
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.QuickSoundPreset
 import com.orbiteq.app.ui.SectionLabelText
@@ -107,7 +108,6 @@ import kotlin.math.roundToInt
 
 private const val MACRO_MIN_DB = -6.0f
 private const val MACRO_MAX_DB = 8.0f
-private const val MACRO_SLIDER_STEPS = 27
 
 @Composable
 fun StudioScreen(
@@ -124,6 +124,9 @@ fun StudioScreen(
     onApplyQuickPreset: (QuickSoundPreset) -> Unit = {},
     onAutoProfileChange: (Boolean) -> Unit = {},
     onAutopilotTasteChange: (AutopilotTaste) -> Unit = {},
+    onPersonalTasteChange: (PersonalTaste) -> Unit = {},
+    onSongDynamicsChange: (Boolean) -> Unit = {},
+    onOpenTasteTest: () -> Unit = {},
     onOpenHeadphoneTest: () -> Unit = {},
     onOpenWhyThisSound: () -> Unit = {},
     onOpenBlindAbTest: () -> Unit = {},
@@ -189,22 +192,33 @@ fun StudioScreen(
                 hideBypass = hideBypass,
                 telemetryFlow = telemetryFlow,
                 onToggle = onAutoProfileChange,
-                onSelectTaste = { tap(); onAutopilotTasteChange(it) },
+                onSelectTaste = {
+                    tap()
+                    if (it == AutopilotTaste.PERSONAL && settings.personalTaste == null) onOpenTasteTest() else onAutopilotTasteChange(it)
+                },
+                onSongDynamicsChange = onSongDynamicsChange,
+                onOpenTasteTest = { tap(); onOpenTasteTest() },
                 onOpenWhyThisSound = { tap(); onOpenWhyThisSound() },
                 onOpenBlindAbTest = { tap(); onOpenBlindAbTest() },
             )
         }
         item(key = "body_and_air") {
             SectionCard {
-                if (settings.autoProfileEnabled) {
+                val taste = settings.personalTaste.takeIf { settings.autopilotTaste == AutopilotTaste.PERSONAL }
+                if (settings.autoProfileEnabled && taste != null) {
+                    val top = PersonalTaste.LIMIT_DB
+                    MacroDbSlider(stringResource(R.string.auto_profile_param_sub), taste.bassDb, top) { onPersonalTasteChange(taste.copy(bassDb = it)) }
+                    MacroDbSlider(stringResource(R.string.auto_profile_param_vocal), taste.vocalDb, top) { onPersonalTasteChange(taste.copy(vocalDb = it)) }
+                    MacroDbSlider(stringResource(R.string.auto_profile_param_air), taste.trebleDb, top) { onPersonalTasteChange(taste.copy(trebleDb = it)) }
+                } else if (settings.autoProfileEnabled) {
                     Text(
                         stringResource(R.string.macro_autopilot_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = LocalOrbitColors.current.textSecondary,
                     )
                 } else {
-                    MacroDbSlider(stringResource(R.string.macro_sub_impact), settings.bassMacroDb, onBassMacroChange)
-                    MacroDbSlider(stringResource(R.string.macro_starlight_air), settings.airMacroDb, onAirMacroChange)
+                    MacroDbSlider(stringResource(R.string.macro_sub_impact), settings.bassMacroDb, onValueChange = onBassMacroChange)
+                    MacroDbSlider(stringResource(R.string.macro_starlight_air), settings.airMacroDb, onValueChange = onAirMacroChange)
                 }
                 SwitchRow(
                     title = stringResource(R.string.toggle_dynamic_loudness),
@@ -486,6 +500,8 @@ private fun AutopilotSection(
     telemetryFlow: StateFlow<LiveAudioTelemetry>?,
     onToggle: (Boolean) -> Unit,
     onSelectTaste: (AutopilotTaste) -> Unit,
+    onSongDynamicsChange: (Boolean) -> Unit,
+    onOpenTasteTest: () -> Unit,
     onOpenWhyThisSound: () -> Unit,
     onOpenBlindAbTest: () -> Unit,
 ) {
@@ -566,9 +582,31 @@ private fun AutopilotSection(
                         AutopilotTaste.WARM to stringResource(R.string.auto_taste_warm),
                         AutopilotTaste.BRIGHT to stringResource(R.string.auto_taste_bright),
                         AutopilotTaste.BASS_CLEAN to stringResource(R.string.auto_taste_bass_clean),
+                        AutopilotTaste.PERSONAL to stringResource(R.string.auto_taste_personal),
                     ),
                     selectedOption = uiState.settings.autopilotTaste,
                     onSelect = onSelectTaste,
+                    optionTestTag = { "taste_${it.name.lowercase(Locale.ROOT)}" },
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .testTag("taste_test_btn")
+                        .clickable(role = Role.Button, onClick = onOpenTasteTest),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.taste_test_title), style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                        Text(stringResource(R.string.taste_test_sub), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                    Text(stringResource(R.string.taste_test_start), style = MaterialTheme.typography.labelLarge, color = colors.primaryAccent)
+                }
+                SwitchRow(
+                    title = stringResource(R.string.song_dynamics_title),
+                    description = stringResource(R.string.song_dynamics_sub),
+                    checked = uiState.settings.songDynamicsEnabled,
+                    onCheckedChange = onSongDynamicsChange,
                 )
                 if (uiState.modeSource == ModeResolutionSource.MANUAL_OVERRIDE) {
                     Text(
@@ -748,9 +786,9 @@ internal fun LabelledValue(label: String, value: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun MacroDbSlider(label: String, valueDb: Float, onValueChange: (Float) -> Unit) {
+private fun MacroDbSlider(label: String, valueDb: Float, maxDb: Float = MACRO_MAX_DB, onValueChange: (Float) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    fun quantize(raw: Float) = ((raw * 2f).roundToInt() / 2f).coerceIn(MACRO_MIN_DB, MACRO_MAX_DB)
+    fun quantize(raw: Float) = ((raw * 2f).roundToInt() / 2f).coerceIn(MACRO_MIN_DB, maxDb)
     val value = quantize(valueDb)
     val valueText = formatSignedDbWithUnit(value)
     LabelledValue(label, valueText, active = abs(value) > 0.05f)
@@ -763,8 +801,8 @@ private fun MacroDbSlider(label: String, valueDb: Float, onValueChange: (Float) 
                 onValueChange(next)
             }
         },
-        valueRange = MACRO_MIN_DB..MACRO_MAX_DB,
-        steps = MACRO_SLIDER_STEPS,
+        valueRange = MACRO_MIN_DB..maxDb,
+        steps = ((maxDb - MACRO_MIN_DB) * 2f).roundToInt() - 1,
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label $valueText" },
     )
 }

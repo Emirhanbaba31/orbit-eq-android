@@ -1,12 +1,15 @@
 package com.orbiteq.app.data
 
 import com.orbiteq.app.dsp.AppRuleResolver
+import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
 import com.orbiteq.app.model.CustomHeadphoneProfile
 import com.orbiteq.app.model.CustomPreset
 import com.orbiteq.app.model.HeadphoneProfile
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
+import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.TrackActivityEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,5 +280,29 @@ class HistoryCodecTest {
 
         val mixedMapJson = """{"valid":"id-1","": "empty-key","blank-val":"","num":123,"obj":{},"nil":null}"""
         assertEquals(mapOf("valid" to "id-1"), HistoryCodec.decodeStringMap(mixedMapJson))
+    }
+
+    @Test
+    fun rememberedSongsKeepTheirSpectrumAndOldEntriesStillLoad() {
+        val spectrum = List(20) { -3.4f * it }
+        val known = TrackAcousticSignature("spotify|a|b", PleasureMode.GRAVITY, AutoProfileReason.SUB_RHYTHMIC, updatedAtMs = 5, spectrumMemory = spectrum)
+        val json = HistoryCodec.encodeTrackAcousticCache(mapOf(known.trackKey to known))
+        val back = HistoryCodec.decodeTrackAcousticCache(json).getValue(known.trackKey)
+        assertEquals(20, back.spectrumMemory.size)
+        for (i in spectrum.indices) assertEquals(spectrum[i], back.spectrumMemory[i], 0.051f)
+        assertTrue("a song stays small: ${json.length}", json.length < 420)
+
+        val old = """[{"trackKey":"x","lockedMode":"NOVA","reason":"BALANCED_MIX","updatedAtMs":1}]"""
+        assertEquals(emptyList<Float>(), HistoryCodec.decodeTrackAcousticCache(old).getValue("x").spectrumMemory)
+        val broken = """[{"trackKey":"x","lockedMode":"NOVA","reason":"BALANCED_MIX","spectrum":[1,"?"]}]"""
+        assertEquals(emptyList<Float>(), HistoryCodec.decodeTrackAcousticCache(broken).getValue("x").spectrumMemory)
+    }
+
+    @Test
+    fun personalTasteSurvivesStorage() {
+        val taste = PersonalTaste(3.5f, -1f, 2f)
+        assertEquals(taste, HistoryCodec.decodePersonalTaste(HistoryCodec.encodePersonalTaste(taste)))
+        assertEquals(PersonalTaste(6f, 0f, -6f), HistoryCodec.decodePersonalTaste("99 NaN -40"))
+        for (bad in listOf(null, "", "1 2", "a b c", "1 2 3 4")) assertEquals(null, HistoryCodec.decodePersonalTaste(bad))
     }
 }

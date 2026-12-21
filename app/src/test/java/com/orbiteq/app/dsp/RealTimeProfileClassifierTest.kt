@@ -178,12 +178,12 @@ class RealTimeProfileClassifierTest {
         assertEquals(DeEsserMode.STRONG, harshSibilant.autoDeEsserMode)
         assertEquals(MbcMode.OFF, harshSibilant.autoMbcMode)
 
-        // 3. Heavy boomy sub-bass club mix -> tames excessive sub macro & engages SUBTLE MBC glue
+        // 3. Heavy boomy sub-bass club mix -> tames excessive sub macro, and is dense enough without our compressor
         val boomyClub = observeSteady(
             floatArrayOf(0.88f, 0.82f, 0.56f, 0.36f, 0.28f, 0.30f, 0.28f, 0.24f, 0.22f, 0.18f),
         )
         assertTrue("Boomy sub track should trim bass macro: ${boomyClub.autoBassMacroDb}", boomyClub.autoBassMacroDb < -0.2f)
-        assertEquals(MbcMode.SUBTLE, boomyClub.autoMbcMode)
+        assertEquals(MbcMode.OFF, boomyClub.autoMbcMode)
 
         // 4. Clean dynamic vocal/acoustic track -> keeps MBC OFF (uncompressed) & De-Esser OFF
         val cleanVocal = observeSteady(

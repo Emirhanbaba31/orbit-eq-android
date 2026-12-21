@@ -1,12 +1,17 @@
 # Tını
 
-Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 7.2.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
+Android için gerçek zamanlı ekolayzer (`minSdk 28`, `targetSdk 36`, sürüm 7.3.0). Eski adı ORBIT EQ; paket kimliği `com.orbiteq.app` ve imza aynı kaldığı için eski sürümün üzerine kurulur, ayarlar korunur.
 
 - **Ses:** müziğin son saniyelerini ufka akan sıradağlar olarak gösteren 3B ses manzarası, beş ses profili (Dengeli, Bas, Detay, Yumuşak, Vokal), otopilot, bas ve tiz.
 - **Ekolayzer:** on bant, ön kazanç ve cızırtı koruması, parametrik ekolayzer, kulak kalibrasyonu, ton, sıkıştırma, kör test, uyku zamanlayıcısı.
 - **Ayarlar:** renk (tek renk, RGB ya da müziğe göre), kulaklık profilleri (AutoEQ), izinler, uygulama kuralları, son çalınanlar, yedek ve rapor.
 
-**Otopilot** şarkının uzun süreli ses dengesini ölçer, iyi kaydedilmiş müziğin dengesiyle karşılaştırır ve yalnız farkı düzeltir (-4 ile +3,5 dB arası, yavaşça).
+**Otopilot** şarkının ses dengesini, her anı gerçek yüksekliğiyle tartarak ölçer. Referansı 2000 sonrası liste başı şarkıların ölçülmüş ortalamasıdır (Pestana ve ark., AES 135, 2013). Yalnız türler arası doğal farkı aşan sapmayı düzeltir (-4 ile +3,5 dB arası, yavaşça) ve şarkıyı hatırlar: ikinci dinleyişte düzeltme baştan hazırdır.
+
+- **Zevk testi:** çalan şarkının eşit yükseklikte iki hâlini karşılaştıran 12 soruyla kişisel bas, vokal ve tiz dengesini bulur.
+- **Şarkıyla yükselme:** sakin bölümleri en çok 2,4 dB geri çeker, nakarat tam seviyede gelir. Hiçbir zaman yükseltmez, bu yüzden kırpılmaya yol açmaz.
+- **Kısık ses dengesi:** ISO 226 eşit yükseklik eğrilerine göre, kısık seste kulağın kaçırdığı bas ve tizi ekler.
+- **Kulaklıklar:** 34 modelin çevrim dışı eğrisi, AutoEq'teki bağımsız ölçümlerin ortancasıdır (`licenses/AutoEq-MIT.txt`). Q30 için Soundcore uygulamasında Soundcore Signature seçili olmalıdır; ölçümler onunla yapılmıştır.
 
 **Ses hattı:** ön kazanç, 5 bant sıkıştırma, 31 bant ekolayzer (Android `DynamicsProcessing`). `EqCompensator`, Android motorunun bastaki bulanıklığını önceden düzeltir: simülasyonda 250 Hz altındaki ortalama hata 1,4 dB'den 0,3 dB'ye iner. Desteklenmeyen cihazda sistem ekolayzeri kullanılır. Ses kaydı yapılmaz; `RECORD_AUDIO` yalnız çalan sesi ölçmek içindir.
 

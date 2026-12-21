@@ -15,423 +15,200 @@ data class CatalogHeadphoneEntry(
     val catalogId: String,
     val name: String,
     val gains31Db: List<Float>,
-    val extraHeadroomDb: Float = 0f,
     val brand: String,
     val category: CatalogCategory,
+    /** Independent measurements behind the curve. */
+    val measurements: Int,
 )
 
+/**
+ * Corrections towards the Harman target for popular headphones, usable without a connection.
+ *
+ * Every curve is the median of all measurements of that model in the AutoEq project (MIT, licenses/AutoEq-MIT.txt),
+ * read on 2026-12-22 and averaged over 1/3 octaves; [MeasuredCurve] explains what happens above 8 kHz. ANC headphones
+ * were measured with noise cancelling on unless the name says otherwise.
+ */
 object AutoEqCatalog {
 
     val entries: List<CatalogHeadphoneEntry> = listOf(
-        // 4 Dedicated Soundcore Life Q30 Modes
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q30",
-            name = "Soundcore Life Q30 (ANC On · Oratory1990)",
-            gains31Db = listOf(
-                0.0f, -0.3f, -0.8f, -1.6f, -2.5f, -3.5f, -4.4f, -5.0f, -5.2f, -4.7f,
-                -3.9f, -3.0f, -1.8f, -0.9f, -0.3f, 0.1f, 0.4f, 0.6f, 0.9f, 1.5f,
-                2.4f, 3.2f, 3.5f, 2.6f, 0.6f, -2.2f, -2.8f, -0.8f, 0.8f, 1.0f, 0.4f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.Q30,
+        entry(
+            "catalog_soundcore_q30", "Soundcore Life Q30 (ANC on)", "Soundcore", CatalogCategory.Q30, 3,
+            -6.7f, -5.3f, -4.7f, -5.7f, -6.9f, -7.0f, -6.8f, -7.3f, -7.2f, -5.5f, -2.6f, -0.9f, -0.8f, -1.6f, -3.6f, 0.7f,
+            2.0f, 2.0f, 1.9f, 1.7f, -0.4f, -2.0f, 2.7f, 3.6f, 1.6f, 0.9f, -0.6f, -3.1f, -3.0f, -2.2f, -2.5f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q30_anc_off",
-            name = "Soundcore Life Q30 (ANC Off · Harman)",
-            gains31Db = listOf(
-                2.0f, 1.8f, 1.4f, 0.8f, 0.0f, -0.8f, -1.6f, -2.2f, -2.6f, -2.5f,
-                -2.1f, -1.5f, -0.9f, -0.4f, 0.0f, 0.2f, 0.4f, 0.6f, 0.9f, 1.4f,
-                2.2f, 3.0f, 3.2f, 2.2f, 0.5f, -1.8f, -2.2f, -0.5f, 0.7f, 0.9f, 0.3f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.Q30,
+        entry(
+            "catalog_soundcore_q30_anc_off", "Soundcore Life Q30 (ANC off)", "Soundcore", CatalogCategory.Q30, 1,
+            -11.7f, -12.5f, -13.3f, -13.3f, -11.9f, -11.7f, -13.7f, -14.0f, -12.5f, -10.8f, -7.7f, -4.0f, -1.3f, 0.8f, 3.2f, 3.9f,
+            3.0f, 2.0f, -0.4f, -0.7f, -1.3f, -0.6f, 3.1f, 2.9f, 1.3f, 0.2f, -2.8f, -5.0f, -4.8f, -4.6f, -4.0f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q30_transparency",
-            name = "Soundcore Life Q30 (Transparency · Harman)",
-            gains31Db = listOf(
-                2.4f, 2.1f, 1.6f, 0.9f, 0.1f, -0.7f, -1.4f, -1.9f, -2.1f, -1.9f,
-                -1.5f, -1.0f, -0.5f, -0.1f, 0.2f, 0.4f, 0.5f, 0.5f, 0.7f, 1.1f,
-                1.6f, 2.1f, 2.0f, 1.2f, -0.2f, -2.2f, -2.6f, -0.9f, 0.4f, 0.6f, 0.2f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.Q30,
+        entry(
+            "catalog_soundcore_q45", "Soundcore Space Q45", "Soundcore", CatalogCategory.OVER_EAR, 4,
+            -5.1f, -5.1f, -5.1f, -4.5f, -3.6f, -2.9f, -3.2f, -3.9f, -3.6f, -1.0f, 0.5f, 1.4f, 1.7f, 2.0f, 1.8f, -1.3f,
+            -1.2f, -2.6f, -3.1f, -2.9f, -1.2f, 0.9f, 3.9f, 2.0f, -0.7f, -3.2f, -0.1f, -0.7f, -1.0f, -1.7f, -1.9f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q30_warm_vocal",
-            name = "Soundcore Life Q30 (Warm Vocal · Zero-Fatigue)",
-            gains31Db = listOf(
-                0.6f, 0.4f, 0.0f, -0.6f, -1.4f, -2.3f, -3.2f, -3.8f, -4.2f, -3.7f,
-                -2.8f, -1.9f, -0.9f, -0.3f, 0.2f, 0.5f, 0.7f, 0.9f, 1.2f, 1.6f,
-                2.1f, 2.5f, 2.4f, 1.3f, -0.5f, -2.8f, -3.2f, -1.6f, -0.8f, -0.6f, -0.8f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.Q30,
+        entry(
+            "catalog_soundcore_space_one", "Soundcore Space One", "Soundcore", CatalogCategory.OVER_EAR, 2,
+            -5.3f, -5.1f, -5.1f, -5.6f, -5.5f, -5.0f, -5.4f, -5.8f, -5.0f, -2.8f, -0.4f, 1.8f, 2.0f, 1.2f, 3.0f, 2.7f,
+            0.6f, -1.8f, -4.0f, -4.7f, -2.6f, 0.2f, 2.0f, -0.2f, -0.5f, -2.8f, -8.0f, -7.9f, -5.0f, -2.8f, -1.2f,
         ),
-        // Soundcore Additional Models
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q45",
-            name = "Soundcore Space Q45 (Harman)",
-            gains31Db = listOf(
-                -1.0f, -1.5f, -2.0f, -2.5f, -3.0f, -3.2f, -3.2f, -3.0f, -2.5f, -1.8f,
-                -1.0f, -0.4f, 0.2f, 0.5f, 0.6f, 0.6f, 0.5f, 0.4f, 0.8f, 1.4f,
-                2.2f, 3.0f, 3.2f, 2.2f, 0.4f, -1.5f, -3.2f, -2.8f, -1.0f, 0.5f, 0.0f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_soundcore_q35", "Soundcore Life Q35", "Soundcore", CatalogCategory.OVER_EAR, 2,
+            -8.6f, -8.3f, -7.9f, -7.4f, -6.9f, -6.7f, -6.6f, -6.2f, -5.1f, -2.5f, 0.1f, 1.0f, 0.9f, 0.3f, -0.6f, -0.2f,
+            1.1f, 0.6f, -1.6f, -1.2f, -2.2f, -1.6f, 3.4f, 4.8f, 2.3f, 0.7f, -1.8f, -3.1f, -3.1f, -3.1f, -2.7f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_space_one",
-            name = "Soundcore Space One (Harman)",
-            gains31Db = listOf(
-                -0.6f, -1.1f, -1.7f, -2.4f, -3.1f, -3.8f, -4.3f, -4.6f, -4.5f, -4.0f,
-                -3.2f, -2.3f, -1.4f, -0.6f, 0.0f, 0.4f, 0.7f, 1.0f, 1.3f, 1.8f,
-                2.4f, 2.9f, 3.1f, 2.4f, 0.9f, -1.2f, -2.0f, -0.8f, 0.5f, 0.8f, 0.3f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_soundcore_q20", "Soundcore Life Q20", "Soundcore", CatalogCategory.OVER_EAR, 1,
+            -7.1f, -6.4f, -6.0f, -6.2f, -7.1f, -8.4f, -8.8f, -7.5f, -5.6f, -3.4f, -1.7f, 0.0f, 1.2f, 2.0f, 2.3f, 1.8f,
+            0.3f, -1.3f, -1.0f, 1.3f, 0.8f, -2.3f, -3.3f, -0.7f, 1.2f, -1.2f, -4.0f, -2.4f, -0.9f, -0.1f, 0.3f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q35",
-            name = "Soundcore Life Q35 (Harman)",
-            gains31Db = listOf(
-                -0.4f, -0.9f, -1.5f, -2.3f, -3.1f, -3.9f, -4.6f, -5.0f, -4.9f, -4.3f,
-                -3.5f, -2.6f, -1.6f, -0.8f, -0.2f, 0.2f, 0.5f, 0.8f, 1.1f, 1.6f,
-                2.3f, 3.0f, 3.3f, 2.5f, 0.7f, -1.6f, -2.3f, -0.6f, 0.6f, 0.8f, 0.3f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_soundcore_liberty_4_nc", "Soundcore Liberty 4 NC", "Soundcore", CatalogCategory.TWS, 3,
+            -2.4f, -3.3f, -4.8f, -5.5f, -5.9f, -6.7f, -7.8f, -6.7f, -5.2f, -4.0f, -3.3f, -2.8f, -2.2f, -1.5f, -0.6f, 0.1f,
+            0.7f, 1.3f, 1.6f, 2.2f, 2.2f, 1.3f, 0.6f, 0.8f, -0.2f, -3.3f, -3.7f, -2.7f, -1.5f, -1.3f, -1.1f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_q20",
-            name = "Soundcore Life Q20 (Harman)",
-            gains31Db = listOf(
-                -0.8f, -1.4f, -2.0f, -2.8f, -3.6f, -4.4f, -5.0f, -5.2f, -4.8f, -4.0f,
-                -3.0f, -2.0f, -1.0f, -0.3f, 0.2f, 0.6f, 0.8f, 1.0f, 1.4f, 2.0f,
-                2.6f, 3.2f, 3.0f, 2.0f, 0.4f, -1.4f, -1.8f, -0.4f, 0.8f, 1.2f, 0.5f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_sony_xm3", "Sony WH-1000XM3", "Sony", CatalogCategory.OVER_EAR, 4,
+            -3.6f, -3.8f, -4.1f, -4.2f, -4.2f, -4.5f, -5.3f, -6.2f, -6.8f, -6.1f, -4.6f, -2.9f, -1.6f, -1.2f, -1.6f, -1.0f,
+            0.5f, 1.6f, 3.3f, 1.7f, 1.6f, 0.4f, 2.3f, 4.8f, 3.6f, 2.1f, 0.1f, -0.3f, 1.3f, 1.6f, 1.4f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_soundcore_liberty_4_nc",
-            name = "Soundcore Liberty 4 NC (Harman)",
-            gains31Db = listOf(
-                -0.5f, -1.0f, -1.5f, -2.1f, -2.6f, -3.0f, -3.2f, -3.0f, -2.5f, -1.9f,
-                -1.2f, -0.5f, 0.1f, 0.5f, 0.7f, 0.8f, 0.6f, 0.4f, 0.7f, 1.2f,
-                1.7f, 2.0f, 1.8f, 0.9f, -0.6f, -2.1f, -2.5f, -1.1f, 0.3f, 0.6f, 0.2f,
-            ),
-            brand = "Soundcore",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_sony_xm4", "Sony WH-1000XM4", "Sony", CatalogCategory.OVER_EAR, 4,
+            -4.1f, -4.3f, -4.2f, -4.1f, -4.0f, -4.0f, -4.6f, -6.0f, -6.8f, -6.0f, -4.9f, -3.3f, -1.5f, 0.0f, -0.5f, -0.8f,
+            0.3f, 0.7f, 0.4f, 1.0f, 4.1f, 3.4f, 1.4f, 0.1f, -1.6f, 0.0f, -1.4f, 0.0f, 0.2f, 0.1f, 0.2f,
         ),
-        // Sony
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sony_xm3",
-            name = "Sony WH-1000XM3 (Harman)",
-            gains31Db = listOf(
-                0.2f, -0.4f, -1.1f, -2.0f, -2.9f, -3.8f, -4.5f, -5.0f, -5.1f, -4.6f,
-                -3.8f, -2.8f, -1.7f, -0.8f, -0.2f, 0.3f, 0.7f, 1.0f, 1.3f, 1.7f,
-                2.2f, 2.7f, 3.1f, 2.6f, 1.2f, -0.5f, -1.2f, -1.4f, -0.2f, 0.9f, 0.4f,
-            ),
-            brand = "Sony",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_sony_xm5", "Sony WH-1000XM5", "Sony", CatalogCategory.OVER_EAR, 3,
+            -4.6f, -4.6f, -4.5f, -4.3f, -3.9f, -3.6f, -4.0f, -4.9f, -5.7f, -5.7f, -5.3f, -4.2f, -2.3f, -1.3f, -0.3f, 1.4f,
+            2.2f, 3.0f, 3.2f, 1.9f, 1.0f, 1.4f, -1.0f, -0.9f, 0.0f, -1.0f, 0.9f, 2.1f, 1.7f, 1.6f, 1.3f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sony_xm4",
-            name = "Sony WH-1000XM4 (Harman)",
-            gains31Db = listOf(
-                0.5f, 0.0f, -0.6f, -1.4f, -2.2f, -3.2f, -4.0f, -4.6f, -4.8f, -4.4f,
-                -3.6f, -2.6f, -1.6f, -0.8f, -0.2f, 0.3f, 0.7f, 1.0f, 1.4f, 1.8f,
-                2.2f, 2.8f, 3.2f, 2.6f, 1.2f, -0.6f, -1.4f, -1.8f, -0.5f, 1.0f, 0.5f,
-            ),
-            brand = "Sony",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_sony_wf_xm4", "Sony WF-1000XM4", "Sony", CatalogCategory.TWS, 6,
+            1.4f, 1.0f, 0.7f, 0.4f, 0.3f, 0.1f, -0.5f, -1.2f, -2.0f, -2.4f, -2.4f, -2.3f, -2.0f, -1.8f, -1.3f, -0.6f,
+            0.3f, 0.6f, 0.9f, 1.6f, 1.8f, 1.8f, 2.9f, 3.9f, 5.3f, 7.0f, 6.9f, 4.3f, 1.0f, 0.5f, -0.2f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sony_xm5",
-            name = "Sony WH-1000XM5 (Harman)",
-            gains31Db = listOf(
-                1.0f, 0.5f, 0.0f, -0.6f, -1.2f, -1.8f, -2.4f, -2.8f, -3.0f, -2.8f,
-                -2.4f, -1.8f, -1.0f, -0.3f, 0.2f, 0.5f, 0.6f, 0.5f, 0.8f, 1.2f,
-                1.6f, 2.0f, 2.2f, 2.8f, 2.2f, 0.2f, -1.2f, 0.0f, 1.2f, 1.5f, 0.5f,
-            ),
-            brand = "Sony",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_sony_wf_xm5", "Sony WF-1000XM5", "Sony", CatalogCategory.TWS, 5,
+            -0.8f, -1.0f, -1.1f, -1.0f, -1.0f, -1.1f, -1.6f, -2.4f, -3.0f, -3.2f, -2.7f, -2.2f, -1.6f, -0.6f, -0.3f, 0.1f,
+            0.7f, 1.0f, 0.9f, 0.3f, 0.2f, 0.9f, 1.9f, 2.1f, 0.5f, 0.8f, 0.5f, -0.7f, 0.9f, 1.9f, 1.4f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sony_wf_xm4",
-            name = "Sony WF-1000XM4 (Harman)",
-            gains31Db = listOf(
-                1.4f, 1.1f, 0.8f, 0.4f, 0.0f, -0.4f, -0.8f, -1.0f, -1.0f, -0.8f,
-                -0.5f, -0.2f, 0.1f, 0.3f, 0.4f, 0.3f, 0.1f, -0.2f, 0.1f, 0.6f,
-                1.2f, 1.8f, 2.4f, 2.6f, 2.0f, 1.2f, 0.8f, 1.4f, 2.0f, 1.8f, 0.8f,
-            ),
-            brand = "Sony",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_sony_ult_wear", "Sony ULT Wear", "Sony", CatalogCategory.OVER_EAR, 2,
+            -7.9f, -7.7f, -7.4f, -6.8f, -6.2f, -6.4f, -8.3f, -9.7f, -9.0f, -7.3f, -5.7f, -3.6f, -1.8f, -1.1f, -1.2f, -1.2f,
+            -0.1f, 0.4f, 0.5f, 2.1f, 3.2f, 4.2f, 4.3f, 5.6f, 3.6f, 0.8f, 1.2f, 0.7f, 0.4f, 0.4f, 0.2f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sony_wf_xm5",
-            name = "Sony WF-1000XM5 (Harman)",
-            gains31Db = listOf(
-                0.8f, 0.6f, 0.3f, 0.0f, -0.4f, -0.7f, -1.0f, -1.1f, -1.0f, -0.8f,
-                -0.5f, -0.2f, 0.1f, 0.3f, 0.4f, 0.4f, 0.3f, 0.2f, 0.4f, 0.8f,
-                1.2f, 1.6f, 1.9f, 1.6f, 0.8f, 0.0f, -0.4f, 0.4f, 1.1f, 1.2f, 0.5f,
-            ),
-            brand = "Sony",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_airpods_pro_2", "Apple AirPods Pro 2", "Apple", CatalogCategory.TWS, 4,
+            0.5f, 0.2f, 0.0f, 0.3f, 0.8f, 1.4f, 1.5f, 0.8f, -0.1f, -0.9f, -1.2f, -1.4f, -1.4f, -1.9f, -1.4f, -0.4f,
+            -0.1f, 0.8f, 1.5f, 1.0f, 1.5f, 2.2f, 1.4f, 2.7f, 2.6f, 1.0f, 1.0f, 1.1f, 0.7f, 0.5f, 0.7f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sony_ult_wear",
-            name = "Sony ULT Wear (Harman)",
-            gains31Db = listOf(
-                -2.0f, -2.8f, -3.6f, -4.5f, -5.4f, -6.2f, -6.8f, -7.0f, -6.4f, -5.2f,
-                -3.8f, -2.5f, -1.3f, -0.4f, 0.2f, 0.6f, 0.9f, 1.2f, 1.6f, 2.1f,
-                2.7f, 3.2f, 3.4f, 2.8f, 1.4f, -0.2f, -0.8f, 0.4f, 1.2f, 1.4f, 0.6f,
-            ),
-            brand = "Sony",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_apple_airpods_max", "Apple AirPods Max", "Apple", CatalogCategory.OVER_EAR, 3,
+            -3.5f, -3.1f, -2.4f, -1.8f, -1.6f, -1.3f, -1.1f, -0.9f, -1.3f, -1.8f, -2.0f, -1.9f, -0.8f, -0.3f, -0.5f, -0.6f,
+            -1.1f, -1.4f, -0.7f, 1.3f, 2.6f, 2.9f, 3.2f, 4.7f, 5.0f, 4.1f, 3.7f, 1.4f, -0.4f, -1.7f, -2.2f,
         ),
-        // Apple
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_airpods_pro_2",
-            name = "Apple AirPods Pro 2 (Harman)",
-            gains31Db = listOf(
-                1.2f, 1.0f, 0.8f, 0.5f, 0.2f, 0.0f, -0.2f, -0.4f, -0.6f, -0.8f,
-                -1.0f, -0.8f, -0.4f, 0.0f, 0.2f, 0.3f, 0.2f, 0.0f, 0.3f, 0.6f,
-                0.8f, 1.0f, 1.2f, 0.8f, 0.2f, -0.5f, -0.4f, 0.6f, 1.2f, 1.0f, 0.4f,
-            ),
-            brand = "Apple",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_apple_airpods_3", "Apple AirPods 3", "Apple", CatalogCategory.TWS, 1,
+            6.1f, 6.1f, 6.1f, 6.1f, 4.7f, 1.9f, 0.2f, -0.6f, -1.0f, -1.3f, -1.1f, -0.3f, 0.7f, 1.4f, 1.7f, 1.8f,
+            1.6f, 0.5f, -1.0f, -2.7f, -2.2f, -1.2f, 0.7f, 1.6f, -1.3f, 0.6f, 1.8f, 1.7f, 0.9f, 0.3f, -0.1f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_apple_airpods_max",
-            name = "Apple AirPods Max (Harman)",
-            gains31Db = listOf(
-                0.6f, 0.4f, 0.2f, 0.0f, -0.3f, -0.6f, -0.8f, -0.9f, -0.8f, -0.6f,
-                -0.4f, -0.2f, 0.0f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.9f, 1.4f,
-                2.0f, 2.8f, 3.4f, 3.0f, 1.6f, -0.6f, -1.2f, 0.2f, 1.0f, 1.1f, 0.4f,
-            ),
-            brand = "Apple",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_galaxy_buds2_pro", "Samsung Galaxy Buds2 Pro", "Samsung", CatalogCategory.TWS, 5,
+            -2.0f, -2.1f, -2.1f, -1.6f, -1.1f, -0.7f, -0.7f, -0.8f, -1.0f, -1.0f, -0.9f, -0.9f, -0.8f, -0.6f, 0.0f, 0.0f,
+            0.2f, 0.7f, 0.3f, 1.1f, 1.1f, 1.3f, -1.5f, -0.8f, -0.4f, 1.3f, 1.9f, 0.0f, -0.8f, -1.2f, -1.4f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_apple_airpods_3",
-            name = "Apple AirPods 3 (Harman)",
-            gains31Db = listOf(
-                5.4f, 4.8f, 4.1f, 3.2f, 2.2f, 1.2f, 0.3f, -0.4f, -0.8f, -1.0f,
-                -0.9f, -0.6f, -0.3f, 0.0f, 0.2f, 0.3f, 0.3f, 0.2f, 0.4f, 0.7f,
-                1.0f, 1.2f, 1.0f, 0.4f, -0.6f, -1.4f, -1.2f, 0.0f, 0.8f, 1.0f, 0.4f,
-            ),
-            brand = "Apple",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_samsung_buds3_pro", "Samsung Galaxy Buds3 Pro", "Samsung", CatalogCategory.TWS, 2,
+            -3.7f, -4.8f, -4.4f, -4.2f, -4.2f, -3.9f, -3.4f, -2.7f, -2.3f, -2.2f, -1.7f, -0.8f, 0.2f, 1.1f, 1.6f, 1.0f,
+            0.1f, 0.1f, -0.9f, -0.8f, -0.3f, 0.4f, 0.1f, 1.6f, 0.2f, -0.6f, -1.5f, -1.7f, -1.2f, -0.7f, -0.3f,
         ),
-        // Samsung
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_galaxy_buds2_pro",
-            name = "Samsung Galaxy Buds2 Pro (Harman)",
-            gains31Db = listOf(
-                0.8f, 0.6f, 0.4f, 0.2f, 0.0f, -0.2f, -0.4f, -0.6f, -0.8f, -0.8f,
-                -0.6f, -0.4f, 0.0f, 0.2f, 0.3f, 0.2f, 0.0f, -0.2f, 0.0f, 0.4f,
-                0.8f, 0.6f, 0.2f, -0.4f, -1.4f, -2.2f, -2.4f, -0.8f, 0.5f, 0.8f, 0.3f,
-            ),
-            brand = "Samsung",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_samsung_buds_fe", "Samsung Galaxy Buds FE", "Samsung", CatalogCategory.TWS, 3,
+            -4.5f, -3.6f, -3.3f, -2.9f, -2.2f, -1.6f, -1.1f, -1.0f, -1.2f, -1.3f, -1.3f, -1.4f, -1.2f, -0.8f, -0.6f, 0.1f,
+            1.3f, 0.5f, -0.3f, -0.5f, 0.1f, 1.0f, 1.3f, 0.9f, 0.2f, -1.2f, -0.6f, -0.5f, -0.3f, -0.3f, -0.2f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_samsung_buds3_pro",
-            name = "Samsung Galaxy Buds3 Pro (Harman)",
-            gains31Db = listOf(
-                0.4f, 0.2f, 0.0f, -0.2f, -0.5f, -0.7f, -0.8f, -0.9f, -0.8f, -0.6f,
-                -0.4f, -0.1f, 0.1f, 0.3f, 0.4f, 0.3f, 0.2f, 0.0f, 0.2f, 0.6f,
-                0.9f, 0.8f, 0.3f, -0.5f, -1.5f, -2.0f, -1.8f, -0.4f, 0.6f, 0.8f, 0.3f,
-            ),
-            brand = "Samsung",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_sennheiser_hd600", "Sennheiser HD 600", "Sennheiser", CatalogCategory.STUDIO, 8,
+            6.5f, 6.5f, 6.5f, 6.4f, 6.0f, 5.3f, 3.7f, 2.3f, 0.7f, -0.4f, -0.9f, -0.7f, -0.1f, 0.4f, 0.6f, 0.8f,
+            0.6f, 0.0f, -0.5f, -0.2f, 0.8f, 0.1f, -1.0f, 0.7f, 1.6f, 1.7f, 3.1f, 2.8f, 0.7f, -1.1f, -2.0f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_samsung_buds_fe",
-            name = "Samsung Galaxy Buds FE (Harman)",
-            gains31Db = listOf(
-                0.2f, 0.0f, -0.2f, -0.5f, -0.8f, -1.0f, -1.1f, -1.1f, -0.9f, -0.6f,
-                -0.3f, 0.0f, 0.2f, 0.3f, 0.4f, 0.3f, 0.1f, 0.0f, 0.2f, 0.6f,
-                1.0f, 1.2f, 0.9f, 0.3f, -0.6f, -1.3f, -1.5f, -0.5f, 0.4f, 0.7f, 0.3f,
-            ),
-            brand = "Samsung",
-            category = CatalogCategory.TWS,
+        entry(
+            "catalog_sennheiser_hd650", "Sennheiser HD 650", "Sennheiser", CatalogCategory.STUDIO, 7,
+            6.7f, 6.7f, 6.7f, 6.3f, 5.2f, 4.0f, 2.9f, 1.5f, 0.0f, -1.0f, -1.4f, -1.3f, -0.6f, 0.0f, 0.3f, 0.6f,
+            0.5f, 0.3f, -0.3f, 0.5f, 1.4f, 0.7f, -1.0f, 1.2f, 1.5f, 2.0f, 4.5f, 2.7f, 1.1f, -0.6f, -1.9f,
         ),
-        // Sennheiser
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sennheiser_hd600",
-            name = "Sennheiser HD 600 (Harman)",
-            gains31Db = listOf(
-                6.0f, 5.6f, 5.0f, 4.2f, 3.2f, 2.2f, 1.2f, 0.4f, -0.2f, -0.5f,
-                -0.6f, -0.5f, -0.2f, 0.0f, 0.2f, 0.3f, 0.2f, 0.0f, -0.3f, -0.8f,
-                -1.2f, -1.8f, -2.6f, -2.0f, -0.6f, 0.6f, 1.0f, 1.2f, 1.6f, 1.8f, 1.0f,
-            ),
-            brand = "Sennheiser",
-            category = CatalogCategory.STUDIO,
+        entry(
+            "catalog_sennheiser_hd560s", "Sennheiser HD 560S", "Sennheiser", CatalogCategory.STUDIO, 7,
+            6.3f, 6.2f, 6.0f, 5.1f, 4.0f, 3.3f, 2.7f, 2.0f, 0.9f, 0.1f, -0.3f, 0.0f, 0.6f, 0.7f, 0.6f, 0.8f,
+            0.4f, -0.7f, -1.0f, -0.4f, 0.7f, 0.1f, -0.9f, -1.0f, -1.2f, 0.5f, 3.2f, 2.9f, 0.5f, -1.4f, -2.8f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sennheiser_hd650",
-            name = "Sennheiser HD 650 (Harman)",
-            gains31Db = listOf(
-                6.2f, 5.7f, 5.0f, 4.0f, 2.9f, 1.8f, 0.8f, -0.1f, -0.8f, -1.1f,
-                -1.0f, -0.7f, -0.3f, 0.0f, 0.2f, 0.3f, 0.2f, 0.0f, -0.2f, -0.5f,
-                -0.8f, -1.2f, -1.6f, -0.9f, 0.4f, 1.5f, 1.9f, 1.8f, 1.9f, 2.0f, 1.1f,
-            ),
-            brand = "Sennheiser",
-            category = CatalogCategory.STUDIO,
+        entry(
+            "catalog_sennheiser_momentum_4", "Sennheiser Momentum 4", "Sennheiser", CatalogCategory.OVER_EAR, 4,
+            -8.7f, -8.6f, -8.5f, -8.0f, -6.9f, -5.6f, -4.5f, -3.9f, -4.2f, -4.3f, -3.6f, -2.7f, -2.0f, -1.0f, -0.5f, 0.1f,
+            -0.4f, -1.4f, 0.6f, 2.8f, 4.3f, 3.1f, 1.1f, 0.1f, -0.9f, -0.8f, 0.5f, 0.5f, 0.1f, -0.3f, -0.7f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sennheiser_hd560s",
-            name = "Sennheiser HD 560S (Harman)",
-            gains31Db = listOf(
-                4.8f, 4.4f, 3.8f, 3.0f, 2.1f, 1.3f, 0.6f, 0.1f, -0.2f, -0.4f,
-                -0.4f, -0.3f, -0.1f, 0.1f, 0.2f, 0.3f, 0.2f, 0.0f, -0.2f, -0.5f,
-                -0.7f, -0.8f, -1.0f, -1.4f, -1.8f, -1.4f, -0.4f, 0.4f, 0.8f, 0.9f, 0.4f,
-            ),
-            brand = "Sennheiser",
-            category = CatalogCategory.STUDIO,
+        entry(
+            "catalog_beyerdynamic_dt770_80", "Beyerdynamic DT 770 Pro (80 Ohm)", "Beyerdynamic", CatalogCategory.STUDIO, 3,
+            2.1f, 1.1f, -0.1f, -1.0f, -1.4f, -0.7f, 2.2f, -0.9f, -1.7f, 0.6f, 2.9f, 1.2f, -0.3f, -0.7f, -0.6f, -0.5f,
+            -0.7f, -1.3f, -0.6f, 0.5f, -0.1f, -1.1f, 1.0f, 1.3f, -2.3f, -3.0f, -2.1f, -1.4f, -1.1f, -2.1f, -2.5f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_sennheiser_momentum_4",
-            name = "Sennheiser Momentum 4 (Harman)",
-            gains31Db = listOf(
-                -0.8f, -1.3f, -1.9f, -2.5f, -3.1f, -3.6f, -3.8f, -3.7f, -3.2f, -2.5f,
-                -1.7f, -1.0f, -0.4f, 0.1f, 0.4f, 0.5f, 0.5f, 0.4f, 0.6f, 1.0f,
-                1.5f, 2.0f, 2.2f, 1.7f, 0.6f, -0.8f, -1.4f, -0.4f, 0.6f, 0.9f, 0.4f,
-            ),
-            brand = "Sennheiser",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_beyerdynamic_dt990", "Beyerdynamic DT 990 Pro", "Beyerdynamic", CatalogCategory.STUDIO, 6,
+            5.3f, 5.1f, 4.7f, 3.5f, 2.3f, 1.0f, 0.2f, -1.1f, -1.9f, -2.4f, -2.3f, -1.5f, -0.3f, 0.5f, 0.9f, 1.5f,
+            1.0f, 0.1f, 0.1f, 0.6f, 0.8f, 0.1f, -1.3f, -0.3f, -0.5f, -4.2f, -4.8f, -4.9f, -3.7f, -3.8f, -3.6f,
         ),
-        // Beyerdynamic
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_beyerdynamic_dt770_80",
-            name = "Beyerdynamic DT 770 Pro (80 Ohm · Harman)",
-            gains31Db = listOf(
-                1.8f, 1.4f, 0.9f, 0.3f, -0.3f, -0.8f, -1.2f, -1.4f, -1.2f, -0.6f,
-                0.4f, 1.2f, 1.5f, 1.1f, 0.6f, 0.3f, 0.1f, 0.0f, 0.3f, 0.8f,
-                1.4f, 2.0f, 2.4f, 2.2f, 0.2f, -3.2f, -4.6f, -2.8f, -0.6f, 0.4f, 0.0f,
-            ),
-            brand = "Beyerdynamic",
-            category = CatalogCategory.STUDIO,
+        entry(
+            "catalog_bose_qc45", "Bose QuietComfort 45", "Bose", CatalogCategory.OVER_EAR, 3,
+            0.6f, 0.4f, 0.0f, -0.2f, -0.4f, -0.4f, -1.2f, -1.9f, -2.1f, -2.2f, -2.0f, -1.2f, -0.1f, 0.9f, 1.0f, 1.3f,
+            1.4f, 1.4f, 1.3f, -0.5f, -1.1f, -1.9f, 0.4f, -0.3f, -3.1f, -1.1f, 1.4f, 0.4f, -0.9f, -1.9f, -2.3f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_beyerdynamic_dt990",
-            name = "Beyerdynamic DT 990 Pro (Harman)",
-            gains31Db = listOf(
-                5.4f, 4.8f, 4.0f, 3.0f, 1.8f, 0.6f, -0.5f, -1.4f, -1.8f, -1.6f,
-                -1.1f, -0.5f, 0.0f, 0.4f, 0.6f, 0.7f, 0.5f, 0.2f, 0.4f, 0.9f,
-                1.5f, 2.1f, 2.3f, 1.6f, -1.2f, -4.8f, -6.0f, -3.6f, -1.0f, 0.2f, -0.4f,
-            ),
-            brand = "Beyerdynamic",
-            category = CatalogCategory.STUDIO,
+        entry(
+            "catalog_bose_qc_ultra", "Bose QuietComfort Ultra", "Bose", CatalogCategory.OVER_EAR, 4,
+            -4.4f, -5.8f, -6.5f, -6.0f, -5.2f, -4.7f, -4.7f, -4.1f, -2.5f, -1.7f, -1.1f, 0.0f, 0.5f, 1.1f, 1.1f, 1.0f,
+            0.7f, -0.3f, -0.6f, 0.7f, -0.3f, -2.1f, 0.2f, 0.7f, 0.6f, 0.6f, 1.0f, 0.6f, 0.5f, 0.0f, -0.1f,
         ),
-        // Bose
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_bose_qc45",
-            name = "Bose QuietComfort 45 (Harman)",
-            gains31Db = listOf(
-                0.8f, 0.5f, 0.2f, -0.2f, -0.6f, -1.0f, -1.3f, -1.4f, -1.2f, -0.9f,
-                -0.5f, -0.2f, 0.1f, 0.3f, 0.4f, 0.4f, 0.3f, 0.2f, 0.5f, 0.9f,
-                1.4f, 1.8f, 1.6f, 0.8f, -0.8f, -2.4f, -3.2f, -2.0f, -0.4f, 0.6f, 0.2f,
-            ),
-            brand = "Bose",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_jbl_tune_720bt", "JBL Tune 720BT", "JBL", CatalogCategory.OVER_EAR, 1,
+            2.2f, 2.0f, 1.2f, -1.1f, -2.3f, -3.3f, -4.0f, -4.3f, -3.2f, -0.5f, -0.1f, -0.5f, -1.0f, -1.5f, -1.8f, -1.6f,
+            0.2f, 2.5f, 3.0f, 3.0f, 1.4f, -1.0f, -2.5f, -0.2f, 2.2f, -1.3f, -0.5f, -2.1f, -2.2f, -2.2f, -1.9f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_bose_qc_ultra",
-            name = "Bose QuietComfort Ultra (Harman)",
-            gains31Db = listOf(
-                0.2f, -0.2f, -0.7f, -1.3f, -1.9f, -2.4f, -2.7f, -2.8f, -2.5f, -1.9f,
-                -1.3f, -0.7f, -0.2f, 0.2f, 0.4f, 0.5f, 0.5f, 0.4f, 0.7f, 1.1f,
-                1.6f, 2.0f, 2.1f, 1.5f, 0.4f, -0.9f, -1.4f, -0.5f, 0.5f, 0.8f, 0.3f,
-            ),
-            brand = "Bose",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_jbl_live_660nc", "JBL Live 660NC", "JBL", CatalogCategory.OVER_EAR, 1,
+            -1.2f, -1.6f, -2.2f, -2.9f, -3.8f, -4.4f, -3.4f, -2.2f, -0.5f, 2.2f, 1.5f, -0.2f, -0.5f, -0.4f, -0.3f, 0.2f,
+            -0.2f, -1.0f, 0.0f, 0.2f, 0.5f, 0.6f, -0.5f, 0.4f, 0.7f, -4.2f, -2.8f, -2.6f, -2.0f, -1.8f, -1.6f,
         ),
-        // JBL
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_jbl_tune_720bt",
-            name = "JBL Tune 720BT (Harman)",
-            gains31Db = listOf(
-                0.6f, 0.4f, 0.1f, -0.2f, -0.6f, -0.9f, -1.1f, -1.1f, -0.9f, -0.6f,
-                -0.3f, 0.0f, 0.2f, 0.3f, 0.4f, 0.4f, 0.3f, 0.2f, 0.5f, 0.9f,
-                1.3f, 1.6f, 1.5f, 1.0f, 0.2f, -0.8f, -1.1f, -0.3f, 0.5f, 0.7f, 0.2f,
-            ),
-            brand = "JBL",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_ath_m50x", "Audio-Technica ATH-M50x", "Audio-Technica", CatalogCategory.STUDIO, 8,
+            1.2f, 0.3f, -0.6f, -1.2f, -1.1f, 0.6f, -0.1f, -2.2f, -3.5f, -3.3f, -2.4f, 0.4f, 2.4f, 2.1f, 0.6f, -0.3f,
+            -0.7f, -0.6f, -0.2f, -0.7f, -0.7f, -0.8f, 0.2f, -1.4f, 0.1f, 1.8f, 1.6f, 0.4f, -1.0f, -1.9f, -2.3f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_jbl_live_660nc",
-            name = "JBL Live 660NC (Harman)",
-            gains31Db = listOf(
-                0.4f, 0.1f, -0.3f, -0.7f, -1.2f, -1.6f, -1.9f, -2.0f, -1.8f, -1.4f,
-                -0.9f, -0.4f, 0.0f, 0.3f, 0.5f, 0.5f, 0.4f, 0.3f, 0.6f, 1.0f,
-                1.5f, 1.9f, 1.8f, 1.1f, 0.1f, -1.0f, -1.4f, -0.4f, 0.5f, 0.8f, 0.3f,
-            ),
-            brand = "JBL",
-            category = CatalogCategory.OVER_EAR,
+        entry(
+            "catalog_moondrop_chu_2", "Moondrop Chu II", "Moondrop", CatalogCategory.IEM, 6,
+            -2.6f, -2.7f, -2.5f, -2.1f, -1.8f, -1.5f, -1.6f, -1.8f, -2.4f, -2.6f, -2.3f, -1.7f, -0.9f, 0.0f, 0.7f, 1.4f,
+            1.6f, 1.1f, 0.5f, 0.2f, 0.2f, -0.2f, -0.9f, -0.3f, 1.1f, 2.7f, 0.6f, -0.8f, -0.6f, -0.7f, -0.5f,
         ),
-        // Audio-Technica
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_ath_m50x",
-            name = "Audio-Technica ATH-M50x (Harman)",
-            gains31Db = listOf(
-                1.2f, 0.8f, 0.3f, -0.3f, -0.9f, -1.5f, -2.0f, -2.3f, -2.2f, -1.8f,
-                -1.2f, -0.5f, 0.2f, 0.7f, 0.9f, 0.8f, 0.6f, 0.3f, 0.5f, 0.9f,
-                1.2f, 1.4f, 1.0f, -0.4f, -2.2f, -2.6f, -1.8f, -0.6f, 0.4f, 0.8f, 0.3f,
-            ),
-            brand = "Audio-Technica",
-            category = CatalogCategory.STUDIO,
+        entry(
+            "catalog_moondrop_aria_2", "Moondrop Aria 2", "Moondrop", CatalogCategory.IEM, 3,
+            2.0f, 1.7f, 1.4f, 1.2f, 0.9f, 0.5f, -0.2f, -1.2f, -2.2f, -2.7f, -2.5f, -2.0f, -1.1f, -0.1f, 0.7f, 1.4f,
+            1.6f, 1.4f, 0.4f, -0.2f, -0.4f, -0.2f, 1.1f, 1.2f, 2.4f, 3.9f, 2.1f, 0.5f, -0.3f, -0.6f, -1.1f,
         ),
-        // Moondrop
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_moondrop_chu_2",
-            name = "Moondrop Chu II (Harman)",
-            gains31Db = listOf(
-                0.8f, 0.6f, 0.4f, 0.1f, -0.2f, -0.5f, -0.7f, -0.7f, -0.5f, -0.3f,
-                -0.1f, 0.1f, 0.2f, 0.3f, 0.3f, 0.2f, 0.0f, -0.1f, 0.1f, 0.5f,
-                0.9f, 1.1f, 0.8f, 0.2f, -0.8f, -1.4f, -1.2f, -0.2f, 0.6f, 0.9f, 0.4f,
-            ),
-            brand = "Moondrop",
-            category = CatalogCategory.IEM,
+        entry(
+            "catalog_truthear_zero_red", "Truthear Zero:Red", "Truthear", CatalogCategory.IEM, 15,
+            0.2f, 0.2f, 0.1f, 0.4f, 0.6f, 0.6f, 0.5f, 0.4f, 0.4f, 0.5f, 0.3f, -0.1f, -0.5f, -0.5f, -0.3f, 0.0f,
+            0.2f, -0.1f, -0.4f, -0.2f, 0.4f, 0.8f, 0.4f, 0.7f, 2.3f, 2.6f, 2.2f, 1.3f, 0.2f, -0.5f, -0.8f,
         ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_moondrop_aria_2",
-            name = "Moondrop Aria 2 (Harman)",
-            gains31Db = listOf(
-                1.0f, 0.8f, 0.5f, 0.2f, -0.1f, -0.4f, -0.6f, -0.6f, -0.4f, -0.2f,
-                0.0f, 0.1f, 0.2f, 0.3f, 0.3f, 0.2f, 0.1f, 0.0f, 0.2f, 0.5f,
-                0.8f, 1.0f, 0.8f, 0.4f, -0.4f, -1.0f, -0.8f, 0.0f, 0.7f, 1.0f, 0.5f,
-            ),
-            brand = "Moondrop",
-            category = CatalogCategory.IEM,
-        ),
-        // Truthear
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_truthear_zero_red",
-            name = "Truthear Zero:Red (Harman)",
-            gains31Db = listOf(
-                1.4f, 1.2f, 0.9f, 0.5f, 0.1f, -0.2f, -0.4f, -0.5f, -0.4f, -0.2f,
-                0.0f, 0.1f, 0.2f, 0.3f, 0.3f, 0.2f, 0.1f, 0.0f, 0.3f, 0.7f,
-                1.1f, 1.4f, 1.3f, 0.8f, 0.0f, -0.6f, -0.8f, 0.0f, 0.6f, 0.9f, 0.4f,
-            ),
-            brand = "Truthear",
-            category = CatalogCategory.IEM,
-        ),
-        CatalogHeadphoneEntry(
-            catalogId = "catalog_truthear_hexa",
-            name = "Truthear Hexa (Harman)",
-            gains31Db = listOf(
-                2.6f, 2.3f, 1.9f, 1.4f, 0.9f, 0.4f, 0.0f, -0.2f, -0.3f, -0.2f,
-                -0.1f, 0.0f, 0.1f, 0.2f, 0.2f, 0.1f, 0.0f, -0.1f, 0.1f, 0.4f,
-                0.7f, 0.9f, 0.7f, 0.2f, -0.6f, -1.2f, -1.4f, -0.4f, 0.5f, 0.8f, 0.3f,
-            ),
-            brand = "Truthear",
-            category = CatalogCategory.IEM,
+        entry(
+            "catalog_truthear_hexa", "Truthear Hexa", "Truthear", CatalogCategory.IEM, 12,
+            -0.7f, -0.3f, 0.4f, 1.0f, 1.5f, 1.9f, 1.6f, 0.8f, 0.0f, -0.8f, -1.1f, -1.1f, -0.8f, -0.5f, -0.1f, 0.4f,
+            0.5f, 0.3f, -0.2f, 0.3f, 1.1f, 1.0f, 0.3f, 2.4f, 3.7f, 3.0f, 0.8f, -0.5f, -0.4f, -1.4f, -1.4f,
         ),
     )
+
+    private val byId = entries.associateBy { it.catalogId }
+
+    /** Sound modes of the Q30 that were once listed without a measurement behind them. */
+    private val withdrawnQ30Ids = setOf("catalog_soundcore_q30_transparency", "catalog_soundcore_q30_warm_vocal")
+
+    private const val SOURCE_LABEL = "AutoEQ Catalog"
 
     fun filter(
         query: String,
@@ -450,11 +227,26 @@ object AutoEqCatalog {
     fun toCustomProfile(entry: CatalogHeadphoneEntry): CustomHeadphoneProfile = CustomHeadphoneProfile(
         id = entry.catalogId,
         name = entry.name,
-        gains31Db = List(31) { idx ->
-            val v = entry.gains31Db.getOrElse(idx) { 0f }
-            (if (v.isFinite()) v else 0f).coerceIn(-15f, 15f)
-        },
-        extraHeadroomDb = if (entry.extraHeadroomDb.isFinite()) entry.extraHeadroomDb.coerceAtLeast(0f) else 0f,
-        sourceLabel = "AutoEQ Catalog",
+        gains31Db = entry.gains31Db,
+        sourceLabel = SOURCE_LABEL,
     )
+
+    /** Profiles picked from an older version of this list keep their id but get the measured curve. */
+    fun refresh(profiles: List<CustomHeadphoneProfile>): List<CustomHeadphoneProfile> = profiles.map { profile ->
+        val entry = if (profile.sourceLabel != SOURCE_LABEL) {
+            null
+        } else {
+            byId[if (profile.id in withdrawnQ30Ids) "catalog_soundcore_q30" else profile.id]
+        }
+        if (entry == null) profile else toCustomProfile(entry).copy(id = profile.id)
+    }
+
+    private fun entry(
+        id: String,
+        name: String,
+        brand: String,
+        category: CatalogCategory,
+        measurements: Int,
+        vararg gainsDb: Float,
+    ) = CatalogHeadphoneEntry(id, name, gainsDb.toList(), brand, category, measurements)
 }

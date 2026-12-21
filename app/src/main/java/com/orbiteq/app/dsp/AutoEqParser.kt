@@ -252,11 +252,15 @@ object AutoEqParser {
         val sourceFreqs = FloatArray(deduplicated.size) { i -> deduplicated[i].freqHz }
         val sourceGains = FloatArray(deduplicated.size) { i -> deduplicated[i].gainDb }
 
-        val resampled = PleasureProfiles.resampleLog2(
-            sourceFreqsHz = sourceFreqs,
-            sourceGainsDb = sourceGains,
-            targetFreqsHz = PleasureProfiles.ISO_31_FREQUENCIES_HZ,
-        )
+        val resampled = if (MeasuredCurve.isMeasurement(sourceGains)) {
+            MeasuredCurve.correction31(sourceFreqs, sourceGains)
+        } else {
+            PleasureProfiles.resampleLog2(
+                sourceFreqsHz = sourceFreqs,
+                sourceGainsDb = sourceGains,
+                targetFreqsHz = PleasureProfiles.ISO_31_FREQUENCIES_HZ,
+            )
+        }
 
         val clamped31 = List(resampled.size) { i ->
             val v = resampled[i]

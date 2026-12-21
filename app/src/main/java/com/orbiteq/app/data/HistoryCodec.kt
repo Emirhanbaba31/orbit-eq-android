@@ -12,6 +12,7 @@ import com.orbiteq.app.model.DeEsserMode
 import com.orbiteq.app.model.DeviceDspBundle
 import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.TrackAcousticSignature
 import com.orbiteq.app.model.TrackActivityEntry
@@ -23,7 +24,7 @@ object HistoryCodec {
 
     const val MAX_HISTORY_ITEMS = 50
     const val MAX_USER_PEQ_BANDS = 6
-    const val MAX_TRACK_ACOUSTIC_CACHE = 120
+    const val MAX_TRACK_ACOUSTIC_CACHE = 240
     const val PRE_EQ_BAND_COUNT = 31
     private const val BAND_COUNT = 10
     private const val MIN_GAIN_DB = -15f
@@ -358,6 +359,15 @@ object HistoryCodec {
         }
     }
 
+    /** Bass, vocals and treble in dB, separated by spaces. */
+    fun encodePersonalTaste(taste: PersonalTaste): String =
+        taste.sanitized().run { "$bassDb $vocalDb $trebleDb" }
+
+    fun decodePersonalTaste(text: String?): PersonalTaste? {
+        val values = text?.trim()?.split(' ')?.map { it.toFloatOrNull() ?: return null } ?: return null
+        return if (values.size == 3) PersonalTaste(values[0], values[1], values[2]).sanitized() else null
+    }
+
     fun encodeTrackAcousticCache(cache: Map<String, TrackAcousticSignature>): String {
         val capped = cache.values
             .filter { it.trackKey.isNotBlank() }
@@ -376,6 +386,11 @@ object HistoryCodec {
             obj.put("deEsserMode", sig.deEsserMode.name)
             obj.put("mbcMode", sig.mbcMode.name)
             obj.put("updatedAtMs", sig.updatedAtMs)
+            if (sig.spectrumMemory.isNotEmpty()) {
+                val spectrum = JSONArray()
+                for (v in sig.spectrumMemory) spectrum.put(Math.round(sanitizeClampedFinite(v, -120f, 0f) * 10))
+                obj.put("spectrum", spectrum)
+            }
             array.put(obj)
         }
         return array.toString()
@@ -406,6 +421,10 @@ object HistoryCodec {
                     deEsserMode = deEsser,
                     mbcMode = mbc,
                     updatedAtMs = obj.optLong("updatedAtMs", 0L),
+                    spectrumMemory = obj.optJSONArray("spectrum")?.let { spectrum ->
+                        List(spectrum.length()) { spectrum.optDouble(it, Double.NaN).toFloat() / 10f }
+                            .takeIf { values -> values.all { it.isFinite() } }
+                    }.orEmpty(),
                 )
             }
             result

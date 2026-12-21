@@ -132,33 +132,12 @@ class FftAnalyzerTest {
             PleasureProfiles.ISO_LABELS,
         )
 
-        assertArrayEquals(
-            floatArrayOf(-1.5f, -3.5f, -4.5f, -3.0f, -0.5f, 0.5f, 2.0f, 2.5f, -1.5f, 0.5f),
-            PleasureProfiles.compensationCurveFor(HeadphoneProfile.Q30_CLEAN_BASE),
-            0.0001f,
-        )
-        assertArrayEquals(
-            floatArrayOf(-1.0f, -2.0f, -2.5f, -1.5f, 0.0f, 0.5f, 1.0f, 1.0f, -1.0f, 0.0f),
-            PleasureProfiles.compensationCurveFor(HeadphoneProfile.Q30_SAFE_STACK),
-            0.0001f,
-        )
-        assertArrayEquals(
-            FloatArray(10),
-            PleasureProfiles.compensationCurveFor(HeadphoneProfile.FLAT_GENERIC),
-            0.0001f,
-        )
-        assertArrayEquals(
-            floatArrayOf(-6.0f, -4.0f, -1.5f, 0.0f, 0.5f, 1.0f, 1.0f, 0.5f, 0.0f, -1.0f),
-            PleasureProfiles.compensationCurveFor(HeadphoneProfile.PHONE_SPEAKER_SAFE),
-            0.0001f,
-        )
-
         assertEquals(0.0f, PleasureProfiles.extraHeadroomDbFor(HeadphoneProfile.Q30_CLEAN_BASE), 0.0001f)
         assertEquals(2.0f, PleasureProfiles.extraHeadroomDbFor(HeadphoneProfile.Q30_SAFE_STACK), 0.0001f)
         assertEquals(0.0f, PleasureProfiles.extraHeadroomDbFor(HeadphoneProfile.FLAT_GENERIC), 0.0001f)
         assertEquals(0.0f, PleasureProfiles.extraHeadroomDbFor(HeadphoneProfile.PHONE_SPEAKER_SAFE), 0.0001f)
 
-        // Verify defensive copies for target and compensation curves
+        // Verify defensive copies for target curves
         PleasureMode.entries.forEach { mode ->
             val first = PleasureProfiles.targetCurveFor(mode)
             assertEquals(10, first.size)
@@ -167,9 +146,6 @@ class FftAnalyzerTest {
             first[0] = 99f
             assertEquals(originalZero, PleasureProfiles.targetCurveFor(mode)[0], 0.0001f)
         }
-        val compCopy = PleasureProfiles.compensationCurveFor(HeadphoneProfile.Q30_CLEAN_BASE)
-        compCopy[0] = 99f
-        assertEquals(-1.5f, PleasureProfiles.compensationCurveFor(HeadphoneProfile.Q30_CLEAN_BASE)[0], 0.0001f)
     }
 
     @Test

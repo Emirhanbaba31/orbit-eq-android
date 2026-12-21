@@ -143,8 +143,7 @@ class SpectralBalancerTest {
         val dtSec = STEP_MS / 1000.0f
         var nowMs = 0L
         var prev = balancer.observe(quantizeNormalized(darkPcm, 0), SAMPLE_RATE, nowMs, "track-A")
-        var maxRisingRate = 0f
-        var maxSettledRate = 0f
+        var fastest = 0f
 
         val framesPerTrack = ((12.0 * 1000.0) / STEP_MS).toInt()
         for (tick in 1..framesPerTrack * 2) {
@@ -156,14 +155,11 @@ class SpectralBalancerTest {
             val frame = quantizeNormalized(pcm, sampleIdx)
             val curr = balancer.observe(frame, SAMPLE_RATE, nowMs, trackKey)
 
-            val rateLimit = if (curr.confidence < 1.0f) 1.5f else 0.4f
             for (b in 0 until 10) {
                 val rate = abs(curr.correctionDb[b] - prev.correctionDb[b]) / dtSec
-                if (curr.confidence < 1.0f) {
-                    if (rate > maxRisingRate) maxRisingRate = rate
-                } else {
-                    if (rate > maxSettledRate) maxSettledRate = rate
-                }
+                val growing = curr.correctionDb[b] * prev.correctionDb[b] >= 0f && abs(curr.correctionDb[b]) > abs(prev.correctionDb[b])
+                val rateLimit = if (growing) SpectralBalancer.SLEW_DB_PER_SEC else SpectralBalancer.SLEW_BACK_DB_PER_SEC
+                fastest = maxOf(fastest, rate)
                 assertTrue(
                     "Slew exceeded at tick=$tick band=$b track=$trackKey conf=${curr.confidence}: $rate > $rateLimit dB/s",
                     rate <= rateLimit + 1e-3f,
@@ -174,7 +170,7 @@ class SpectralBalancerTest {
             }
             prev = curr
         }
-        println("slew: maxRising=%.3f dB/s (limit 1.5), maxSettled=%.3f dB/s (limit 0.4)".format(maxRisingRate, maxSettledRate))
+        println("slew: fastest %.3f dB/s".format(fastest))
     }
 
     @Test
@@ -201,7 +197,7 @@ class SpectralBalancerTest {
         val click = ByteArray(FRAME_SIZE) { 128.toByte() }.also { it[512] = 255.toByte() }
 
         // Settle on dark track.
-        val settleFrames = ((9.0 * 1000.0) / STEP_MS).toInt()
+        val settleFrames = ((13.0 * 1000.0) / STEP_MS).toInt()
         for (i in 0 until settleFrames) {
             nowMs = 160L + i * STEP_MS
             val start = (i * (SAMPLE_RATE * STEP_MS / 1000L)).toInt()
@@ -258,6 +254,113 @@ class SpectralBalancerTest {
         val maxPkPk = (0 until 10).maxOf { maxCorr[it] - minCorr[it] }
         println("pumping: maxPkPk=%.3f dB (limit < 0.6 dB)".format(maxPkPk))
         assertTrue("Loud/quiet peak-to-peak must be < 0.6 dB, got $maxPkPk", maxPkPk < 0.6f)
+    }
+
+    /** Kick with full music, then a quiet bright gap, as in trap or phonk. */
+    @Test
+    fun loudMomentsCountMoreThanTheGapsBetweenThem() {
+        val music = synthesizeBalancedTrack(durationSec = 5.0, sampleRate = SAMPLE_RATE, seed = 909L)
+        val gap = applyEqCurve(music, floatArrayOf(-20f, -20f, -18f, -14f, -8f, 0f, 4f, 8f, 10f, 10f), SAMPLE_RATE)
+        fun trebleError(asPlayed: Boolean): Float {
+            val balancer = SpectralBalancer()
+            lateinit var d: BalanceDecision
+            for (i in 0 until 300) {
+                val source = if (i % 2 == 0) music else gap
+                val gain = if (i % 2 == 0) 1f else 0.12f
+                val start = i * 3840
+                val frame = if (asPlayed) quantizeScaled(source, start, gain) else quantizeNormalized(source, start)
+                d = balancer.observe(frame, SAMPLE_RATE, i * STEP_MS, "phonk", asPlayed = asPlayed)
+            }
+            return abs(d.deviationDb[8])
+        }
+        val before = trebleError(asPlayed = false)
+        val now = trebleError(asPlayed = true)
+        println("treble error of a track with bright gaps: %.1f dB scaled, %.1f dB as played".format(before, now))
+        assertTrue("scaled captures should be fooled here: $before", before > 4f)
+        assertTrue("as played: $now", now < 1f)
+    }
+
+    @Test
+    fun turnedDownMusicMeasuresTheSame() {
+        val music = synthesizeBalancedTrack(durationSec = 5.0, sampleRate = SAMPLE_RATE, seed = 910L)
+        fun deviation(gain: Float): FloatArray {
+            val balancer = SpectralBalancer()
+            lateinit var d: BalanceDecision
+            for (i in 0 until 300) {
+                d = balancer.observe(quantizeScaled(music, i * 3840, gain), SAMPLE_RATE, i * STEP_MS, "t", asPlayed = true)
+            }
+            return d.deviationDb
+        }
+        val full = deviation(1f)
+        val quiet = deviation(0.1f) // -20 dB
+        println("20 dB down: " + quiet.indices.joinToString { "%.1f".format(quiet[it] - full[it]) })
+        for (b in 1..8) assertEquals("band $b", full[b], quiet[b], 0.8f)
+    }
+
+    @Test
+    fun knownSongStartsCorrected() {
+        val dark = applyEqCurve(
+            synthesizeBalancedTrack(durationSec = 5.0, sampleRate = SAMPLE_RATE, seed = 911L),
+            floatArrayOf(3.0f, 3.0f, 2.0f, 1.0f, 0.0f, -1.5f, -3.5f, -6.0f, -7.0f, -8.0f),
+            SAMPLE_RATE,
+        )
+        fun play(balancer: SpectralBalancer, seconds: Double, memory: List<Float> = emptyList()): BalanceDecision {
+            lateinit var d: BalanceDecision
+            for (i in 0..(seconds * 1000 / STEP_MS).toInt()) {
+                d = balancer.observe(quantizeNormalized(dark, i * 3840), SAMPLE_RATE, i * STEP_MS, "song", memory)
+            }
+            return d
+        }
+        val first = SpectralBalancer()
+        play(first, 20.0)
+        assertEquals("too early to remember", null, first.memory())
+        val settled = play(SpectralBalancer().also { first.reset() }, 40.0)
+        play(first, 40.0)
+        val memory = first.memory()!!
+
+        val unknown = play(SpectralBalancer(), 2.0)
+        val known = play(SpectralBalancer(), 2.0, memory)
+        println("after 2 s: unknown ${unknown.correctionDb[8]}, known ${known.correctionDb[8]}, settled ${settled.correctionDb[8]}")
+        for (b in 0 until 10) assertEquals("band $b", settled.correctionDb[b], known.correctionDb[b], 0.4f)
+        assertTrue(abs(unknown.correctionDb[8]) < 0.6f)
+    }
+
+    @Test
+    fun aMissingTitleOnlyCountsAsAnotherSongAfterAWhile() {
+        val music = synthesizeBalancedTrack(durationSec = 5.0, sampleRate = SAMPLE_RATE, seed = 913L)
+        val balancer = SpectralBalancer()
+        var tick = 0
+        fun play(key: String?, seconds: Double): BalanceDecision {
+            lateinit var d: BalanceDecision
+            repeat((seconds * 1000 / STEP_MS).toInt()) {
+                d = balancer.observe(quantizeNormalized(music, tick * 3840), SAMPLE_RATE, tick * STEP_MS, key)
+                tick++
+            }
+            return d
+        }
+        assertTrue("a late title keeps what was heard", play(null, 4.0).confidence > 0.1f && play("a", 0.2).confidence > 0.1f)
+        assertEquals(1f, play("a", 14.0).confidence, 0f)
+        assertEquals("a short gap", 1f, play(null, 2.0).confidence, 0f)
+        assertEquals(1f, play("a", 0.2).confidence, 0f)
+        assertTrue("another source", play(null, 4.0).confidence < 0.2f)
+        play(null, 15.0)
+        assertEquals("a song after it", 0f, play("a", 0.2).confidence, 0f)
+    }
+
+    /** Same title, other recording: the memory has to give way. */
+    @Test
+    fun wrongMemoryIsReplaced() {
+        val music = synthesizeBalancedTrack(durationSec = 5.0, sampleRate = SAMPLE_RATE, seed = 912L)
+        val wrong = List(10) { SpectralBalancer.REFERENCE_DB[it] - 12f + if (it > 6) -9f else 0f } + List(10) { -60f }
+        val balancer = SpectralBalancer()
+        lateinit var early: BalanceDecision
+        lateinit var late: BalanceDecision
+        for (i in 0 until 2250) {
+            late = balancer.observe(quantizeNormalized(music, i * 3840), SAMPLE_RATE, i * STEP_MS, "song", wrong)
+            if (i == 25) early = late
+        }
+        assertTrue("the wrong memory was applied: ${early.correctionDb[7]}", early.correctionDb[7] > 2f)
+        assertTrue("and forgotten: ${late.correctionDb.toList()}", late.correctionDb.all { abs(it) <= 1f })
     }
 
     @Test

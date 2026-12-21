@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ import com.orbiteq.app.model.ModeResolutionSource
 import com.orbiteq.app.model.PleasureMode
 import kotlinx.coroutines.flow.StateFlow
 import com.orbiteq.app.ui.components.BlindAbTestDialog
+import com.orbiteq.app.ui.components.TasteTestDialog
 import com.orbiteq.app.ui.components.HeadphoneTestDialog
 import com.orbiteq.app.ui.components.WhyThisSoundDialog
 import com.orbiteq.app.ui.icons.OrbitIcons
@@ -130,6 +132,7 @@ fun OrbitApp(
     var showQuickHeadphoneTest by rememberSaveable { mutableStateOf(false) }
     var showBlindAbTest by rememberSaveable { mutableStateOf(false) }
     var showWhyThisSound by rememberSaveable { mutableStateOf(false) }
+    var showTasteTest by rememberSaveable { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotionEnabled()
 
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
@@ -200,6 +203,9 @@ fun OrbitApp(
                                         onApplyQuickPreset = viewModel::applyQuickSoundPreset,
                                         onAutoProfileChange = viewModel::setAutoProfileEnabled,
                                         onAutopilotTasteChange = viewModel::setAutopilotTaste,
+                                        onPersonalTasteChange = viewModel::setPersonalTaste,
+                                        onSongDynamicsChange = viewModel::setSongDynamicsEnabled,
+                                        onOpenTasteTest = { showTasteTest = true },
                                         onOpenHeadphoneTest = { showQuickHeadphoneTest = true },
                                         onOpenWhyThisSound = { showWhyThisSound = true },
                                         onOpenBlindAbTest = { showBlindAbTest = true },
@@ -301,6 +307,27 @@ fun OrbitApp(
                         onSetBlindBypass = viewModel::setBlindAbBypass,
                         onClearBlindBypass = viewModel::clearBlindAbBypass,
                         onDismiss = { showBlindAbTest = false },
+                    )
+                }
+
+                if (showTasteTest) {
+                    // Heard, not reported by the player: that needs a permission the user may not have given.
+                    val telemetry = viewModel.telemetry.collectAsStateWithLifecycle()
+                    val musicPlaying by remember { derivedStateOf { telemetry.value.spectrumBins36.max() > 0.05f } }
+                    TasteTestDialog(
+                        obstacle = when {
+                            !uiState.settings.powerEnabled -> R.string.taste_test_needs_power
+                            uiState.connectedDevice.isSpeaker -> R.string.taste_test_needs_headphones
+                            uiState.autoBypassedByRule -> R.string.taste_test_app_excluded
+                            !musicPlaying -> R.string.taste_test_needs_music
+                            else -> null
+                        },
+                        onProbe = viewModel::setTasteProbe,
+                        onSave = {
+                            viewModel.setPersonalTaste(it)
+                            showTasteTest = false
+                        },
+                        onDismiss = { showTasteTest = false },
                     )
                 }
 

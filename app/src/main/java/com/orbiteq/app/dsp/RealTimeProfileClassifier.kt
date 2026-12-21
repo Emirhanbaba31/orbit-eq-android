@@ -51,7 +51,6 @@ data class AutoProfileDecision(
  *  - Smooth Vocal & Detail Clarity (0.0..+2.8 dB)
  *  - Smooth Sub-Bass & Starlight Air macros
  *  - Dynamic De-Esser (OFF / GENTLE / STRONG with dwell hysteresis)
- *  - Dynamic Multi-Band Punch (OFF for dynamic audiophile tracks / SUBTLE for dense mixes)
  */
 class RealTimeProfileClassifier {
 
@@ -81,11 +80,6 @@ class RealTimeProfileClassifier {
     private var deEsserStreak: Int = 0
     private var lastDeEsserSwitchMs: Long = Long.MIN_VALUE
 
-    private var activeMbcMode: MbcMode = MbcMode.OFF
-    private var candidateMbc: MbcMode = MbcMode.OFF
-    private var mbcStreak: Int = 0
-    private var lastMbcSwitchMs: Long = Long.MIN_VALUE
-
     private var lowRatio: Float = 0.33f
     private var midRatio: Float = 0.34f
     private var highRatio: Float = 0.33f
@@ -112,10 +106,6 @@ class RealTimeProfileClassifier {
         candidateDeEsser = DeEsserMode.OFF
         deEsserStreak = 0
         lastDeEsserSwitchMs = Long.MIN_VALUE
-        activeMbcMode = MbcMode.OFF
-        candidateMbc = MbcMode.OFF
-        mbcStreak = 0
-        lastMbcSwitchMs = Long.MIN_VALUE
         lowRatio = 0.33f
         midRatio = 0.34f
         highRatio = 0.33f
@@ -241,10 +231,6 @@ class RealTimeProfileClassifier {
         candidateDeEsser = sig.deEsserMode
         deEsserStreak = 0
         lastDeEsserSwitchMs = nowMs
-        activeMbcMode = sig.mbcMode
-        candidateMbc = sig.mbcMode
-        mbcStreak = 0
-        lastMbcSwitchMs = nowMs
         seededFromCache = true
     }
 
@@ -261,8 +247,6 @@ class RealTimeProfileClassifier {
         lastConfidence = 0
         deEsserStreak = 0
         lastDeEsserSwitchMs = Long.MIN_VALUE
-        mbcStreak = 0
-        lastMbcSwitchMs = Long.MIN_VALUE
         seededFromCache = false
         // Gently decay continuous autopilot offsets halfway so transition into new song is silky
         smoothedTiltDbPerOct *= 0.4f
@@ -282,7 +266,8 @@ class RealTimeProfileClassifier {
         autoBassMacroDb = normalizeZero(smoothedBassMacroDb),
         autoAirMacroDb = normalizeZero(smoothedAirMacroDb),
         autoDeEsserMode = activeDeEsserMode,
-        autoMbcMode = activeMbcMode,
+        // Dense masters are already squashed; squashing them again only takes away punch.
+        autoMbcMode = MbcMode.OFF,
         lowEnergyRatio = lowRatio,
         midEnergyRatio = midRatio,
         highEnergyRatio = highRatio,
@@ -373,7 +358,7 @@ class RealTimeProfileClassifier {
         val tasteBassBias: Float
         val tasteAirBias: Float
         when (taste) {
-            AutopilotTaste.REFERENCE -> {
+            AutopilotTaste.REFERENCE, AutopilotTaste.PERSONAL -> {
                 tasteTiltBias = 0f
                 tasteVocalBias = 0f
                 tasteBassBias = 0f
@@ -443,9 +428,7 @@ class RealTimeProfileClassifier {
     }
 
     /**
-     * Dynamically toggles De-Esser & Multi-Band Punch with hysteresis so clean acoustic/audiophile
-     * tracks stay 100% uncompressed (MbcMode.OFF, DeEsserMode.OFF) while harsh or dense tracks
-     * get transparent smoothing.
+     * Toggles the de-esser with hysteresis so clean tracks stay untouched while harsh ones get smoothed.
      */
     private fun updateDynamicsHysteresis(f: SpectralFeatures, nowMs: Long) {
         val desiredDeEsser = when {
@@ -469,28 +452,6 @@ class RealTimeProfileClassifier {
         ) {
             activeDeEsserMode = desiredDeEsser
             lastDeEsserSwitchMs = nowMs
-        }
-
-        // Preserve uncompressed micro-dynamics (OFF) for airy/vocal/high-crest tracks;
-        // use SUBTLE glue for heavy bass / dense mixes.
-        val needsSubtleGlue = (f.sub >= 0.62f || (f.low >= 0.56f && f.rmsCrest < 0.30f))
-        val desiredMbc = if (needsSubtleGlue) MbcMode.SUBTLE else MbcMode.OFF
-        if (desiredMbc == candidateMbc) {
-            mbcStreak++
-        } else {
-            candidateMbc = desiredMbc
-            mbcStreak = 1
-        }
-        val elapsedMbc = if (lastMbcSwitchMs == Long.MIN_VALUE) Long.MAX_VALUE else (nowMs - lastMbcSwitchMs)
-        val canInitMbc = activeFrameCount >= INITIAL_LOCK_FRAMES && lastMbcSwitchMs == Long.MIN_VALUE
-        if (desiredMbc != activeMbcMode &&
-            (
-                (canInitMbc && mbcStreak >= INITIAL_STREAK_FRAMES) ||
-                    (mbcStreak >= DYNAMICS_SWITCH_STREAK && elapsedMbc >= DYNAMICS_DWELL_MS)
-                )
-        ) {
-            activeMbcMode = desiredMbc
-            lastMbcSwitchMs = nowMs
         }
     }
 

@@ -83,7 +83,7 @@
 
     <string name="headphone_profile_title">Headphone correction</string>
     <string name="profile_q30_clean_base">Q30 standard</string>
-    <string name="profile_q30_clean_base_desc">If Soundcore is set to Flat or Acoustic</string>
+    <string name="profile_q30_clean_base_desc">If Soundcore is set to Soundcore Signature</string>
     <string name="profile_q30_safe_stack">Q30 + Soundcore preset</string>
     <string name="profile_q30_safe_stack_desc">Keeps your Soundcore preset and leaves 2 dB of headroom</string>
     <string name="profile_flat_generic">Flat / Generic</string>
@@ -92,7 +92,7 @@
     <string name="profile_phone_speaker_desc">Reduces deep bass a small speaker cannot play</string>
 
     <string name="q30_tip_title">Soundcore Life Q30 Synergy</string>
-    <string name="q30_tip_body">The Soundcore preset runs inside the headphones and works alongside Tını. For the best result choose Acoustic or Flat in Soundcore and use Q30 standard here.</string>
+    <string name="q30_tip_body">The Soundcore preset runs inside the headphones. Q30 standard is based on measurements made with the Soundcore Signature preset. For the best result choose Soundcore Signature in the Soundcore app and keep noise cancelling on.</string>
     <string name="q30_tip_dismiss">Got it</string>
 
     <string name="setup_section_title">Engine setup &amp; permissions</string>
@@ -329,6 +329,28 @@
     <string name="auto_taste_warm">Warm</string>
     <string name="auto_taste_bright">Bright</string>
     <string name="auto_taste_bass_clean">More bass</string>
+    <string name="auto_taste_personal">Mine</string>
+    <string name="taste_test_title">Taste test</string>
+    <string name="taste_test_sub">Finds your bass, vocal and treble balance in 12 questions</string>
+    <string name="taste_test_desc">Switch between A and B while music plays. Both are equally loud; pick the one you like better.</string>
+    <string name="taste_test_round_fmt">Question %1$d / %2$d</string>
+    <string name="taste_test_needs_power">Turn Tını on first.</string>
+    <string name="taste_test_needs_headphones">This test needs headphones. Please connect yours.</string>
+    <string name="taste_test_app_excluded">Tını is off in this app. Play the music in another one.</string>
+    <string name="taste_test_needs_music">Play a song to begin.</string>
+    <string name="taste_test_hear_both">Listen to both first.</string>
+    <string name="taste_test_which">Which one is nicer?</string>
+    <string name="taste_test_pick_a">Pick A</string>
+    <string name="taste_test_pick_b">Pick B</string>
+    <string name="taste_test_start">Start</string>
+    <string name="taste_test_same">No difference</string>
+    <string name="taste_test_finish">That is enough</string>
+    <string name="taste_test_cancel">Cancel</string>
+    <string name="taste_test_result_title">Your balance</string>
+    <string name="taste_test_result_desc">This is what you hear now. Autopilot will add this balance to every song; you can still change it by hand.</string>
+    <string name="taste_test_save">Use it</string>
+    <string name="song_dynamics_title">Rise with the song</string>
+    <string name="song_dynamics_sub">Calm parts step back, the chorus arrives at full strength</string>
 
     <string name="hud_bt_codec_aac_badge">AAC/SBC guard</string>
     <string name="hud_bt_codec_ldac_badge">LDAC</string>

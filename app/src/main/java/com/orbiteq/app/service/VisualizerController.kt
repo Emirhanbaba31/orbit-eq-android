@@ -1,14 +1,27 @@
 package com.orbiteq.app.service
 
 import android.media.audiofx.Visualizer
+import kotlin.math.abs
+
+/** About 20 ms of music as unsigned 8-bit samples. */
+class WaveCapture(
+    /** Reused by the next capture. */
+    val pcm: ByteArray,
+    /** The samples keep the level of the music; otherwise the platform scaled them up. */
+    val asPlayed: Boolean,
+)
 
 class VisualizerController {
 
     private var visualizer: Visualizer? = null
-    private var fftBuffer: ByteArray = ByteArray(DEFAULT_CAPTURE_SIZE)
     private var waveBuffer: ByteArray = ByteArray(DEFAULT_CAPTURE_SIZE)
     private val peakRms = Visualizer.MeasurementPeakRms()
     private var measurementEnabled = false
+    private val scaling = CaptureScaling()
+    /** What the platform was last told; it starts out scaling. */
+    private var activeAsPlayed = false
+    private var scalingChangedMs = LONG_AGO
+    private var canChangeScaling = true
 
     @Volatile
     var isRunning: Boolean = false
@@ -29,39 +42,47 @@ class VisualizerController {
         return startInternal(requested) || (requested > 0 && startInternal(0))
     }
 
+    /** The latest block of music, or null if there is none. */
     @Synchronized
-    fun captureFft(): ByteArray? {
+    fun captureWaveform(nowMs: Long): WaveCapture? {
         val current = visualizer ?: return null
         if (!isRunning) return null
         return try {
-            val status = current.getFft(fftBuffer)
-            if (status == Visualizer.SUCCESS) {
-                fftBuffer
-            } else {
-                if (status == Visualizer.ERROR_DEAD_OBJECT || status == Visualizer.ERROR_NO_INIT) {
-                    stop()
-                }
-                null
+            // Captures lie in the past by the latency of the output, so for a moment they are still scaled the old way.
+            val settled = nowMs - scalingChangedMs >= SCALING_SETTLE_MS
+            val status = current.getWaveForm(waveBuffer)
+            if (status != Visualizer.SUCCESS) {
+                if (status == Visualizer.ERROR_DEAD_OBJECT || status == Visualizer.ERROR_NO_INIT) stop()
+                return null
             }
-        } catch (_: SecurityException) {
-            stop()
-            null
+            val asPlayed = activeAsPlayed && settled
+            if (settled) {
+                if (activeAsPlayed) {
+                    scaling.onPeak(waveBuffer.maxOf { abs((it.toInt() and 0xFF) - 128) }, nowMs)
+                } else {
+                    val measured = measurementEnabled && current.getMeasurementPeakRms(peakRms) == Visualizer.SUCCESS
+                    scaling.onScaled(if (measured) peakRms.mPeak / 100f else Float.NaN, nowMs)
+                }
+                if (applyScaling(current)) scalingChangedMs = nowMs
+            }
+            WaveCapture(waveBuffer, asPlayed)
         } catch (_: RuntimeException) {
             stop()
             null
         }
     }
 
-    /** Unsigned 8-bit PCM of the latest block, or null; a failure here never stops the FFT. */
-    @Synchronized
-    fun captureWaveform(): ByteArray? {
-        val current = visualizer ?: return null
-        if (!isRunning) return null
-        return try {
-            if (current.getWaveForm(waveBuffer) == Visualizer.SUCCESS) waveBuffer else null
+    /** Returns whether the platform now scales differently. */
+    private fun applyScaling(target: Visualizer): Boolean {
+        if (!canChangeScaling || activeAsPlayed == scaling.asPlayed) return false
+        val mode = if (scaling.asPlayed) Visualizer.SCALING_MODE_AS_PLAYED else Visualizer.SCALING_MODE_NORMALIZED
+        val accepted = try {
+            target.setScalingMode(mode) == Visualizer.SUCCESS
         } catch (_: RuntimeException) {
-            null
+            false
         }
+        if (accepted) activeAsPlayed = scaling.asPlayed else canChangeScaling = false
+        return accepted
     }
 
     /** RMS loudness in dBFS from the latest block, or NaN if unavailable or below -90 dB. */
@@ -103,10 +124,11 @@ class VisualizerController {
             created = Visualizer(sessionId)
             val captureSize = chooseCaptureSize()
             created.captureSize = captureSize
-            try {
-                created.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
-            } catch (_: RuntimeException) {
-            }
+            scaling.reset()
+            activeAsPlayed = false
+            canChangeScaling = true
+            scalingChangedMs = LONG_AGO
+            applyScaling(created)
             val peakRmsEnabled = try {
                 created.setMeasurementMode(Visualizer.MEASUREMENT_MODE_PEAK_RMS) == Visualizer.SUCCESS
             } catch (_: RuntimeException) {
@@ -126,7 +148,6 @@ class VisualizerController {
                 DEFAULT_SAMPLE_RATE_HZ
             }
 
-            fftBuffer = ByteArray(captureSize)
             waveBuffer = ByteArray(captureSize)
             visualizer = created
             measurementEnabled = peakRmsEnabled
@@ -179,5 +200,8 @@ class VisualizerController {
         const val DEFAULT_CAPTURE_SIZE = 1024
         const val DEFAULT_SAMPLE_RATE_HZ = 48000
         const val MIN_LOUDNESS_DB = -90f
+        /** Longer than the latency of Bluetooth outputs. */
+        const val SCALING_SETTLE_MS = 500L
+        const val LONG_AGO = -SCALING_SETTLE_MS
     }
 }

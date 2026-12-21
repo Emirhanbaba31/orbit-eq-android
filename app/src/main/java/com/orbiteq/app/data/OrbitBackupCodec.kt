@@ -3,6 +3,7 @@ package com.orbiteq.app.data
 import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.model.DEFAULT_ACCENT_COLOR
 import com.orbiteq.app.model.AppRule
+import com.orbiteq.app.dsp.AutoEqCatalog
 import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.model.BluetoothCodecMode
 import com.orbiteq.app.model.CustomHeadphoneProfile
@@ -13,6 +14,7 @@ import com.orbiteq.app.model.HeadphoneProfile
 import com.orbiteq.app.model.MbcMode
 import com.orbiteq.app.model.OrbitSettings
 import com.orbiteq.app.model.OrbitThemeMode
+import com.orbiteq.app.model.PersonalTaste
 import com.orbiteq.app.model.PleasureMode
 import com.orbiteq.app.model.ResponseSpeed
 import com.orbiteq.app.model.SessionAttachmentMode
@@ -56,6 +58,8 @@ data class OrbitBackupPayload(
     val nightModeEnabled: Boolean = false,
     val autoProfileEnabled: Boolean = false,
     val autopilotTaste: AutopilotTaste = AutopilotTaste.REFERENCE,
+    val personalTaste: PersonalTaste? = null,
+    val songDynamicsEnabled: Boolean? = null,
     val btCodecMode: BluetoothCodecMode = BluetoothCodecMode.AUTO,
     val userPeqEnabled: Boolean = true,
     val userParametricBands: List<UserParametricBand> = emptyList(),
@@ -143,6 +147,8 @@ object OrbitBackupCodec {
             put("nightModeEnabled", settings.nightModeEnabled)
             put("autoProfileEnabled", settings.autoProfileEnabled)
             put("autopilotTaste", settings.autopilotTaste.name)
+            settings.personalTaste?.let { put("personalTaste", HistoryCodec.encodePersonalTaste(it)) }
+            put("songDynamics", settings.songDynamicsEnabled)
             put("btCodecMode", settings.btCodecMode.name)
             put("userPeqEnabled", settings.userPeqEnabled)
             put(
@@ -289,6 +295,8 @@ object OrbitBackupCodec {
                     settingsObj.opt("autopilotTaste") as? String,
                     AutopilotTaste.REFERENCE,
                 ),
+                personalTaste = HistoryCodec.decodePersonalTaste(settingsObj.opt("personalTaste") as? String),
+                songDynamicsEnabled = settingsObj.opt("songDynamics") as? Boolean,
                 btCodecMode = parseEnumOrDefault(
                     settingsObj.opt("btCodecMode") as? String,
                     BluetoothCodecMode.AUTO,
@@ -398,6 +406,9 @@ object OrbitBackupCodec {
             nightModeEnabled = payload.nightModeEnabled,
             autoProfileEnabled = payload.autoProfileEnabled,
             autopilotTaste = if (payload.schemaVersion >= 4) payload.autopilotTaste else current.autopilotTaste,
+            // Older backups do not have these.
+            personalTaste = payload.personalTaste ?: current.personalTaste,
+            songDynamicsEnabled = payload.songDynamicsEnabled ?: current.songDynamicsEnabled,
             btCodecMode = if (payload.schemaVersion >= 4) payload.btCodecMode else current.btCodecMode,
             userPeqEnabled = if (payload.schemaVersion >= 4) payload.userPeqEnabled else current.userPeqEnabled,
             userParametricBands = if (payload.schemaVersion >= 4) {
@@ -422,7 +433,7 @@ object OrbitBackupCodec {
             },
             // Merge collections cleanly
             customPresets = mergedPresets.values.toList(),
-            customHeadphoneProfiles = mergedCustomProfiles.values.toList(),
+            customHeadphoneProfiles = AutoEqCatalog.refresh(mergedCustomProfiles.values.toList()),
             deviceProfiles = mergeNormalizedMaps(current.deviceProfiles, payload.deviceProfiles),
             deviceCustomProfileIds = mergedCustomProfileBindings,
             deviceDefaultModes = mergeNormalizedMaps(current.deviceDefaultModes, payload.deviceDefaultModes),

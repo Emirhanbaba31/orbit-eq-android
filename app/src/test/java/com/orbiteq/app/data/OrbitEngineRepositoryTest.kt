@@ -1,5 +1,8 @@
 package com.orbiteq.app.data
 
+import com.orbiteq.app.dsp.AutoEqCatalog
+import com.orbiteq.app.model.PersonalTaste
+import com.orbiteq.app.model.AutopilotTaste
 import com.orbiteq.app.dsp.AppRuleResolver
 import com.orbiteq.app.model.AppRule
 import com.orbiteq.app.model.AppRuleAction
@@ -961,7 +964,11 @@ class OrbitEngineRepositoryTest {
         val mergedProfiles = OrbitEngineRepository.uiState.value.settings.customHeadphoneProfiles
         assertEquals(3, mergedProfiles.size)
         assertEquals(1, mergedProfiles.count { it.id == "catalog_soundcore_q30" })
-        assertEquals(-4.0f, mergedProfiles.first { it.id == "catalog_soundcore_q30" }.gains31Db[0], 0.0001f)
+        assertEquals(
+            "a guess from an older version gives way to the measurement",
+            AutoEqCatalog.entries.first { it.catalogId == "catalog_soundcore_q30" }.gains31Db,
+            mergedProfiles.first { it.id == "catalog_soundcore_q30" }.gains31Db,
+        )
         assertEquals("catalog_sony_xm5", mergedProfiles.last().id)
         assertEquals(mergedProfiles, gateway.currentSettings().customHeadphoneProfiles)
     }
@@ -1367,5 +1374,24 @@ class OrbitEngineRepositoryTest {
         fun currentSettings(): OrbitSettings = settingsState.value
 
         fun currentHistory(): List<TrackActivityEntry> = historyBacking.value
+    }
+
+    @Test
+    fun tasteTestResultIsStoredAndSelected() {
+        OrbitEngineRepository.setPersonalTaste(PersonalTaste(9f, 1f, Float.NaN))
+        val settings = OrbitEngineRepository.uiState.value.settings
+        assertEquals(PersonalTaste(6f, 1f, 0f), settings.personalTaste)
+        assertEquals(AutopilotTaste.PERSONAL, settings.autopilotTaste)
+
+        val prefs = mutablePreferencesOf()
+        OrbitPreferencesStore.encodeSettings(prefs, settings.copy(songDynamicsEnabled = false))
+        val stored = OrbitPreferencesStore.decodeSettings(prefs)
+        assertEquals(settings.personalTaste, stored.personalTaste)
+        assertEquals(AutopilotTaste.PERSONAL, stored.autopilotTaste)
+        assertEquals(false, stored.songDynamicsEnabled)
+
+        val fresh = OrbitPreferencesStore.decodeSettings(mutablePreferencesOf())
+        assertNull(fresh.personalTaste)
+        assertTrue(fresh.songDynamicsEnabled)
     }
 }

@@ -242,10 +242,10 @@ class OrbitModelsTest {
         )
 
         val q30Curve31 = PleasureProfiles.compensationCurve31For(HeadphoneProfile.Q30_CLEAN_BASE)
-        // Sculpt Q30 mid-bass bloom (80-250 Hz), boost recessed 2.5-4 kHz upper mids, tame 6.3-8 kHz peak
-        assertTrue(q30Curve31[8] < -3.0f) // 125 Hz mid-bass cut
-        assertTrue(q30Curve31[22] > 2.0f) // 3150 Hz upper-mid lift
-        assertTrue(q30Curve31[26] < 0f) // 8000 Hz resonance tame
+        // All published measurements agree: far too much bass, a dip around 3-4 kHz, a bright top.
+        assertTrue(q30Curve31[8] < -6.0f) // 125 Hz
+        assertTrue(q30Curve31[23] > 2.0f) // 4 kHz
+        assertTrue(q30Curve31[27] < -2.0f) // 10 kHz
 
         // interpolate10To31 preserves flat & log2-tilted curves and sanitizes non-finite entries
         val flat10 = FloatArray(10) { -2.5f }
@@ -308,17 +308,6 @@ class OrbitModelsTest {
 
     @Test
     fun pleasureProfilesV3VoicingTiltAndAdaptiveShiftsMatchSpecification() {
-        val expectedQ30_31 = floatArrayOf(
-            0.0f, -0.3f, -0.8f, -1.6f, -2.5f, -3.5f, -4.4f, -5.0f, -5.2f, -4.7f,
-            -3.9f, -3.0f, -1.8f, -0.9f, -0.3f, 0.1f, 0.4f, 0.6f, 0.9f, 1.5f,
-            2.4f, 3.2f, 3.5f, 2.6f, 0.6f, -2.2f, -2.8f, -0.8f, 0.8f, 1.0f, 0.4f,
-        )
-        assertArrayEquals(
-            expectedQ30_31,
-            PleasureProfiles.compensationCurve31For(HeadphoneProfile.Q30_CLEAN_BASE),
-            0.0001f,
-        )
-
         val expectedNova = floatArrayOf(3.0f, 3.2f, 0.8f, -0.8f, -0.3f, 0.8f, 1.8f, 2.2f, 2.4f, 2.8f)
         assertArrayEquals(expectedNova, PleasureProfiles.targetCurveFor(PleasureMode.NOVA), 0.0001f)
 

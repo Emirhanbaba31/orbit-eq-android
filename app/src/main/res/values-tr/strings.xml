@@ -83,7 +83,7 @@
 
     <string name="headphone_profile_title">Kulaklık düzeltmesi</string>
     <string name="profile_q30_clean_base">Q30 standart</string>
-    <string name="profile_q30_clean_base_desc">Soundcore uygulamasında Flat ya da Acoustic seçiliyse</string>
+    <string name="profile_q30_clean_base_desc">Soundcore uygulamasında Soundcore Signature seçiliyse</string>
     <string name="profile_q30_safe_stack">Q30 + Soundcore ayarı</string>
     <string name="profile_q30_safe_stack_desc">Soundcore uygulamasındaki ayarınızı korur, 2 dB pay bırakır</string>
     <string name="profile_flat_generic">Düzeltme yok</string>
@@ -92,7 +92,7 @@
     <string name="profile_phone_speaker_desc">Küçük hoparlörü zorlayan derin bası kısar</string>
 
     <string name="q30_tip_title">Soundcore Q30</string>
-    <string name="q30_tip_body">Soundcore uygulamasındaki ayar kulaklığın içinde çalışır ve Tını ile birlikte kullanılabilir. En iyi sonuç için Soundcore uygulamasında Acoustic ya da Flat seçip burada Q30 standart profilini kullanın.</string>
+    <string name="q30_tip_body">Soundcore uygulamasındaki ayar kulaklığın içinde çalışır. Q30 standart profili, kulaklığın Soundcore Signature ayarıyla yapılmış ölçümlerine dayanır. En iyi sonuç için Soundcore uygulamasında Soundcore Signature seçin, gürültü engellemeyi açık tutun.</string>
     <string name="q30_tip_dismiss">Anladım</string>
 
     <string name="setup_section_title">İzinler</string>
@@ -329,6 +329,28 @@
     <string name="auto_taste_warm">Sıcak</string>
     <string name="auto_taste_bright">Parlak</string>
     <string name="auto_taste_bass_clean">Bol bas</string>
+    <string name="auto_taste_personal">Bana göre</string>
+    <string name="taste_test_title">Zevk testi</string>
+    <string name="taste_test_sub">12 soruda size uygun bas, vokal ve tiz dengesini bulur</string>
+    <string name="taste_test_desc">Müzik çalarken A ve B arasında gidip gelin. İkisi de aynı yükseklikte; hangisi daha hoşsa onu seçin.</string>
+    <string name="taste_test_round_fmt">Soru %1$d / %2$d</string>
+    <string name="taste_test_needs_power">Önce Tını\'yı açın.</string>
+    <string name="taste_test_needs_headphones">Bu test kulaklıkla yapılır. Kulaklığınızı takın.</string>
+    <string name="taste_test_app_excluded">Tını bu uygulamada kapalı. Müziği başka bir uygulamadan çalın.</string>
+    <string name="taste_test_needs_music">Başlamak için bir şarkı çalın.</string>
+    <string name="taste_test_hear_both">Önce ikisini de dinleyin.</string>
+    <string name="taste_test_which">Hangisi daha hoş?</string>
+    <string name="taste_test_pick_a">A\'yı seç</string>
+    <string name="taste_test_pick_b">B\'yi seç</string>
+    <string name="taste_test_start">Başla</string>
+    <string name="taste_test_same">Fark yok</string>
+    <string name="taste_test_finish">Bu kadar yeter</string>
+    <string name="taste_test_cancel">Vazgeç</string>
+    <string name="taste_test_result_title">Sizin dengeniz</string>
+    <string name="taste_test_result_desc">Şu an bunu dinliyorsunuz. Otopilot bundan sonra her şarkıya bu dengeyi ekler; sonra elle de değiştirebilirsiniz.</string>
+    <string name="taste_test_save">Kullan</string>
+    <string name="song_dynamics_title">Şarkıyla yükselme</string>
+    <string name="song_dynamics_sub">Sakin yerler geri çekilir, nakarat tam güçle gelir</string>
 
     <string name="hud_bt_codec_aac_badge">AAC/SBC koruma</string>
     <string name="hud_bt_codec_ldac_badge">LDAC</string>
