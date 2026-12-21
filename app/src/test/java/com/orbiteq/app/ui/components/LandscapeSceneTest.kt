@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import com.orbiteq.app.dsp.PleasureProfiles
 import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.model.PleasureMode
@@ -87,6 +88,70 @@ class LandscapeSceneTest {
             scene.draw(canvas, 1080f, 840f, 2.6f, choice, 0f)
         }
         println("landscape cpu per frame: %.2f ms".format((System.nanoTime() - start) / 200 / 1e6))
+    }
+
+    /** A quiet part and a loud one, until the show is on; then the picture is taken at a few moments. */
+    @Test
+    fun aWildSongTurnsTheHomeLandscapeIntoAFox() {
+        val dir = File("build/screens").apply { mkdirs() }
+        val scene = LandscapeScene()
+        scene.fox = FoxFace(File("src/main/assets/kitsune/face.bin").readBytes())
+        val live = LiveColorState()
+        val choice = ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D))
+        var t = 0f
+        fun play(seconds: Float, db: Float, allowed: Boolean = true) {
+            repeat((seconds * 60).toInt()) {
+                t += 1f / 60f
+                scene.setTargets(music(t), curve, active = true)
+                scene.setShow(allowed, db, "a")
+                scene.step(1f / 60f, live, choice.mode, nanos = ((t + 1f) * 1e9f).toLong())
+            }
+        }
+        fun paint(name: String): Bitmap {
+            val bitmap = Bitmap.createBitmap(822, 816, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(live.ground(choice).toArgb())
+            scene.draw(Canvas(bitmap), 822f, 816f, 2f, choice, live.phase, live.heat, live.dominant)
+            File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return bitmap
+        }
+        play(30f, -17f)
+        assertEquals(0f, live.heat, 0f)
+        paint("fox-0")
+        play(8f, -9f)
+        assertEquals(1f, live.heat, 0f)
+        val wild = paint("fox-1")
+        // The ground is no longer black, but words stay easy to read on it.
+        val ground = Color(wild.getPixel(4, 810))
+        assertTrue(ground != Color.Black && ground.luminance() < 0.02f)
+        scene.show(SceneView.SETTINGS, snap = false)
+        play(3f, -9f)
+        play(4f, -9f, allowed = false)
+        assertEquals(0f, live.heat, 0f)
+        assertEquals(Color.Black, live.ground(choice))
+
+        val canvas = Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+        scene.show(SceneView.HOME, snap = true)
+        play(20f, -20f)
+        play(12f, -9f)
+        assertTrue(scene.show.wild)
+        val start = System.nanoTime()
+        repeat(200) { scene.draw(canvas, 1080f, 840f, 2.6f, choice, 0f, live.heat, live.dominant) }
+        println("wild landscape cpu per draw: %.2f ms".format((System.nanoTime() - start) / 200 / 1e6))
+        // Motion switched off in the middle of it.
+        scene.settleStill()
+        assertTrue(scene.show.isStill && scene.show.heat == 0f)
+    }
+
+    @Test
+    fun wildColoursAreReadableForEveryChoice() {
+        for (color in listOf(Color(0xFFFF8A3D), Color(0xFF2040FF), Color.White, Color.Black, Color(0xFF30D060))) for (mode in ColorMode.entries) {
+            for (phase in listOf(0f, 0.3f, 0.66f, 0.9f)) {
+                val wild = ColorChoice(mode, color).wild(phase, phase)
+                assertTrue("$mode $color", wild.bright.luminance() >= 0.17f)
+                // White text needs 7:1 on the ground of the show.
+                assertTrue("$mode $color ${wild.ground}", 1.05f / (wild.ground.luminance() + 0.05f) > 7f * 1.8f)
+            }
+        }
     }
 
     @Test

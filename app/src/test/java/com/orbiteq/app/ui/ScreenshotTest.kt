@@ -2,6 +2,11 @@ package com.orbiteq.app.ui
 
 import com.orbiteq.app.ui.theme.ColorChoice
 import com.orbiteq.app.ui.components.SceneView
+import com.orbiteq.app.ui.components.FoxFace
+import com.orbiteq.app.ui.components.LandscapeScene
+import com.orbiteq.app.ui.components.LocalScene
+import com.orbiteq.app.ui.theme.LiveColorState
+import com.orbiteq.app.ui.theme.LocalLiveColor
 import com.orbiteq.app.ui.components.SceneHost
 import com.orbiteq.app.model.ColorMode
 import androidx.compose.ui.test.performScrollToNode
@@ -179,6 +184,65 @@ class ScreenshotTest {
             onAirMacroChange = {},
             onDynamicLoudnessChange = {},
         )
+    }
+
+    /** The whole page while a song breaks loose: the wave on its way, then the peak. The DJ itself needs a GPU and is missing here. */
+    @Test
+    fun wildHome() {
+        rule.mainClock.autoAdvance = false
+        val state = playing(PleasureMode.GRAVITY)
+        val choice = ColorChoice(ColorMode.SOLID, Color(0xFFFF8A3D))
+        lateinit var scene: LandscapeScene
+        lateinit var live: LiveColorState
+        rule.setContent {
+            OrbitTheme(colorChoice = choice) {
+                SceneHost(SceneView.HOME, state, null, null, Modifier.fillMaxSize().background(LocalOrbitColors.current.background)) {
+                    scene = checkNotNull(LocalScene.current)
+                    live = LocalLiveColor.current
+                    Box(Modifier.fillMaxSize()) {
+                        StudioScreen(
+                            uiState = state,
+                            contentPadding = PaddingValues(top = 36.dp, bottom = 86.dp),
+                            onTogglePower = {},
+                            onToggleBypass = {},
+                            onSelectMode = {},
+                            onSaveForActiveApp = {},
+                            onIntensityChange = {},
+                            onBassMacroChange = {},
+                            onAirMacroChange = {},
+                            onDynamicLoudnessChange = {},
+                        )
+                        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { AppNavBar(OrbitTab.STUDIO) {} }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        val bytes = File("src/main/assets/kitsune/face.bin").readBytes()
+        var nanos = 1_000_000_000_000L
+        fun play(db: Float, seconds: Float, until: () -> Boolean = { false }) = rule.runOnUiThread {
+            scene.fox = FoxFace(bytes)
+            for (i in 0 until (seconds * 60).toInt()) {
+                if (until()) break
+                nanos += 16_666_667L
+                scene.setShow(true, db, "a")
+                scene.step(1f / 60f, live, choice.mode, nanos)
+            }
+        }
+        fun paint(name: String) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnUiThread {
+                val view = rule.activity.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+                File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+        play(-18f, 25f)
+        play(-9f, 12f) { scene.show.wild && scene.show.wave > 0.25f }
+        org.junit.Assert.assertTrue(scene.show.wild)
+        paint("wild-wave")
+        play(-9f, 6f)
+        paint("wild-peak")
     }
 
     @Test

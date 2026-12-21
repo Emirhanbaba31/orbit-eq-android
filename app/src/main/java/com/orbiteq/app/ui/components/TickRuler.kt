@@ -36,12 +36,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import com.orbiteq.app.ui.LocalReducedMotion
+import com.orbiteq.app.ui.theme.LocalLiveColor
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -61,6 +63,8 @@ internal fun AppSlider(
 ) {
     val colors = LocalOrbitColors.current
     val accent = rememberLiveAccent()
+    val live = LocalLiveColor.current
+    val scene = LocalScene.current
     val haptic = LocalHapticFeedback.current
     val reducedMotion = LocalReducedMotion.current
     val scope = rememberCoroutineScope()
@@ -148,11 +152,15 @@ internal fun AppSlider(
                 },
             )
             .drawBehind {
+                if (size.width <= 0f) return@drawBehind
                 val centre = size.width / 2f
                 val floorY = 38.dp.toPx()
                 val at = shown.value
                 val middle = ((at - origin) / unit).roundToInt()
                 val reach = (centre / spacing).toInt() + 1
+                // A song that goes wild plays on the scales too.
+                val heat = if (enabled) live.heat else 0f
+                val levels = if (heat > 0f) scene?.also { it.frame }?.levels else null
                 for (i in middle - reach..middle + reach) {
                     val tick = origin + i * unit
                     if (tick < from - unit * 0.01f || tick > to + unit * 0.01f) continue
@@ -162,6 +170,8 @@ internal fun AppSlider(
                     val major = i % majorEvery == 0
                     val swell = distance / 24.dp.toPx()
                     val length = (if (major) 15f else 8f) + 9f * exp(-swell * swell)
+                    val heard = if (levels == null) 0f else LandscapeScene.sample(levels, 36, (distance / centre).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                    val jump = heat * 18f * heard.pow(1.3f) * (0.35f + 0.65f * fade)
                     val filled = if (tick >= origin) tick <= at + unit * 0.01f && at > origin else tick >= at - unit * 0.01f
                     val alpha = if (enabled) fade else fade * 0.4f
                     drawLine(
@@ -171,7 +181,7 @@ internal fun AppSlider(
                             else -> colors.textPrimary
                         },
                         start = Offset(x, floorY),
-                        end = Offset(x, floorY - length.dp.toPx()),
+                        end = Offset(x, floorY - (length + jump).coerceAtMost(36f).dp.toPx()),
                         strokeWidth = (if (major) 1.8f else 1.2f).dp.toPx(),
                         cap = StrokeCap.Round,
                         alpha = when {

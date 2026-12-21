@@ -8,12 +8,13 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What the autopilot is doing right now, as shown by the DJ and said in words next to it. */
 internal enum class DjAction {
-    OFF, WAITING, NEW_SONG, LISTENING, BALANCED,
+    OFF, WAITING, NEW_SONG, LISTENING, BALANCED, WILD,
     BASS_DOWN, BASS_UP, VOCAL_DOWN, VOCAL_UP, TREBLE_DOWN, TREBLE_UP,
 }
 
@@ -48,29 +49,39 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     @Volatile
     var input = DjInput()
 
+    /** How much the song gives, beats since it broke loose (negative while calm) and how far the colours have turned. */
+    @Volatile
+    var gauge = 0f
+
+    @Volatile
+    var showBeats = -1f
+
+    @Volatile
+    var heat = 0f
+
     @Volatile
     var action = DjAction.OFF
         private set
 
+    // Read by the main thread to see whether anything still moves.
+    @Volatile
     private var seen = DjInput()
     private val target = FloatArray(3)
     private val shown = FloatArray(3)
     private val waitingSince = DoubleArray(3) { -1.0 }
 
     private val clock = BeatClock()
+
+    @Volatile
     private var time = 0.0
+
+    @Volatile
     private var restSince = 0.0
     private var lastBeat = 0f
     private var levels = FloatArray(36)
-    private var fast = 0f
-    private var slow = 0f
-    private var lastDrop = -20.0
-    private var drops = 0
 
-    private var move = Move.GROOVE
+    private var move = Move.MIX
     private var moveAt = 0.0
-    private var turn = 0
-    private var wanted: Move? = null
     private var job = -1
     private var jobHand = 0
     private var jobAt = 0.0
@@ -83,11 +94,21 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     private val state = FloatArray(CHANNELS)
     private val speed = FloatArray(CHANNELS)
     private var snappy = false
-    private var spin = 0f
+
+    /** 0.4 for calm hands, 1 for hits on the beat. */
+    private var firmness = 1f
+    private var firm = 1f
     private var flip = 0f
     private val discAngle = FloatArray(2)
     private val discRate = floatArrayOf(3.5f, 3.5f)
     private var light = 0f
+    private var turning = 0f
+    private var orbit = 0f
+    private var orbiting = 0f
+    private var landedAt = -9.0
+    private val burning = FloatArray(KitsuneFrame.TAILS)
+    private var spirit = 0f
+    private val spiritShift = FloatArray(2)
     private var blinkAt = 3.0
     private val random = java.util.Random(7)
 
@@ -119,7 +140,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     private val working get() = seen.enabled && seen.playing
 
     /** Asleep, or left alone without music for a while: the picture stays and costs nothing. */
-    fun isStill(): Boolean = input == seen && !working && time - restSince > if (seen.enabled) 25.0 else 5.0
+    fun isStill(): Boolean = input == seen && !working && time - restSince > if (seen.enabled) 180.0 else 5.0
 
     // ---- one step
 
@@ -130,13 +151,15 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         val kick = working && beat > lastBeat + 0.3f
         if (beat.isFinite()) lastBeat = beat
         clock.tick(dt, kick)
-        hearDrop(dt, kick)
 
-        light += ((if (working) 1f else if (seen.enabled) 0.55f else 0f) - light) * ease(dt, 3f)
+        light += ((if (working) 1f else if (seen.enabled) 0.5f else 0f) - light) * ease(dt, 3f)
+        turning += ((if (working) 1f else 0f) - turning) * ease(dt, 2f)
         rest()
         snappy = false
-        spin = 0f
-        flip = 0f
+        firmness = 0.42f
+        // A turn that is cut short is finished, not undone.
+        flip += (round(flip / FULL_TURN) * FULL_TURN - flip) * ease(dt, 9f)
+        orbit = 0f
         val next = when {
             !seen.enabled -> sleep()
             !seen.playing -> idle()
@@ -147,12 +170,13 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
 
         for (i in 0..1) {
             discRate[i] += (3.5f - discRate[i]) * min(1f, dt * 4f)
-            discAngle[i] = (discAngle[i] + discRate[i] * dt * light) % (2f * PI.toFloat())
+            discAngle[i] = (discAngle[i] + discRate[i] * dt * turning) % (2f * PI.toFloat())
         }
         spring(dt)
         pose()
         cloth(dt)
         tails(dt)
+        aura(dt)
     }
 
     /** One finished pose without any movement, for reduced motion. */
@@ -160,11 +184,13 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         hear(spectrum)
         takeInput()
         job = -1
-        light = if (working) 1f else if (seen.enabled) 0.55f else 0f
+        light = if (working) 1f else if (seen.enabled) 0.5f else 0f
         for (i in 0..2) shown[i] = if (working) target[i] else 0f
         rest()
-        spin = 0f
         flip = 0f
+        orbiting = 0f
+        burning.fill(0f)
+        spirit = 0f
         if (seen.enabled) idle() else sleep()
         goal.copyInto(state)
         speed.fill(0f)
@@ -199,34 +225,19 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
             waitingSince.fill(-1.0)
             job = -1
         }
-        if (newSong) begin(Move.SONG) else if (woke) begin(if (now.analysing) Move.LISTEN else Move.GROOVE)
+        if (newSong) begin(Move.SONG) else if (woke) begin(if (now.analysing) Move.LISTEN else Move.MIX)
     }
 
     private fun clean(db: Float) = if (db.isFinite()) db.coerceIn(-RANGE_DB, RANGE_DB) else 0f
 
-    private fun hearDrop(dt: Float, kick: Boolean) {
-        var sum = 0f
-        for (value in levels) sum += value
-        val loud = sum / 36f
-        fast += (loud - fast) * ease(dt, 7f)
-        slow += (loud - slow) * ease(dt, 0.45f)
-        if (working && kick && fast > slow * 1.45f + 0.04f && time - lastDrop > 9.0) {
-            lastDrop = time
-            wanted = if (drops++ % 2 == 0) Move.FLIP else Move.DROP
-        }
-    }
-
     // ---- what to do
 
-    private enum class Move(val beats: Int, val calm: Boolean = false) {
-        GROOVE(6, true), SPIN(4), SCRATCH(4, true), FLIP(4), STEP(6, true), FINGER(7), DROP(8), COOL(4, true), SONG(3), LISTEN(4),
-    }
+    private enum class Move { MIX, ENTER, WILD, SONG, LISTEN }
 
     private fun begin(next: Move) {
         move = next
         moveAt = clock.position
         job = -1
-        wanted = null
     }
 
     private fun sleep(): DjAction {
@@ -250,17 +261,28 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         return DjAction.OFF
     }
 
+    /** Breath, weight from one leg to the other, now and then a look around and a twitch of an ear. */
     private fun idle(): DjAction {
         job = -1
         crossedArms()
-        goal[CROUCH] = 0.035f + 0.006f * wave(1.3)
-        goal[BEND] = -0.05f + 0.012f * wave(1.3)
-        goal[LOOK] = 0.38f * wave(0.42)
-        goal[NOD] = 0.05f * wave(0.31)
-        goal[SWAY] = 0.025f * wave(0.6)
-        goal[TILT] = 0.02f * wave(0.6)
-        goal[EAR_L] = 0.10f * wave(2.3)
-        goal[EAR_R] = -0.10f * wave(1.9)
+        val c = (time % 14.0).toFloat()
+        val breath = wave(1.05)
+        val weight = wave(0.45)
+        val look = smooth(6f, 7f, c) * (1f - smooth(8.4f, 9.4f, c)) - smooth(10f, 11f, c) * (1f - smooth(12f, 13f, c))
+        val twitch = bump(c, 7.2f, 9f) + bump(c, 7.5f, 9f)
+        goal[CROUCH] = 0.032f + 0.006f * breath
+        goal[SWAY] = 0.028f * weight
+        goal[TILT] = 0.03f * weight
+        goal[LEAN] = -0.03f * weight
+        goal[BEND] = -0.03f + 0.014f * breath
+        goal[LOOK] = 0.42f * look + 0.03f * weight
+        goal[NOD] = 0.03f + 0.02f * breath
+        goal[HEAD_ROLL] = 0.05f * weight
+        goal[FAN] = 0.92f
+        goal[LENGTH] = 0.95f
+        goal[DROOP] = 0.30f
+        goal[EAR_L] = 0.35f * twitch
+        goal[EAR_R] = -0.10f * twitch
         return DjAction.WAITING
     }
 
@@ -275,209 +297,213 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
 
     private fun dance(dt: Float): DjAction {
         val b = clock.position
-        val p = clock.phase
-        val pulse = exp(-p * 5f)
-        val swing = sin(PI * b).toFloat()
-        val slowSwing = sin(PI * b / 2).toFloat()
-        var q = (b - moveAt).toFloat()
-        if (job < 0) {
-            val listening = move == Move.LISTEN && seen.analysing && q < 12f
-            if (q >= move.beats && !listening) {
-                if (move == Move.SONG && !seen.blind) {
-                    begin(Move.LISTEN)
-                } else {
-                    turn = (turn + 1) % ORDER.size
-                    begin(wanted ?: ORDER[turn])
-                }
-                moveAt = floor(b)
-                q = (b - moveAt).toFloat()
-            } else if (wanted != null && move.calm) {
-                begin(wanted!!)
-                q = 0f
-            }
-            chooseJob()
+        val beat = exp(-clock.phase * 5f)
+        val show = showBeats
+        val wild = move == Move.ENTER || move == Move.WILD
+        // The show is led from outside, so the landing and the wave of colour are one moment.
+        if (show >= 0f && !wild) {
+            if (show < SongShow.LANDING) begin(Move.ENTER) else if (move != Move.SONG) begin(Move.WILD)
+        } else if (show < 0f && wild) {
+            begin(Move.MIX)
+        } else if (move == Move.ENTER && show >= SongShow.ENTRANCE) {
+            begin(Move.WILD)
         }
+        var q = (b - moveAt).toFloat()
+        if (move == Move.SONG && q >= 3f) {
+            begin(if (seen.blind) Move.MIX else Move.LISTEN)
+            q = 0f
+        } else if (move == Move.LISTEN && q >= 8f && !(seen.analysing && q < 16f)) {
+            begin(Move.MIX)
+            q = 0f
+        }
+        chooseJob()
 
-        goal[CROUCH] = 0.05f + 0.045f * pulse
-        goal[NOD] = 0.16f * pulse
-        goal[EAR_L] = 0.12f * wave(2.3) + 0.25f * pulse
-        goal[EAR_R] = -0.12f * wave(1.9) - 0.25f * pulse
-        if (job >= 0) return pullFader(pulse)
+        goal[CROUCH] = 0.045f + 0.022f * beat
+        goal[NOD] = 0.05f + 0.13f * beat
+        goal[EAR_L] = 0.05f * wave(1.3)
+        goal[EAR_R] = -0.05f * wave(1.1)
+        if (job >= 0) return pullFader(beat)
         when (move) {
-            Move.GROOVE -> groove(b, q, pulse, swing, slowSwing)
-            Move.SCRATCH -> scratch(b, dt, pulse)
-            Move.STEP -> sideStep(b, pulse)
-            Move.SPIN -> spinJump(q)
-            Move.FLIP -> backFlip(q)
-            Move.FINGER -> fingerSpin(b, pulse, slowSwing)
-            Move.DROP -> drop(b, q, pulse, swing)
-            Move.COOL -> {
-                crossedArms()
-                goal[BEND] = -0.07f
-                goal[NOD] = -0.08f + 0.14f * pulse
-                goal[FAN] = 1.3f
-                goal[LENGTH] = 1.08f
-                goal[YAW] = 0.12f
-                goal[TOE_L] = -0.35f * pulse
-            }
+            Move.MIX -> mixing(b, q, dt)
+            Move.ENTER -> enter(show)
+            Move.WILD -> goWild(b, q, dt, beat)
             Move.SONG -> {
                 swapRecords(q)
                 return DjAction.NEW_SONG
             }
             Move.LISTEN -> {
-                listen(b, pulse)
+                listen(b, beat)
                 return DjAction.LISTENING
             }
         }
-        return if (seen.analysing) DjAction.LISTENING else DjAction.BALANCED
+        return if (move != Move.MIX) DjAction.WILD else if (seen.analysing) DjAction.LISTENING else DjAction.BALANCED
     }
 
     // ---- moves; q is the time since the move began, in beats
 
-    private fun groove(b: Double, q: Float, pulse: Float, swing: Float, slowSwing: Float) {
-        goal[SWAY] = 0.05f * swing
-        goal[TILT] = 0.05f * swing
-        goal[YAW] = 0.22f * slowSwing
-        goal[LEAN] = -0.09f * swing
-        goal[TWIST] = -0.12f * slowSwing
-        goal[HEAD_ROLL] = 0.14f * swing
-        goal[NOD] = 0.26f * pulse - 0.04f
-        onRecord(LEFT, 0.03f * sin(b * 4 * PI).toFloat())
-        if (q < 3f) {
-            onRecord(RIGHT, 0.03f * sin(b * 4 * PI + 1).toFloat())
-        } else {
-            hand(RIGHT, 0.40f, 0.50f + 0.13f * pulse, 0.22f, 0.05f, 1f, 0.15f, -0.6f, 0f, 0.8f, 1f)
-            goal[LEAN] = 0.1f
-            pole(RIGHT, 1f, -0.6f, 0f)
+    /** Real mixing: both hands work, in phrases of sixteen beats, and nothing changes just to change. */
+    private fun mixing(b: Double, q: Float, dt: Float) {
+        val phrase = floor(q / 16f).toInt() % 4
+        val c = q % 16f
+        val swing = sin(PI * b).toFloat()
+        val slowSwing = sin(PI * b / 2).toFloat()
+        val phraseSwing = sin(PI * b / 8).toFloat()
+        goal[SWAY] = 0.030f * slowSwing
+        goal[TILT] = 0.028f * slowSwing
+        goal[LEAN] = -0.035f * slowSwing
+        goal[YAW] = 0.10f * phraseSwing
+        goal[HEAD_ROLL] = 0.06f * slowSwing
+        goal[BEND] = 0.10f
+        goal[FAN] = 1f + 0.06f * phraseSwing
+        goal[TOE_L] = if (phrase % 2 == 1) -0.30f * max(0f, swing) else 0f
+        // Two small pushes that bring one record in time with the other.
+        val nudge = 0.030f * (bump(c, 5.5f, 3.2f) + bump(c, 7.5f, 3.2f))
+        when (phrase) {
+            0, 2 -> {
+                val s = if (phrase == 0) -1f else 1f
+                onRecord(if (s < 0f) LEFT else RIGHT, nudge + 0.012f * swing)
+                // The other hand waits over the faders.
+                val h = smooth(3f, 5f, c) * (1f - smooth(13.5f, 15.5f, c))
+                hand(
+                    if (s < 0f) RIGHT else LEFT,
+                    mix(-s * 0.36f, -s * 0.07f, h), mix(0.11f, 0.24f + 0.012f * swing, h), mix(0.41f, 0.42f, h),
+                    s * (0.12f * h + 0.05f), -0.42f, 1f, 0f, -1f, -0.3f, mix(0.12f, 0.40f, h),
+                )
+                goal[LOOK] = mix(s * 0.10f, 0f, h)
+                goal[NOD] += 0.07f * h
+                goal[TWIST] = s * 0.06f * h
+            }
+            1 -> {
+                // Checks the next record in one side of the headphones.
+                val h = smooth(4f, 6f, c) * (1f - smooth(13f, 15f, c))
+                hand(
+                    LEFT, mix(-0.36f, -0.205f, h), mix(0.11f, 0.66f, h), mix(0.41f, 0.03f, h),
+                    mix(0.1f, 0.25f, h), mix(-0.35f, 1f, h), mix(1f, 0.05f, h), h, mix(-1f, 0f, h), -0.3f * (1f - h), 0.2f,
+                )
+                pole(LEFT, -1f, mix(-0.35f, -0.25f, h), mix(-0.5f, 0.1f, h))
+                goal[HEAD_ROLL] += 0.18f * h
+                goal[NOD] -= 0.02f * h
+                onRecord(RIGHT, nudge + 0.02f * sin(b * 2 * PI).toFloat() * h)
+            }
+            else -> {
+                // One short scratch.
+                val h = smooth(8f, 8.6f, c) * (1f - smooth(11.6f, 12.4f, c))
+                val z = sin(b * 4 * PI).toFloat() * h
+                onRecord(LEFT, nudge + 0.045f * z)
+                onRecord(RIGHT, nudge)
+                discAngle[0] += z * dt * 13f
+                goal[BEND] += 0.08f * h
+                goal[YAW] = -0.14f * h
+            }
         }
-        goal[TOE_L] = -0.35f * max(0f, swing)
-        goal[TOE_R] = -0.35f * max(0f, -swing)
     }
 
-    private fun scratch(b: Double, dt: Float, pulse: Float) {
-        val left = sin(b * 8 * PI).toFloat()
-        val right = sin(b * 4 * PI).toFloat()
-        goal[BEND] = 0.26f
-        goal[CROUCH] = 0.10f + 0.03f * pulse
-        goal[YAW] = -0.35f
-        goal[NOD] = 0.12f + 0.2f * pulse
-        goal[LOOK] = -0.1f
-        goal[FAN] = 1.1f
-        hand(LEFT, -0.36f + 0.07f * left, 0.11f, 0.42f + 0.04f * left, 0.15f, -0.35f, 1f, 0f, -1f, -0.3f, 0.05f)
-        hand(RIGHT, 0.36f + 0.06f * right, 0.11f, 0.41f, -0.15f, -0.35f, 1f, 0f, -1f, -0.3f, 0.05f)
-        discAngle[0] += left * dt * 16f
-        discAngle[1] += right * dt * 10f
-        goal[FOOT_L] = -0.07f
-        goal[FOOT_R] = 0.08f
-    }
-
-    private fun sideStep(b: Double, pulse: Float) {
-        val s = sin(PI * b / 2 + 0.3).toFloat()
-        val left = max(0f, sin(PI * b).toFloat())
-        val right = max(0f, -sin(PI * b).toFloat())
-        goal[X] = 0.17f * s
-        goal[ROLL] = -0.07f * s
-        goal[CROUCH] = 0.06f + 0.03f * pulse
-        goal[FOOT_L + 1] = 0.13f * left
-        goal[FOOT_R + 1] = 0.13f * right
-        goal[FOOT_L + 2] = 0.05f * left
-        goal[FOOT_R + 2] = 0.05f * right
-        goal[TILT] = 0.08f * (left - right)
-        goal[LEAN] = -0.10f * (left - right)
-        goal[TWIST] = 0.25f * (left - right)
-        goal[HEAD_ROLL] = 0.12f * (left - right)
-        hand(LEFT, -0.33f, 0.16f + 0.20f * right, 0.28f, 0.3f, 0.8f, 0.5f, 0.8f, 0f, 0.2f, 1f)
-        hand(RIGHT, 0.33f, 0.16f + 0.20f * left, 0.28f, -0.3f, 0.8f, 0.5f, -0.8f, 0f, 0.2f, 1f)
-    }
-
-    private fun spinJump(q: Float) {
-        val air = ((q - 0.5f) / 1.7f).coerceIn(0f, 1f)
-        spin = smooth(0.35f, 2.5f, q) * PI.toFloat() * 4f
-        goal[Y] = if (q > 0.5f && q < 2.2f) 0.34f * 4f * air * (1f - air) else 0f
-        goal[CROUCH] = if (q < 0.5f) 0.14f else if (q < 2.2f) 0f else 0.13f * fall((q - 2.2f) / 2.2f, 3f)
-        goal[FAN] = 1.25f
-        val open = smooth(0.4f, 1.2f, q) * (1f - smooth(2.2f, 3.2f, q))
-        hand(LEFT, mix(-0.3f, -0.52f, open), mix(0.1f, 0.30f, open), mix(0.36f, 0.05f, open), -1f, 0.1f, 0.2f, 0f, -1f, 0f, 0.1f)
-        hand(RIGHT, mix(0.3f, 0.52f, open), mix(0.1f, 0.30f, open), mix(0.36f, 0.05f, open), 1f, 0.1f, 0.2f, 0f, -1f, 0f, 0.1f)
-        goal[FOOT_L + 1] = 0.10f * open
-        goal[FOOT_R + 1] = 0.02f * open
-        goal[TOE_L] = -0.5f * open
-        goal[TOE_R] = -0.5f * open
+    /** Two turns in the air; the shock of the landing is where the colours of the app change. */
+    private fun enter(q: Float) {
+        firmness = 1f
         snappy = true
-    }
-
-    private fun backFlip(q: Float) {
         val air = ((q - 0.7f) / 1.7f).coerceIn(0f, 1f)
-        val flying = q > 0.7f && q < 2.4f
-        flip = -smooth(0.02f, 0.98f, air) * PI.toFloat() * 2f
-        goal[Y] = if (flying) 0.40f * 4f * air * (1f - air) else 0f
-        goal[CROUCH] = if (q < 0.7f) 0.20f * smooth(0f, 0.6f, q) else if (flying) 0.02f else 0.20f * fall((q - 2.4f) / 2.4f, 4f) + 0.05f
+        val flying = q > 0.7f && q < SongShow.LANDING
         val tuck = if (flying) sin(PI.toFloat() * air) else 0f
+        flip = -smooth(0.02f, 0.98f, air) * PI.toFloat() * 4f
+        goal[Y] = if (flying) 0.66f * 4f * air * (1f - air) else 0f
+        goal[CROUCH] = if (q < 0.7f) 0.24f * smooth(0f, 0.6f, q) else if (flying) 0.02f else 0.22f * fall((q - SongShow.LANDING) / 2.6f, 3f) + 0.06f
         goal[FOOT_L + 1] = 0.42f * tuck
         goal[FOOT_R + 1] = 0.42f * tuck
         goal[FOOT_L + 2] = 0.14f * tuck
         goal[FOOT_R + 2] = 0.14f * tuck
         goal[BEND] = 0.35f * tuck
         goal[NOD] = 0.3f * tuck
-        goal[FAN] = 1.2f
-        if (q < 2.4f) {
+        goal[FAN] = if (q < 0.7f) 0.66f else 1.45f
+        goal[LENGTH] = if (q < 0.7f) 0.80f else 1.28f
+        if (q < SongShow.LANDING) {
             hand(LEFT, -0.28f, mix(-0.1f, 0.05f, tuck), mix(-0.1f, 0.34f, tuck), 0f, -0.5f, 1f, 1f, 0f, 0f, 0.7f)
             hand(RIGHT, 0.28f, mix(-0.1f, 0.05f, tuck), mix(-0.1f, 0.34f, tuck), 0f, -0.5f, 1f, -1f, 0f, 0f, 0.7f)
         } else {
-            hand(LEFT, -0.42f, 0.02f, 0.18f, -0.6f, -0.6f, 0.4f, 0f, -1f, 0f, 0.3f)
-            hand(RIGHT, 0.34f, 0.62f, 0.12f, 0.15f, 1f, 0.1f, -0.4f, 0f, 0.9f, 1f)
-            goal[NOD] = 0.1f
+            if (time - landedAt > 3.0) landedAt = time
+            val o = smooth(SongShow.LANDING, 2.9f, q)
+            hand(LEFT, mix(-0.3f, -0.52f, o), mix(-0.1f, 0.34f, o), 0.16f, -0.7f, 0.7f, 0.2f, 0f, 0f, 1f, 0.05f)
+            hand(RIGHT, mix(0.3f, 0.52f, o), mix(-0.1f, 0.34f, o), 0.16f, 0.7f, 0.7f, 0.2f, 0f, 0f, 1f, 0.05f)
+            goal[FOOT_L] = -0.12f
+            goal[FOOT_R] = 0.12f
+            goal[NOD] = -0.16f
+            goal[BEND] = -0.10f
         }
         goal[DISC] *= 1f + 0.35f * tuck
         goal[DISC + 5] *= 1f + 0.35f * tuck
-        snappy = true
     }
 
-    private fun fingerSpin(b: Double, pulse: Float, slowSwing: Float) {
-        goal[SWAY] = 0.05f * slowSwing
-        goal[TILT] = 0.07f * slowSwing
-        goal[BEND] = -0.10f
-        goal[LEAN] = 0.10f
-        goal[YAW] = 0.25f
-        goal[LOOK] = 0.35f
-        goal[HEAD_ROLL] = 0.16f
-        goal[NOD] = -0.12f + 0.08f * pulse
-        goal[CROUCH] = 0.05f + 0.02f * pulse
-        val x = 0.40f + 0.05f * sin(b * 1.6).toFloat()
-        val y = 0.50f + 0.05f * pulse
-        hand(RIGHT, x, y, 0.26f, 0.02f, 1f, 0.05f, -0.3f, 0f, 0.95f, 0f)
-        pole(RIGHT, 1f, -0.7f, 0f)
-        val d = DISC + 5
-        goal[d] = x + 0.02f
-        goal[d + 1] = y + 0.185f
-        goal[d + 2] = 0.26f
-        goal[d + 3] = 0.46f + 0.10f * sin(b * 3).toFloat()
-        goal[d + 4] = 0.16f * cos(b * 3).toFloat()
-        discRate[1] = 16f
-        hand(LEFT, -0.24f, 0.02f, 0.12f, 0.7f, -0.4f, 0.5f, 0.3f, 0f, -1f, 0.5f)
-        pole(LEFT, -1f, 0.1f, -0.3f)
-        goal[TOE_L] = -0.3f * pulse
-    }
-
-    private fun drop(b: Double, q: Float, pulse: Float, swing: Float) {
-        val hop = abs(sin(PI * b)).toFloat()
-        goal[Y] = 0.15f * hop
-        goal[CROUCH] = 0.09f * (1f - hop)
-        goal[NOD] = 0.42f * pulse - 0.12f
-        goal[FAN] = 1.35f
-        goal[LENGTH] = 1.12f
-        val fist = if (q > 4f) 1f else 0.05f
-        hand(LEFT, -0.36f - 0.05f * pulse, 0.62f + 0.10f * swing, 0.10f, -0.15f, 1f, 0.1f, 0.3f, 0f, 0.9f, fist)
-        hand(RIGHT, 0.36f + 0.05f * pulse, 0.62f - 0.10f * swing, 0.10f, 0.15f, 1f, 0.1f, -0.3f, 0f, 0.9f, fist)
-        pole(LEFT, -1f, -0.4f, 0.2f)
-        pole(RIGHT, 1f, -0.4f, 0.2f)
-        goal[FOOT_L + 1] = 0.05f * hop
-        goal[FOOT_R + 1] = 0.05f * hop
-        goal[TOE_L] = -0.5f * hop
-        goal[TOE_R] = -0.5f * hop
-        goal[LEAN] = 0.06f * swing
-        goal[DISC + 1] += 0.10f * hop
-        goal[DISC + 6] += 0.10f * hop
+    /** Still at the decks, but deeper and harder; every third phrase of eight beats the DJ leaves the ground. */
+    private fun goWild(b: Double, q: Float, dt: Float, beat: Float) {
+        firmness = 1f
+        val c = q % 24f
+        val swing = sin(PI * b).toFloat()
+        val hop = abs(swing)
+        goal[FAN] = 1.40f
+        goal[LENGTH] = 1.24f
+        goal[FOOT_L] = -0.10f
+        goal[FOOT_R] = 0.10f
+        goal[NOD] = 0.34f * beat - 0.06f
+        goal[CROUCH] = 0.10f + 0.05f * beat
+        if (c < 8f) {
+            val left = sin(b * 4 * PI).toFloat()
+            val right = sin(b * 4 * PI + 1.6).toFloat()
+            goal[BEND] = 0.24f
+            goal[YAW] = 0.20f * sin(PI * b / 8).toFloat()
+            goal[LEAN] = -0.06f * swing
+            goal[SWAY] = 0.05f * swing
+            goal[TILT] = 0.05f * swing
+            hand(LEFT, -0.36f + 0.06f * left, 0.11f, 0.42f, 0.15f, -0.35f, 1f, 0f, -1f, -0.3f, 0.05f)
+            hand(RIGHT, 0.36f + 0.05f * right, 0.11f, 0.42f, -0.15f, -0.35f, 1f, 0f, -1f, -0.3f, 0.05f)
+            discAngle[0] += left * dt * 13f
+            discAngle[1] += right * dt * 11f
+        } else if (c < 16f) {
+            val s = if (floor(q / 24f).toInt() % 2 == 0) 1f else -1f
+            val up = if (s > 0f) RIGHT else LEFT
+            goal[Y] = 0.07f * hop
+            goal[CROUCH] = 0.09f * (1f - hop) + 0.02f
+            goal[BEND] = 0.06f
+            goal[LEAN] = -0.08f * s
+            goal[YAW] = -0.10f * s
+            hand(up, s * 0.40f, 0.56f + 0.16f * beat, 0.16f, s * 0.1f, 1f, 0.1f, -s * 0.6f, 0f, 0.8f, 1f)
+            pole(up, s, -0.5f, 0.1f)
+            hand(
+                if (s > 0f) LEFT else RIGHT, -s * 0.36f + 0.04f * sin(b * 2 * PI).toFloat(), 0.11f + 0.07f * hop, 0.41f,
+                s * 0.1f, -0.35f, 1f, 0f, -1f, -0.3f, 0.1f,
+            )
+            goal[TOE_L] = -0.45f * hop
+            goal[TOE_R] = -0.45f * hop
+            goal[FOOT_L + 1] = 0.02f * hop
+            goal[FOOT_R + 1] = 0.02f * hop
+        } else {
+            val e = smooth(16f, 17.4f, c) * (1f - smooth(22.6f, 23.8f, c))
+            val o = sin(b * PI / 4).toFloat()
+            orbit = e
+            goal[Y] = 0.34f * e + 0.035f * o * e
+            goal[CROUCH] = 0.10f * (1f - e)
+            goal[BEND] = -0.10f * e
+            goal[NOD] = -0.16f * e + 0.10f * beat
+            goal[FAN] = 1.34f + 0.12f * e
+            goal[LENGTH] = 1.16f + 0.10f * e
+            goal[YAW] = 0.16f * sin(b * PI / 8).toFloat()
+            hand(LEFT, mix(-0.36f, -0.50f, e), mix(0.11f, 0.40f + 0.05f * o, e), mix(0.41f, 0.14f, e), -0.8f, 0.55f, 0.3f, 0f, 0.2f, 1f, 0.10f)
+            hand(RIGHT, mix(0.36f, 0.50f, e), mix(0.11f, 0.40f - 0.05f * o, e), mix(0.41f, 0.14f, e), 0.8f, 0.55f, 0.3f, 0f, 0.2f, 1f, 0.10f)
+            goal[FOOT_L + 1] = 0.30f * e
+            goal[FOOT_R + 1] = 0.30f * e
+            goal[FOOT_L + 2] = -0.03f * e
+            goal[FOOT_R + 2] = 0.06f * e
+            goal[TOE_L] = -0.9f * e
+            goal[TOE_R] = -0.9f * e
+            for (i in 0..1) {
+                val w = b * PI / 4 + i * PI
+                val d = DISC + i * 5
+                goal[d] = mix(goal[d], 0.74f * cos(w).toFloat(), e)
+                goal[d + 1] = mix(goal[d + 1], 0.10f + 0.10f * sin(w * 2).toFloat(), e)
+                goal[d + 2] = mix(goal[d + 2], 0.62f * sin(w).toFloat(), e)
+                goal[d + 3] = mix(0.62f, 0.42f, e)
+                discRate[i] = 12f
+            }
+        }
     }
 
     /** The records change places over the head while the songs change. */
@@ -485,9 +511,9 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         val a = (q / 2.2f).coerceIn(0f, 1f)
         val e = a * a * (3f - 2f * a)
         val h = sin(PI.toFloat() * a)
-        goal[CROUCH] = 0.12f * (1f - h)
-        goal[Y] = 0.16f * h
-        goal[FAN] = 1.25f
+        firmness = 0.9f
+        goal[CROUCH] = 0.10f * (1f - h)
+        goal[Y] = 0.05f * h
         val first = DISC
         val second = DISC + 5
         goal[first] = mix(0.36f, -0.36f, e)
@@ -510,21 +536,19 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         discRate[1] = 14f
         hand(LEFT, mix(-0.42f, -0.2f, h), mix(0.10f, 0.55f, h), 0.32f, -0.3f, 0.6f, 0.7f, 0f, 0f, 1f, 0.05f)
         hand(RIGHT, mix(0.42f, 0.2f, h), mix(0.10f, 0.40f, h), 0.38f, 0.3f, 0.6f, 0.7f, 0f, 0f, 1f, 0.05f)
-        goal[LEAN] = 0.18f * sin(PI.toFloat() * 2f * a)
         goal[NOD] = -0.1f * h
         for (i in 0..2) shown[i] *= 0.96f
     }
 
-    private fun listen(b: Double, pulse: Float) {
+    private fun listen(b: Double, beat: Float) {
         goal[HEAD_ROLL] = 0.24f
-        goal[NOD] = 0.12f + 0.06f * pulse
+        goal[NOD] = 0.10f + 0.06f * beat
         goal[LOOK] = -0.12f
-        goal[LEAN] = 0.06f
-        goal[YAW] = 0.18f
+        goal[LEAN] = 0.05f
+        goal[YAW] = 0.14f
         hand(LEFT, -0.205f, 0.66f, 0.03f, 0.25f, 1f, 0.05f, 1f, 0f, 0f, 0.25f)
         pole(LEFT, -1f, -0.25f, 0.1f)
-        onRecord(RIGHT, 0.05f * sin(b * 2 * PI).toFloat())
-        goal[TOE_R] = -0.4f * pulse
+        onRecord(RIGHT, 0.03f * sin(b * PI).toFloat())
     }
 
     private fun onRecord(side: Int, slide: Float) {
@@ -535,6 +559,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
     // ---- corrections
 
     private fun chooseJob() {
+        if (job >= 0) return
         var widest = -1
         for (i in 0..2) {
             val gap = abs(target[i] - shown[i])
@@ -543,7 +568,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
             val due = gap >= WORTH_DB || (waitingSince[i] >= 0.0 && time - waitingSince[i] > 4.0)
             if (due && (widest < 0 || gap > abs(target[widest] - shown[widest]))) widest = i
         }
-        val busy = !move.calm || (move == Move.LISTEN)
+        val busy = move != Move.MIX && !(move == Move.WILD && orbiting < 0.05f && orbit == 0f)
         if (busy || widest < 0 || time < nextJobAt) return
         job = widest
         otherHand = 1 - otherHand
@@ -554,26 +579,34 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         waitingSince[widest] = -1.0
     }
 
-    private fun pullFader(pulse: Float): DjAction {
+    private fun pullFader(beat: Float): DjAction {
+        firmness = 0.75f
         val since = (time - jobAt).toFloat()
-        val part = ((since - REACH) / PULL).coerceIn(0f, 1f)
-        val left = 1f - part
-        shown[job] = jobFrom + (jobGoal - jobFrom) * (1f - left * left * left)
-        val up = 1f - smooth(0f, 0.36f, since)
+        val part = smooth(0f, 1f, (since - REACH) / PULL)
+        shown[job] = jobFrom + (jobGoal - jobFrom) * part
+        val up = 1f - smooth(0f, 0.5f, since)
+        val back = smooth(REACH + PULL + 0.1f, REACH + PULL + 0.6f, since)
         val s = if (jobHand == LEFT) -1f else 1f
-        hand(jobHand, FADER_X[job] + 0.012f * s, faderY(shown[job]) + 0.05f + 0.30f * up, 0.40f - 0.05f * up, -0.05f * s, -0.3f, 1f, 0f, -1f, -0.25f, 0.45f)
-        hand(if (jobHand == LEFT) RIGHT else LEFT, -s * 0.40f, 0.42f + 0.08f * pulse, 0.16f, -s * 0.1f, 1f, 0.2f, s * 0.7f, 0f, 0.7f, 1f)
-        goal[BEND] = 0.24f - 0.3f * up
-        goal[CROUCH] = 0.06f + 0.09f * (1f - up)
-        goal[TWIST] = -0.2f * s
-        goal[NOD] = 0.22f - 0.25f * up
-        goal[YAW] = 0.12f * s
-        goal[FAN] = 1f + part * (1f - part)
+        onRecord(if (jobHand == LEFT) RIGHT else LEFT, 0f)
+        hand(
+            jobHand, mix(FADER_X[job] + 0.012f * s, 0.36f * s, back), mix(faderY(shown[job]) + 0.05f + 0.10f * up, 0.11f, back), 0.40f,
+            -0.05f * s, -0.35f, 1f, 0f, -1f, -0.25f, mix(0.45f, 0.12f, back),
+        )
+        goal[BEND] = 0.16f
+        goal[TWIST] = -0.12f * s * (1f - back)
+        goal[NOD] = 0.14f + 0.08f * beat
+        goal[YAW] = 0.06f * s
+        if (move == Move.WILD) {
+            goal[FAN] = 1.35f
+            goal[LENGTH] = 1.2f
+            goal[CROUCH] = 0.10f + 0.04f * beat
+            goal[FOOT_L] = -0.10f
+            goal[FOOT_R] = 0.10f
+        }
         val word = JOB_WORDS[job * 2 + if (jobGoal > jobFrom) 1 else 0]
-        if (since > REACH + PULL + 0.45f) {
-            nextJobAt = time + 2.2
-            turn = (turn + 1) % ORDER.size
-            begin(wanted ?: ORDER[turn])
+        if (since > REACH + PULL + 0.8f) {
+            job = -1
+            nextJobAt = time + 5.0
         }
         return word
     }
@@ -619,9 +652,11 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         // Stiff springs need short steps to stay stable on a slow frame.
         val steps = if (dt > 0.02f) (dt / 0.0125f).toInt() + 1 else 1
         val h = dt / steps
+        firm += (firmness - firm) * ease(dt, if (firmness > 0.8f) 12f else 2.5f)
         for (i in 0 until CHANNELS) {
             val limb = i == Y || i in LEFT until TAILS_FROM || i >= DISC
-            val k = if (limb) (if (snappy) 420f else 260f) else 130f
+            val own = i in FOOT_L until TAILS_FROM || i >= DISC
+            val k = (if (limb) (if (snappy) 420f else 260f) else 130f) * if (own) 1f else firm
             val soft = if (i in LEFT until FOOT_L) 0.72f else if (i in NOD..HEAD_ROLL) 0.55f else 0.8f
             val c = 2f * sqrt(k) * soft
             repeat(steps) {
@@ -748,7 +783,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
 
     private fun pose() {
         val s = state
-        times(aboutY(s[YAW] + spin), times(aboutX(s[PITCH]), aboutZ(s[ROLL]))).copyInto(root)
+        times(aboutY(s[YAW]), times(aboutX(s[PITCH]), aboutZ(s[ROLL]))).copyInto(root)
         times(root, aboutX(flip)).copyInto(whole)
         val hips = euler(s[HIP_TURN], 0f, s[TILT])
         put(pelvis, hips, add(joint(pelvis), v(s[SWAY], -s[CROUCH], -0.08f * s[BEND])))
@@ -814,14 +849,13 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
 
     private fun cloth(dt: Float) {
         val hips = placeOf[pelvis]
-        val yaw = state[YAW] + spin
+        val yaw = state[YAW]
         if (!started) {
             hips.copyInto(lastHips)
             lastYaw = yaw
         }
         val h = max(dt, 0.008f)
-        // The end of a spin is the same pose as its start, not a turn back.
-        val turned = if (abs(yaw - lastYaw) > 2f) 0f else (yaw - lastYaw) / h
+        val turned = (yaw - lastYaw) / h
         val sinking = -(hips[1] - lastHips[1]) / h
         for (i in 0..2) {
             val pull = (-(hips[i] - lastHips[i]) / h * 0.10f).coerceIn(-0.2f, 0.2f)
@@ -899,6 +933,75 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         started = true
     }
 
+    // ---- aura
+
+    private fun aura(dt: Float) {
+        orbiting += (orbit - orbiting) * ease(dt, 4f)
+        for (k in burning.indices) {
+            // One flame after the other; the gap between on and off keeps them from flickering.
+            val on = working && gauge * 9.4f > k + if (burning[k] > 0.5f) 0.25f else 0.75f
+            burning[k] += ((if (on) 1f else 0f) - burning[k]) * ease(dt, if (on) 5f else 2f)
+        }
+        val goal = if (working) smooth(0.80f, 1f, gauge) * 0.16f * (1f - heat) + heat * 0.95f else 0f
+        spirit += (goal - spirit) * ease(dt, if (goal > spirit) 4f else 2f)
+        val head = placeOf[headBone]
+        spiritShift[0] += (-head[0] * 0.4f - spiritShift[0]) * ease(dt, 2.2f)
+        spiritShift[1] += (-(head[1] - 0.5f) * 0.7f - spiritShift[1]) * ease(dt, 2.2f)
+    }
+
+    private fun fillAura(frame: KitsuneFrame, colors: DjColors) {
+        frame.hot = heat * light
+        frame.floor = (0.10f + 0.32f * gauge + 0.45f * heat) * min(1f, light * 2f)
+        frame.floorX = state[X] * 0.6f
+        val landed = (time - landedAt).toFloat()
+        frame.shock = (landed / 0.9f).coerceIn(0f, 1f)
+        for (k in 0 until KitsuneFrame.TAILS) {
+            val tip = (k * NODES + NODES - 1) * 3
+            val before = tip - 6
+            val along = unit(v(nodes[tip] - nodes[before], nodes[tip + 1] - nodes[before + 1], nodes[tip + 2] - nodes[before + 2]))
+            val loud = history[k][12]
+            val burn = burning[k]
+            val size = (0.030f + 0.012f * burn + 0.018f * loud * burn) * (1f + heat)
+            val o = k * KitsuneFrame.FLAME_FLOATS
+            frame.flames[o] = nodes[tip] + along[0] * 0.05f
+            frame.flames[o + 1] = nodes[tip + 1] + along[1] * 0.05f + 0.012f * wave(4.4, k * 1.7)
+            frame.flames[o + 2] = nodes[tip + 2]
+            frame.flames[o + 3] = if (seen.enabled) size else 0f
+            frame.flames[o + 4] = size * (1.55f + 0.7f * loud + 0.5f * heat)
+            frame.flames[o + 5] = burn
+            for (i in 0..2) frame.flameColors[k * 3 + i] = mix(GREY[i], colors.tails[k * 3 + i], light)
+        }
+
+        frame.spirit = spirit
+        val rise = smooth(0f, 0.9f, spirit)
+        val swell = 1.5f * exp(-landed * 2.2f)
+        frame.spiritScale = (mix(2.3f, 4.15f, rise) + swell) * (1f + 0.03f * frame.beat)
+        placeOf[headBone].copyInto(frame.spiritPivot)
+        frame.spiritShift[0] = spiritShift[0]
+        frame.spiritShift[1] = mix(-0.10f, 0.27f, rise) + spiritShift[1]
+        frame.spiritShift[2] = -1.45f
+
+        frame.discCount = KitsuneFrame.DISCS
+        if (orbiting < 0.02f) return
+        for (i in 0 until KitsuneFrame.MAX_DISCS - KitsuneFrame.DISCS) {
+            val w = time * (if (i % 2 == 1) -1.155 else 1.155) + i * PI / 3
+            val far = (0.62f + 0.15f * (i % 3)) * (0.4f + 0.6f * orbiting)
+            val size = 0.105f * orbiting
+            val lean = 0.9f + 0.5f * sin(w + i).toFloat()
+            val n = frame.discCount++
+            val o = n * 9
+            frame.discs.fill(0f, o, o + 9)
+            frame.discs[o] = state[X] * 0.6f + far * cos(w).toFloat() * 1.15f
+            frame.discs[o + 1] = -0.42f + 0.173f * i + 0.05f * wave(1.7, i.toDouble()) + state[Y] * 0.6f
+            frame.discs[o + 2] = far * sin(w).toFloat()
+            frame.discs[o + 3] = size
+            frame.discs[o + 7] = size * sin(lean) * 0.6f
+            frame.discs[o + 8] = size * cos(lean) * 0.8f
+            frame.discSpin[n] = ((time * 9 + i) % (2 * PI)).toFloat()
+            frame.accent.copyInto(frame.discColors, n * 3)
+        }
+    }
+
     private fun level(u: Float) = LandscapeScene.sample(levels, 36, u.coerceIn(0f, 1f)).coerceIn(0f, 1f)
 
     // ---- picture
@@ -917,7 +1020,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         }
         for (i in 0..2) frame.accent[i] = mix(GREY[i], colors.accent[i], light)
         for (i in frame.tailColors.indices) frame.tailColors[i] = mix(GREY[i % 3], colors.tails[i], 0.12f + 0.88f * light)
-        for (i in frame.discColors.indices) frame.discColors[i] = mix(GREY[i % 3] * 0.5f, colors.discs[i], light)
+        for (i in colors.discs.indices) frame.discColors[i] = mix(GREY[i % 3] * 0.5f, colors.discs[i], light)
         for (i in 0 until 12) frame.grooves[i] = level(i / 11f) * light
         for (k in 0 until KitsuneFrame.TAILS) ribbon(frame, k)
 
@@ -926,8 +1029,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         for (i in 0..1) {
             val d = DISC + i * 5
             val place = v(state[d], state[d + 1] + 0.012f * wave(1.7, i * 2.0), state[d + 2])
-            val held = i == 1 && move == Move.FINGER && job < 0 && working
-            val centre = if (held) world(place) else add(apply(follow, place), shift)
+            val centre = add(apply(follow, place), shift)
             val r = times(aboutZ(state[d + 4]), aboutX(state[d + 3] - PI.toFloat() / 2f))
             val o = i * 9
             for (a in 0..2) {
@@ -939,22 +1041,25 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         }
 
         frame.barCount = 0
+        // Nobody holds the faders while the DJ floats.
+        val there = 1f - orbiting
         for (i in 0..2) {
             val x = FADER_X[i]
             val y = faderY(shown[i])
             val on = i == job
-            bar(frame, follow, shift, x, ZERO_Y, 0.0045f, 0.15f, 1f, 1f, 1f, 0.30f)
-            bar(frame, follow, shift, x, (ZERO_Y + y) / 2f, 0.008f, max(0.008f, abs(y - ZERO_Y) / 2f), colors.faders[i * 3], colors.faders[i * 3 + 1], colors.faders[i * 3 + 2], 1f)
+            bar(frame, follow, shift, x, ZERO_Y, 0.0045f, 0.15f, 1f, 1f, 1f, 0.30f * there)
+            bar(frame, follow, shift, x, (ZERO_Y + y) / 2f, 0.008f, max(0.008f, abs(y - ZERO_Y) / 2f), colors.faders[i * 3], colors.faders[i * 3 + 1], colors.faders[i * 3 + 2], there)
             val white = if (on) 1f else 0.93f
-            bar(frame, follow, shift, x, y, if (on) 0.042f else 0.034f, if (on) 0.0155f else 0.0125f, white, white, white, 1f)
+            bar(frame, follow, shift, x, y, if (on) 0.042f else 0.034f, if (on) 0.0155f else 0.0125f, white, white, white, there)
         }
 
         if (time > blinkAt) blinkAt = time + 2.5 + random.nextDouble() * 4
         frame.time = (time % 1000.0).toFloat()
         frame.beat = if (working) exp(-clock.phase * 5f) * light else 0f
         frame.light = light
-        frame.eyes = (0.10f + 0.90f * light) * if (blinkAt - time < 0.13) 0.08f else 1f
-        frame.lift = -0.62f * state[Y]
+        frame.eyes = (0.10f + 0.75f * light + 0.15f * gauge) * if (blinkAt - time < 0.13) 0.08f else 1f
+        frame.lift = -0.52f * state[Y]
+        fillAura(frame, colors)
     }
 
     private fun bar(
@@ -1060,16 +1165,13 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         private const val RANGE_DB = 6f
         private const val WORTH_DB = 0.35f
         private const val SMALL_DB = 0.08f
-        private const val REACH = 0.42f
-        private const val PULL = 0.62f
+        private const val REACH = 0.55f
+        private const val PULL = 0.75f
         private const val ZERO_Y = 0.10f
+        private const val FULL_TURN = 6.2831855f
         private const val DISC_RADIUS = 0.215f
         private val FADER_X = floatArrayOf(-0.1f, 0f, 0.1f)
         private val GREY = floatArrayOf(0.42f, 0.43f, 0.46f)
-        private val ORDER = arrayOf(
-            Move.GROOVE, Move.SPIN, Move.SCRATCH, Move.FLIP, Move.STEP, Move.FINGER,
-            Move.DROP, Move.COOL, Move.STEP, Move.FLIP, Move.SCRATCH, Move.SPIN,
-        )
         private val JOB_WORDS = arrayOf(
             DjAction.BASS_DOWN, DjAction.BASS_UP, DjAction.VOCAL_DOWN, DjAction.VOCAL_UP, DjAction.TREBLE_DOWN, DjAction.TREBLE_UP,
         )
@@ -1077,6 +1179,7 @@ internal class KitsuneMotion(private val rig: KitsuneRig) {
         private fun faderY(db: Float) = ZERO_Y + db / RANGE_DB * 0.13f
         private fun ease(dt: Float, speed: Float) = 1f - exp(-dt * speed)
         private fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
+        private fun bump(x: Float, at: Float, narrow: Float) = exp(-((x - at) * narrow).pow(2))
         private fun fall(x: Float, k: Float) = exp(-(x - floor(x)) * k)
         private fun smooth(a: Float, b: Float, x: Float): Float {
             val t = ((x - a) / (b - a)).coerceIn(0f, 1f)

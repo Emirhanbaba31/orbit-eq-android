@@ -470,6 +470,7 @@
     <string name="dj_new_song">Yeni şarkıya geçiyor</string>
     <string name="dj_listening">Şarkıyı dinliyor</string>
     <string name="dj_balanced">Dengede tutuyor</string>
+    <string name="dj_wild">Şarkıyla coşuyor</string>
     <string name="dj_bass_down">Bası kısıyor</string>
     <string name="dj_bass_up">Bası açıyor</string>
     <string name="dj_vocal_down">Vokali kısıyor</string>

@@ -7,9 +7,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import com.orbiteq.app.model.ColorMode
 import com.orbiteq.app.ui.theme.ColorChoice
 import com.orbiteq.app.ui.theme.LiveColorState
+import com.orbiteq.app.ui.theme.WildColors
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -63,7 +67,17 @@ internal class LandscapeScene {
     /** Live spectrum as drawn right now, 36 values. */
     val levels: FloatArray get() = bins.displayBins
 
+    /** What the song does to the whole app when it breaks loose. */
+    val show = SongShow()
+
+    /** The fox that rises out of the home landscape then. */
+    var fox: FoxFace? = null
+
     private val bins = SpectrumAnimBuffer()
+    private var loudnessDb = Float.NaN
+    private var showAllowed = false
+    private var song = ""
+    private var foxness = 0f
     private val rows = Array(ROWS) { FloatArray(COLUMNS) }
     private val rowEq = Array(ROWS) { FloatArray(COLUMNS) }
     private val rowPhase = FloatArray(ROWS)
@@ -97,6 +111,8 @@ internal class LandscapeScene {
 
     private val xs = FloatArray(COLUMNS)
     private val ys = FloatArray(COLUMNS)
+    private val reliefs = FloatArray(COLUMNS)
+    private val wildTable = FloatArray(WILD_STEPS * 3)
     private val positions = FloatArray(ROWS * COLUMNS * VERTS * 2)
     private val colors = IntArray(ROWS * COLUMNS * VERTS)
     private val indices = ShortArray(ROWS * (COLUMNS - 1) * STRIPS.size * 6)
@@ -131,6 +147,14 @@ internal class LandscapeScene {
         bins.updateTargets(if (active) spectrum else emptyList(), emptyList(), curve31, emptyList(), true)
         powerTarget = if (powered) 1f else 0f
         if (bins.dataVersion != before || powerTarget != power) targetVersion++
+    }
+
+    /** [allowed] while the autopilot works on audible music; [loudnessDb] is NaN when it cannot be measured. */
+    fun setShow(allowed: Boolean, loudnessDb: Float, song: String) {
+        if (allowed != showAllowed) targetVersion++
+        showAllowed = allowed
+        this.loudnessDb = loudnessDb
+        this.song = song
     }
 
     fun show(next: SceneView, snap: Boolean) {
@@ -206,6 +230,8 @@ internal class LandscapeScene {
     /** Reduced motion: one still picture of the present. */
     fun settleStill() {
         bins.snapAllWithoutTick()
+        show.stop()
+        foxness = 0f
         dragWeight.fill(0f)
         power = powerTarget
         music = if (bins.targetBins.any { it > 0.02f }) 1f else 0f
@@ -221,7 +247,7 @@ internal class LandscapeScene {
 
     fun isStill(): Boolean = quietRows >= ROWS && bins.isSettled() && beat < 0.01f && !held && dragBand < 0 &&
         abs(look) < 0.002f && abs(lookVelocity) < 0.01f && power == powerTarget && cameraSettled() &&
-        dragWeight.all { it == 0f } && bins.targetBins.all { it < 0.01f }
+        dragWeight.all { it == 0f } && show.isStill && foxness == 0f && bins.targetBins.all { it < 0.01f }
 
     fun advance(nanos: Long, live: LiveColorState?, mode: ColorMode) {
         val dt = if (lastNanos == 0L) 1f / 60f else ((nanos - lastNanos) / 1e9f)
@@ -242,6 +268,11 @@ internal class LandscapeScene {
         if (bass > slowBass * 1.22f + 0.05f && beat < 0.35f) beat = 1f
         slowBass += (bass - slowBass) * (1f - exp(-dt * 3.2f))
         beat *= exp(-dt * 5.2f)
+        show.step(dt, loudnessDb, bins.displayBins, beat, showAllowed, song)
+        if (live != null && live.heat != show.heat) live.heat = show.heat
+        val foxGoal = if (show.wild && view == SceneView.HOME) 1f else 0f
+        foxness += (foxGoal - foxness) * (1f - exp(-dt * if (foxGoal > 0f) 1.9f else 3f))
+        if (foxGoal == 0f && foxness < 0.004f) foxness = 0f
 
         if (!held) {
             lookVelocity += (-look * 70f - lookVelocity * 12f) * dt
@@ -366,24 +397,50 @@ internal class LandscapeScene {
     private fun shownTop() = top + topGap
 
     /** Draws into a canvas that covers the whole screen, at the place given by [place]. */
-    fun draw(canvas: Canvas, density: Float, choice: ColorChoice, phase: Float) {
+    fun draw(canvas: Canvas, density: Float, choice: ColorChoice, phase: Float, heat: Float = 0f, dominant: Float = 0f) {
         if (!visible || width < 2f || height < 2f) return
         val y = shownTop()
         if (y + height < 0f) return
         canvas.save()
         canvas.translate(left, y)
-        draw(canvas, width, height, density, choice, phase)
+        val jolt = show.shake() * 9f * density
+        if (jolt > 0.1f) canvas.translate(jolt * sin(show.sinceLanding * 71f), jolt * cos(show.sinceLanding * 83f))
+        if (heat > 0f) (1f + 0.014f * beat * heat).let { canvas.scale(it, it, width / 2f, height / 2f) }
+        draw(canvas, width, height, density, choice, phase, heat, dominant)
         canvas.restore()
     }
 
-    internal fun draw(canvas: Canvas, width: Float, height: Float, density: Float, choice: ColorChoice, phase: Float) {
+    internal fun draw(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        density: Float,
+        choice: ColorChoice,
+        phase: Float,
+        heat: Float = 0f,
+        dominant: Float = 0f,
+    ) {
+        val wild = if (heat > 0f) choice.wild(phase, dominant) else null
+        if (wild != null) {
+            for (i in 0 until WILD_STEPS) {
+                val color = wild.at(i / (WILD_STEPS - 1f))
+                wildTable[i * 3] = color.red
+                wildTable[i * 3 + 1] = color.green
+                wildTable[i * 3 + 2] = color.blue
+            }
+        }
+        val ground = if (wild == null) BLACK else lerp(Color.Black, wild.ground, heat).toArgb()
+        val face = fox.takeIf { foxness > 0.01f && heat > 0f }
+        val risen = if (face == null) 0f else foxness * heat
+        // Seen a little more from above while the face is up.
+        val pitch = camera[PITCH] + 0.24f * risen
         val sx = width / DESIGN_WIDTH
         val sy = height / view.height
         val yaw = camera[YAW] + look + sin(time * 0.21f) * 0.07f * (1f - camera[FRONT])
         val cosYaw = cos(yaw)
         val sinYaw = sin(yaw)
-        val cosPitch = cos(camera[PITCH])
-        val sinPitch = sin(camera[PITCH])
+        val cosPitch = cos(pitch)
+        val sinPitch = sin(pitch)
         val perspective = camera[PERSPECTIVE]
         val halfWidth = camera[HALF_WIDTH]
         val pivot = 0.6f * abs(camera[YAW])
@@ -398,7 +455,7 @@ internal class LandscapeScene {
             val near = 1f / (1f + perspective * d * camera[DEPTH])
             val waveAt = (d - (1f - beat) * 1.2f) * 7f
             val kick = 1f + exp(-waveAt * waveAt) * beat * 0.4f
-            val rise = camera[MUSIC_GAIN] * min(1f, d * 14f) * kick
+            val rise = camera[MUSIC_GAIN] * (1f + 0.25f * heat) * min(1f, d * 14f) * kick
             val fade = min(1f, (1f - d) * 1.4f)
             val strength = if (depth == 0) {
                 0f
@@ -416,7 +473,10 @@ internal class LandscapeScene {
                 val wx = u * 2f - 1f
                 val away = wz * cosYaw - wx * sinYaw
                 val scale = 1f / (1f + perspective * (away * cosPitch).coerceAtLeast(-0.6f))
-                val up = eq[c] / 12f * camera[EQ_GAIN] + level[c] * rise * edge(u)
+                val relief = face?.height(u, d) ?: 0f
+                reliefs[c] = relief
+                val music = level[c] * rise * edge(u) * (1f - risen * (0.74f + 0.2f * min(1f, relief * 4f)))
+                val up = eq[c] / 12f * camera[EQ_GAIN] + music + relief * risen * (88f + 10f * beat)
                 xs[c] = (camera[CENTRE] + (wx * cosYaw + wz * sinYaw) * halfWidth * scale) * sx
                 ys[c] = (camera[BASE] - (up * cosPitch + away * sinPitch * halfWidth) * scale) * sy
             }
@@ -438,14 +498,17 @@ internal class LandscapeScene {
                 put(v + 3, x, y + (core + feather) * steep)
                 put(v + 4, x, y)
                 put(v + 5, x, y + body)
-                val argb = shade(choice, u, rowHue, level[c], (level[c] * edge(u) * 1.7f).coerceIn(0f, 1f), strength)
+                // The face catches the light and the ground around it steps back.
+                val lit = level[c] * (1f - 0.6f * risen) + risen * reliefs[c] * 0.39f
+                val seen = if (reliefs[c] > 0.05f) strength else strength * (1f - 0.72f * risen)
+                val argb = shade(choice, wild, heat, u, rowHue, lit, (lit * edge(u) * 1.7f).coerceIn(0f, 1f), seen)
                 val clear = argb and 0x00FFFFFF
                 colors[v] = clear
                 colors[v + 1] = argb
                 colors[v + 2] = argb
                 colors[v + 3] = clear
-                colors[v + 4] = BLACK
-                colors[v + 5] = BLACK
+                colors[v + 4] = ground
+                colors[v + 5] = ground
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -454,8 +517,34 @@ internal class LandscapeScene {
             drawPlain(canvas, density)
         }
         // xs and ys still hold the farthest ridge; the front line needs its own points.
-        if (front > 0.02f) drawFrontPlane(canvas, sx, sy, cosPitch, front, density, choice, phase)
-        drawFrontLine(canvas, sx, sy, yaw, density)
+        if (face != null && wild != null) drawFace(canvas, face, risen, wild, sx, sy, yaw, pitch, density)
+        if (front > 0.02f) drawFrontPlane(canvas, sx, sy, cosPitch, front, density, choice, wild, heat, phase)
+        drawFrontLine(canvas, sx, sy, yaw, pitch, density)
+    }
+
+    /** Eyes, ears and marks. They glow, so they are drawn denser than the ridges and over them. */
+    private fun drawFace(canvas: Canvas, face: FoxFace, risen: Float, wild: WildColors, sx: Float, sy: Float, yaw: Float, pitch: Float, density: Float) {
+        val cosYaw = cos(yaw)
+        val sinYaw = sin(yaw)
+        val cosPitch = cos(pitch)
+        val sinPitch = sin(pitch)
+        val halfWidth = camera[HALF_WIDTH]
+        val rise = risen * (88f + 10f * beat)
+        val points = face.glow
+        for (i in 0 until face.glowCount) {
+            val u = points[i * 3]
+            val wx = u * 2f - 1f
+            val wz = (points[i * 3 + 1] - 0.6f * abs(camera[YAW])) * camera[DEPTH]
+            val away = wz * cosYaw - wx * sinYaw
+            val scale = 1f / (1f + camera[PERSPECTIVE] * (away * cosPitch).coerceAtLeast(-0.6f))
+            val up = points[i * 3 + 2] * rise + sample(ground, EQ_POINTS, u) / 12f * camera[EQ_GAIN]
+            face.drawn[i * 2] = (camera[CENTRE] + (wx * cosYaw + wz * sinYaw) * halfWidth * scale) * sx
+            face.drawn[i * 2 + 1] = (camera[BASE] - (up * cosPitch + away * sinPitch * halfWidth) * scale) * sy
+        }
+        val light = lerp(wild.bright, WildColors.Bone, 0.92f)
+        line.color = argb(risen * (0.85f + 0.15f * beat), light.red, light.green, light.blue)
+        line.strokeWidth = 2.1f * density
+        canvas.drawLines(face.drawn, 0, face.glowCount * 2, line)
     }
 
     /** Hardware canvases before Android 10 ignore vertex colours. */
@@ -481,6 +570,8 @@ internal class LandscapeScene {
         front: Float,
         density: Float,
         choice: ColorChoice,
+        wild: WildColors?,
+        heat: Float,
         phase: Float,
     ) {
         val from = (camera[CENTRE] - camera[HALF_WIDTH]) * sx
@@ -499,15 +590,16 @@ internal class LandscapeScene {
             val y = zero - sample(ground, EQ_POINTS, u) * gain
             if (abs(y - zero) < density) continue
             val level = sample(bins.displayBins, 36, u).coerceIn(0f, 1f)
-            val color = choice.at(u, phase, 1f)
+            val calm = choice.at(u, phase, 1f)
+            val color = if (wild == null) calm else lerp(calm, wild.at(0.35f + 0.5f * level), heat)
             line.color = argb(front * (0.28f + 0.72f * level) * (0.4f + 0.6f * power), color.red, color.green, color.blue)
             canvas.drawLine(x, zero, x, y, line)
         }
     }
 
-    private fun drawFrontLine(canvas: Canvas, sx: Float, sy: Float, yaw: Float, density: Float) {
-        val cosPitch = cos(camera[PITCH])
-        val sinPitch = sin(camera[PITCH])
+    private fun drawFrontLine(canvas: Canvas, sx: Float, sy: Float, yaw: Float, pitch: Float, density: Float) {
+        val cosPitch = cos(pitch)
+        val sinPitch = sin(pitch)
         val wz = -0.6f * abs(camera[YAW]) * camera[DEPTH]
         path.rewind()
         for (i in 0..FRONT_POINTS) {
@@ -525,14 +617,33 @@ internal class LandscapeScene {
         canvas.drawPath(path, line)
     }
 
-    private fun shade(choice: ColorChoice, u: Float, hue: Float, level: Float, shown: Float, strength: Float): Int {
+    private fun shade(
+        choice: ColorChoice,
+        wild: WildColors?,
+        heat: Float,
+        u: Float,
+        hue: Float,
+        level: Float,
+        shown: Float,
+        strength: Float,
+    ): Int {
         if (strength == 0f) return 0
-        val base = choice.at(u, hue, level * 1.6f)
+        val calm = choice.at(u, hue, level * 1.6f)
+        var red = calm.red
+        var green = calm.green
+        var blue = calm.blue
+        if (wild != null) {
+            // Thousands of points per picture: a table, because mixing two colours properly is slow.
+            val o = ((level * 1.6f).coerceIn(0f, 1f) * (WILD_STEPS - 1) + 0.5f).toInt() * 3
+            red += (wildTable[o] - red) * heat
+            green += (wildTable[o + 1] - green) * heat
+            blue += (wildTable[o + 2] - blue) * heat
+        }
         // Valleys sink towards a dim version of the colour, peaks burn towards white.
         val dim = 0.62f + 0.38f * shown
         val hot = ((shown - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.8f
         fun channel(v: Float) = v * dim + (1f - v * dim) * hot
-        return argb(strength, channel(base.red), channel(base.green), channel(base.blue))
+        return argb(strength, channel(red), channel(green), channel(blue))
     }
 
     private fun put(vertex: Int, x: Float, y: Float) {
@@ -548,6 +659,7 @@ internal class LandscapeScene {
         private const val VERTS = 6
         private val STRIPS = arrayOf(4 to 5, 0 to 1, 1 to 2, 2 to 3)
         private const val HATCHES = 104
+        private const val WILD_STEPS = 48
         private const val FRONT_POINTS = 96
         private const val DESIGN_WIDTH = 412f
         private const val ROWS_PER_SECOND = 20f

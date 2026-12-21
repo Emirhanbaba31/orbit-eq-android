@@ -14,6 +14,9 @@ Hedef: bütün uygulama tek bir 3B ses manzarası; kontroller sade, ince ve beya
 - **Otopilot DJ'i, dokuz kuyruklu kitsune** (kullanıcı seçti, 2026-12-21): beyaz maske, siyah ceket, kuyruklar manzaranın çizgilerinden. `KitsuneMotion` ne yapacağına karar verir ve iskeleti yaylarla sürer, `BeatClock` tempoyu vuruşlardan bulur, `KitsuneRenderer`/`KitsuneView` OpenGL ES 3 ile çizer, `DjStage` iki iş parçacığını bağlar.
   - Süs hareketi değil: sürgüler gerçek düzeltme (0,35 dB üstü hemen, küçüğü 4 sn sonra), her kuyruk bir frekans bandı, boyu o bandın düzeltmesine bağlı, yeni şarkı plak değişimi + dinleme, ani yükselişte takla ya da zıplama.
   - Kör testte iki taraf aynı görünür. Müzik yokken 25 sn, kapalıyken 5 sn sonra kare istemez. OpenGL açılamazsa bölüm karaktersiz çalışır.
+  - Numara peş peşe gelmez: müzikte 16 vuruşluk DJ'lik cümleleri, müzik yokken bekleme. Takla yalnız coşkuya girerken.
+  - Aura: dokuz kuyruğun ucunda dokuz tilki ateşi, şarkı kendi ortalamasının üstüne çıktıkça tek tek yanar.
+- **Coşku** (`SongShow`): şarkı kendi son yarım dakikasına göre yükselince bütün uygulama birlikte değişir. Tema dalga olarak kitsune'den yayılır, manzara tilki yüzüne döner, cetveller zıplar. Renk kullanıcının renginden türer, yanıp sönme yok, yazı ve düğme sarsılmaz, kontrolün üstü kapanmaz. Kör testte, otopilot kapalıyken ve hareketi azaltan ayarda çıkmaz.
   - Model `assets/kitsune` (1,4 MB); üretimi `denemeler/dj/kitsune`, aynı gölgelendiriciler bilgisayarda da çizilebiliyor.
 - Renk yalnız sahnede, dolu cetvel çizgisinde ve seçili işaretinde. Dolu renk bloğu, cam, parlama yok. Yazı 12 ile 23 sp arası.
 - Renk modları (`ColorMode`): tek renk, RGB, müziğe göre. Hareketli renk yalnız çizerken okunur (`rememberLiveAccent`); yazılar bu modlarda beyaz. Seçilen renk siyah üstünde 4,5:1 olana dek açılır.

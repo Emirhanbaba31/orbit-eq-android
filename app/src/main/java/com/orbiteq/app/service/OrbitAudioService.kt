@@ -715,6 +715,7 @@ class OrbitAudioService : Service() {
                                     btCodecTrebleGuardActive = lossyBtGuard,
                                     dspControlLost = dspController.isControlLost,
                                     profileOnlyTier = currentTier == FgsTier.TIER2_PROFILE_ONLY,
+                                    loudnessDb = if (isUiVisible && isLiveFftActive) visualizerController.captureLoudnessDb() else Float.NaN,
                                 ),
                             )
 

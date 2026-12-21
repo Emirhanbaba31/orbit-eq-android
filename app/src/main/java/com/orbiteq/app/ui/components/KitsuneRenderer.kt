@@ -19,6 +19,9 @@ internal class KitsuneRenderer(
     private var tailProgram = 0
     private var discProgram = 0
     private var barProgram = 0
+    private var floorProgram = 0
+    private var spiritProgram = 0
+    private var fireProgram = 0
 
     private var textureId = 0
 
@@ -73,8 +76,50 @@ internal class KitsuneRenderer(
     private var tailLocCam = -1
     private var tailLocView = -1
     private var tailLocC = -1
+    private var tailLocBone = -1
     private var tailLocT = -1
     private var tailLocLit = -1
+    private var tailLocHot = -1
+
+    // Uniform locations: floor
+    private var floorLocCam = -1
+    private var floorLocView = -1
+    private var floorLocC = -1
+    private var floorLocR = -1
+    private var floorLocAcc = -1
+    private var floorLocBone = -1
+    private var floorLocLv = -1
+    private var floorLocAm = -1
+    private var floorLocHot = -1
+    private var floorLocBeat = -1
+    private var floorLocSh = -1
+
+    // Uniform locations: spirit
+    private var spiritLocCam = -1
+    private var spiritLocView = -1
+    private var spiritLocBones = -1
+    private var spiritLocTx = -1
+    private var spiritLocPiv = -1
+    private var spiritLocOff = -1
+    private var spiritLocSc = -1
+    private var spiritLocAcc = -1
+    private var spiritLocBone = -1
+    private var spiritLocAm = -1
+    private var spiritLocT = -1
+    private var spiritLocBeat = -1
+    private var spiritLocTex = -1
+
+    // Uniform locations: fire
+    private var fireLocCam = -1
+    private var fireLocView = -1
+    private var fireLocC = -1
+    private var fireLocSz = -1
+    private var fireLocAcc = -1
+    private var fireLocBone = -1
+    private var fireLocT = -1
+    private var fireLocK = -1
+    private var fireLocLit = -1
+    private var fireLocHot = -1
 
     private val tailVertsPerTail = KitsuneFrame.TAIL_POINTS * 2
     private val tailTotalFloats = KitsuneFrame.TAILS * tailVertsPerTail * KitsuneFrame.TAIL_FLOATS
@@ -92,6 +137,9 @@ internal class KitsuneRenderer(
             tailProgram = buildProgram("tail", "kitsune/tail.vert", "kitsune/tail.frag")
             discProgram = buildProgram("disc", "kitsune/disc.vert", "kitsune/disc.frag")
             barProgram = buildProgram("bar", "kitsune/bar.vert", "kitsune/bar.frag")
+            floorProgram = buildProgram("floor", "kitsune/floor.vert", "kitsune/floor.frag")
+            spiritProgram = buildProgram("spirit", "kitsune/spirit.vert", "kitsune/spirit.frag")
+            fireProgram = buildProgram("fire", "kitsune/fire.vert", "kitsune/fire.frag")
 
             cacheUniformLocations()
             textureId = loadTexture(KitsuneAssets.TEX_PATH)
@@ -107,14 +155,15 @@ internal class KitsuneRenderer(
         }
     }
 
-    fun draw(frame: KitsuneFrame, width: Int, height: Int) {
+    fun draw(frame: KitsuneFrame, width: Int, height: Int, headroom: Int = 0) {
         if (!created || width <= 0 || height <= 0) return
 
-        // The real shape of the view, so a narrow phone does not squeeze the figure.
+        // The real shape of the view, with optional top headroom reserved for the aura.
+        val share = ((height - headroom).toFloat() / height).coerceIn(0.2f, 1f)
+        val camW = KitsuneFrame.CAMERA[3] * share
         val viewX = height.toFloat() / width
-        val cam = KitsuneFrame.CAMERA
-        val shiftX = KitsuneFrame.SHIFT_X
-        val lift = frame.lift
+        val viewW = share - 1f + share * frame.lift
+        val bone = KitsuneFrame.BONE
 
         GLES30.glViewport(0, 0, width, height)
         GLES30.glClearColor(0f, 0f, 0f, 0f)
@@ -128,10 +177,51 @@ internal class KitsuneRenderer(
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
-        // a) Body
+        // b) Floor ring and landing shockwave (depth write off)
+        if (frame.floor > 0.004f || frame.shock < 1f) {
+            GLES30.glDepthMask(false)
+            GLES30.glUseProgram(floorProgram)
+            setCamera(floorLocCam, floorLocView, camW, viewX, viewW)
+            GLES30.glUniform3f(floorLocC, frame.floorX, -0.945f, 0.02f)
+            GLES30.glUniform1f(floorLocR, 1.95f)
+            GLES30.glUniform3f(floorLocAcc, frame.accent[0], frame.accent[1], frame.accent[2])
+            GLES30.glUniform3f(floorLocBone, bone[0], bone[1], bone[2])
+            GLES30.glUniform1fv(floorLocLv, 12, frame.grooves, 0)
+            GLES30.glUniform1f(floorLocAm, frame.floor)
+            GLES30.glUniform1f(floorLocHot, frame.hot)
+            GLES30.glUniform1f(floorLocBeat, frame.beat)
+            GLES30.glUniform1f(floorLocSh, frame.shock)
+            GLES30.glBindVertexArray(quadVao)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            GLES30.glDepthMask(true)
+        }
+
+        // c) Spirit mask behind the DJ
+        if (frame.spirit > 0.01f) {
+            GLES30.glUseProgram(spiritProgram)
+            setCamera(spiritLocCam, spiritLocView, camW, viewX, viewW)
+            GLES30.glUniform4fv(spiritLocBones, 66, frame.bones, 0)
+            GLES30.glUniform3f(spiritLocTx, assets.pxPerUnit, assets.top, assets.mid)
+            GLES30.glUniform3f(spiritLocPiv, frame.spiritPivot[0], frame.spiritPivot[1], frame.spiritPivot[2])
+            GLES30.glUniform3f(spiritLocOff, frame.spiritShift[0], frame.spiritShift[1], frame.spiritShift[2])
+            GLES30.glUniform1f(spiritLocSc, frame.spiritScale)
+            GLES30.glUniform3f(spiritLocAcc, frame.accent[0], frame.accent[1], frame.accent[2])
+            GLES30.glUniform3f(spiritLocBone, bone[0], bone[1], bone[2])
+            GLES30.glUniform1f(spiritLocAm, frame.spirit)
+            GLES30.glUniform1f(spiritLocT, frame.time % 100f)
+            GLES30.glUniform1f(spiritLocBeat, frame.beat)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+            GLES30.glUniform1i(spiritLocTex, 0)
+            GLES30.glBindVertexArray(bodyVao)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, assets.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+            // Keep the spirit mask behind the DJ and props.
+            GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+        }
+
+        // d) Body
         GLES30.glUseProgram(bodyProgram)
-        GLES30.glUniform4f(bodyLocCam, cam[0], cam[1], cam[2], cam[3])
-        GLES30.glUniform4f(bodyLocView, viewX, 1f, shiftX, lift)
+        setCamera(bodyLocCam, bodyLocView, camW, viewX, viewW)
         GLES30.glUniform4fv(bodyLocBones, 66, frame.bones, 0)
         GLES30.glUniform3f(bodyLocTx, assets.pxPerUnit, assets.top, assets.mid)
         GLES30.glUniform3f(bodyLocAcc, frame.accent[0], frame.accent[1], frame.accent[2])
@@ -144,32 +234,34 @@ internal class KitsuneRenderer(
         GLES30.glBindVertexArray(bodyVao)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, assets.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
 
-        // b) Two discs
-        GLES30.glUseProgram(discProgram)
-        GLES30.glUniform4f(discLocCam, cam[0], cam[1], cam[2], cam[3])
-        GLES30.glUniform4f(discLocView, viewX, 1f, shiftX, lift)
-        GLES30.glUniform1fv(discLocLv, 12, frame.grooves, 0)
-        GLES30.glUniform1f(discLocLit, frame.light)
-        GLES30.glUniform1f(discLocGlow, frame.beat * frame.light * 0.7f)
-        GLES30.glBindVertexArray(quadVao)
-        for (i in 0 until KitsuneFrame.DISCS) {
-            val d = i * 9
-            val c = i * 3
-            GLES30.glUniform3f(discLocC, frame.discs[d], frame.discs[d + 1], frame.discs[d + 2])
-            GLES30.glUniform3f(discLocX, frame.discs[d + 3], frame.discs[d + 4], frame.discs[d + 5])
-            GLES30.glUniform3f(discLocY, frame.discs[d + 6], frame.discs[d + 7], frame.discs[d + 8])
-            GLES30.glUniform3f(discLocAcc, frame.discColors[c], frame.discColors[c + 1], frame.discColors[c + 2])
-            GLES30.glUniform1f(discLocSpin, -frame.discSpin[i])
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        // e) Records (decks plus flying small discs)
+        val discCount = frame.discCount.coerceIn(0, KitsuneFrame.MAX_DISCS)
+        if (discCount > 0) {
+            GLES30.glUseProgram(discProgram)
+            setCamera(discLocCam, discLocView, camW, viewX, viewW)
+            GLES30.glUniform1fv(discLocLv, 12, frame.grooves, 0)
+            GLES30.glUniform1f(discLocLit, frame.light)
+            GLES30.glUniform1f(discLocGlow, frame.beat * frame.light * 0.7f)
+            GLES30.glBindVertexArray(quadVao)
+            for (i in 0 until discCount) {
+                val d = i * 9
+                val c = i * 3
+                GLES30.glUniform3f(discLocC, frame.discs[d], frame.discs[d + 1], frame.discs[d + 2])
+                GLES30.glUniform3f(discLocX, frame.discs[d + 3], frame.discs[d + 4], frame.discs[d + 5])
+                GLES30.glUniform3f(discLocY, frame.discs[d + 6], frame.discs[d + 7], frame.discs[d + 8])
+                GLES30.glUniform3f(discLocAcc, frame.discColors[c], frame.discColors[c + 1], frame.discColors[c + 2])
+                GLES30.glUniform1f(discLocSpin, -frame.discSpin[i])
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            }
         }
 
-        // c) Bars (depth write off)
+        // f) Bars (depth write off)
         GLES30.glDepthMask(false)
         val barCount = frame.barCount.coerceIn(0, KitsuneFrame.MAX_BARS)
         if (barCount > 0) {
             GLES30.glUseProgram(barProgram)
-            GLES30.glUniform4f(barLocCam, cam[0], cam[1], cam[2], cam[3])
-            GLES30.glUniform4f(barLocView, viewX, 1f, shiftX, lift)
+            setCamera(barLocCam, barLocView, camW, viewX, viewW)
+            GLES30.glBindVertexArray(quadVao)
             for (i in 0 until barCount) {
                 val o = i * KitsuneFrame.BAR_FLOATS
                 val hx = frame.bars[o + 3]
@@ -192,12 +284,13 @@ internal class KitsuneRenderer(
             }
         }
 
-        // d) Tails in back-to-front order (depth write off)
+        // g) Tails in back-to-front order (depth write off)
         GLES30.glUseProgram(tailProgram)
-        GLES30.glUniform4f(tailLocCam, cam[0], cam[1], cam[2], cam[3])
-        GLES30.glUniform4f(tailLocView, viewX, 1f, shiftX, lift)
+        setCamera(tailLocCam, tailLocView, camW, viewX, viewW)
+        GLES30.glUniform3f(tailLocBone, bone[0], bone[1], bone[2])
         GLES30.glUniform1f(tailLocT, frame.time)
         GLES30.glUniform1f(tailLocLit, 0.30f + 0.70f * frame.light)
+        GLES30.glUniform1f(tailLocHot, frame.hot)
 
         uploadBuffer.clear()
         uploadBuffer.put(frame.tails, 0, tailTotalFloats)
@@ -214,8 +307,36 @@ internal class KitsuneRenderer(
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, idx * tailVertsPerTail, tailVertsPerTail)
         }
 
+        // h) Tail-tip flames (depth write still off)
+        if (frame.light > 0.02f) {
+            GLES30.glUseProgram(fireProgram)
+            setCamera(fireLocCam, fireLocView, camW, viewX, viewW)
+            GLES30.glUniform3f(fireLocBone, bone[0], bone[1], bone[2])
+            GLES30.glUniform1f(fireLocT, frame.time)
+            GLES30.glUniform1f(fireLocHot, frame.hot)
+            GLES30.glBindVertexArray(quadVao)
+            for (k in 0 until KitsuneFrame.TAILS) {
+                val o = k * KitsuneFrame.FLAME_FLOATS
+                val hw = frame.flames[o + 3]
+                if (hw <= 0f) continue
+                val c = k * 3
+                GLES30.glUniform3f(fireLocC, frame.flames[o], frame.flames[o + 1], frame.flames[o + 2])
+                GLES30.glUniform2f(fireLocSz, hw, frame.flames[o + 4])
+                GLES30.glUniform3f(fireLocAcc, frame.flameColors[c], frame.flameColors[c + 1], frame.flameColors[c + 2])
+                GLES30.glUniform1f(fireLocK, k.toFloat())
+                GLES30.glUniform1f(fireLocLit, frame.flames[o + 5])
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            }
+        }
+
         GLES30.glBindVertexArray(0)
         GLES30.glDepthMask(true)
+    }
+
+    private fun setCamera(locCam: Int, locView: Int, camW: Float, viewX: Float, viewW: Float) {
+        val cam = KitsuneFrame.CAMERA
+        GLES30.glUniform4f(locCam, cam[0], cam[1], cam[2], camW)
+        GLES30.glUniform4f(locView, viewX, 1f, KitsuneFrame.SHIFT_X, viewW)
     }
 
     fun release() {
@@ -246,6 +367,9 @@ internal class KitsuneRenderer(
         deleteProgram(tailProgram).also { tailProgram = 0 }
         deleteProgram(discProgram).also { discProgram = 0 }
         deleteProgram(barProgram).also { barProgram = 0 }
+        deleteProgram(floorProgram).also { floorProgram = 0 }
+        deleteProgram(spiritProgram).also { spiritProgram = 0 }
+        deleteProgram(fireProgram).also { fireProgram = 0 }
 
         created = false
     }
@@ -285,8 +409,47 @@ internal class KitsuneRenderer(
         tailLocCam = uniformLoc(tailProgram, "cam")
         tailLocView = uniformLoc(tailProgram, "view")
         tailLocC = uniformLoc(tailProgram, "C")
+        tailLocBone = uniformLoc(tailProgram, "bone")
         tailLocT = uniformLoc(tailProgram, "t")
         tailLocLit = uniformLoc(tailProgram, "lit")
+        tailLocHot = uniformLoc(tailProgram, "hot")
+
+        floorLocCam = uniformLoc(floorProgram, "cam")
+        floorLocView = uniformLoc(floorProgram, "view")
+        floorLocC = uniformLoc(floorProgram, "c")
+        floorLocR = uniformLoc(floorProgram, "R")
+        floorLocAcc = uniformLoc(floorProgram, "acc")
+        floorLocBone = uniformLoc(floorProgram, "bone")
+        floorLocLv = uniformLoc(floorProgram, "lv", "lv[0]")
+        floorLocAm = uniformLoc(floorProgram, "am")
+        floorLocHot = uniformLoc(floorProgram, "hot")
+        floorLocBeat = uniformLoc(floorProgram, "beat")
+        floorLocSh = uniformLoc(floorProgram, "sh")
+
+        spiritLocCam = uniformLoc(spiritProgram, "cam")
+        spiritLocView = uniformLoc(spiritProgram, "view")
+        spiritLocBones = uniformLoc(spiritProgram, "B", "B[0]")
+        spiritLocTx = uniformLoc(spiritProgram, "tx")
+        spiritLocPiv = uniformLoc(spiritProgram, "piv")
+        spiritLocOff = uniformLoc(spiritProgram, "off")
+        spiritLocSc = uniformLoc(spiritProgram, "sc")
+        spiritLocAcc = uniformLoc(spiritProgram, "acc")
+        spiritLocBone = uniformLoc(spiritProgram, "bone")
+        spiritLocAm = uniformLoc(spiritProgram, "am")
+        spiritLocT = uniformLoc(spiritProgram, "t")
+        spiritLocBeat = uniformLoc(spiritProgram, "beat")
+        spiritLocTex = uniformLoc(spiritProgram, "tex")
+
+        fireLocCam = uniformLoc(fireProgram, "cam")
+        fireLocView = uniformLoc(fireProgram, "view")
+        fireLocC = uniformLoc(fireProgram, "c")
+        fireLocSz = uniformLoc(fireProgram, "sz")
+        fireLocAcc = uniformLoc(fireProgram, "acc")
+        fireLocBone = uniformLoc(fireProgram, "bone")
+        fireLocT = uniformLoc(fireProgram, "t")
+        fireLocK = uniformLoc(fireProgram, "k")
+        fireLocLit = uniformLoc(fireProgram, "lit")
+        fireLocHot = uniformLoc(fireProgram, "hot")
     }
 
     private fun createBodyBuffers() {

@@ -74,7 +74,7 @@ private val PillShape = RoundedCornerShape(22.dp)
 internal fun rememberLiveAccent(): () -> Color {
     val choice = LocalColorChoice.current
     val live = LocalLiveColor.current
-    return remember(choice, live) { { (live.preview ?: choice).control(live.phase, live.dominant) } }
+    return remember(choice, live) { { live.control(live.preview ?: choice) } }
 }
 
 /** One group of settings, closed by a hairline. Rises into place the first time it is seen. */

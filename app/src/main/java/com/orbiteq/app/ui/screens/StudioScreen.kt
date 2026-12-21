@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.orbiteq.app.R
 import com.orbiteq.app.dsp.AutoProfileReason
 import com.orbiteq.app.model.AutopilotTaste
@@ -513,9 +514,10 @@ private fun AutopilotSection(
         )
     }
 
-    SectionCard {
+    // The aura reaches up into the page, but never over a control.
+    SectionCard(Modifier.zIndex(-1f)) {
         Box(Modifier.fillMaxWidth()) {
-            AutopilotDj(dj, Modifier.matchParentSize().edgeToEdge(PageMargin))
+            AutopilotDj(dj, headroom = 184.dp, modifier = Modifier.matchParentSize().edgeToEdge(PageMargin))
             Column(Modifier.fillMaxWidth().heightIn(min = 236.dp)) {
                 AutopilotHeader(enabled, djActionText(dj.action), onToggle)
                 Spacer(Modifier.height(48.dp))

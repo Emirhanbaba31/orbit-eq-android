@@ -41,6 +41,31 @@ class KitsuneMotionTest {
             each(this)
         }
 
+    /** Leads the DJ through a peak of the song from one beat to another, as the scene does. */
+    private fun KitsuneMotion.wild(from: Float, to: Float, each: (KitsuneMotion) -> Unit) {
+        val perFrame = (beatsPerMinute / 3600).toFloat()
+        gauge = 1f
+        var beats = from
+        while (beats < to) {
+            beats += perFrame
+            showBeats = beats
+            heat = ((beats - SongShow.LANDING) * 2f).coerceIn(0f, 1f)
+            run(1.0 / 60, each = each)
+        }
+    }
+
+    private fun KitsuneMotion.calm() {
+        showBeats = -1f
+        heat = 0f
+    }
+
+    private val ember = DjColors(
+        floatArrayOf(1f, 0.21f, 0.16f),
+        FloatArray(27) { floatArrayOf(1f, 0.21f, 0.16f)[it % 3] },
+        FloatArray(6) { floatArrayOf(1f, 0.21f, 0.16f)[it % 3] },
+        FloatArray(9) { floatArrayOf(1f, 0.21f, 0.16f)[it % 3] },
+    )
+
     private fun on(bass: Float = 0f, vocal: Float = 0f, treble: Float = 0f, song: String = "a", analysing: Boolean = false) =
         DjInput(true, true, analysing, song, bass, vocal, treble)
 
@@ -77,14 +102,8 @@ class KitsuneMotionTest {
         assertEquals(DjAction.NEW_SONG, dj.action)
         dj.run(2.0)
         assertEquals(DjAction.LISTENING, dj.action)
-        // It dances on when the engine takes long, but does not claim to be done.
-        val frame = KitsuneFrame()
-        var highest = -9f
-        dj.run(14.0) {
-            it.fill(frame, colors)
-            highest = maxOf(highest, -frame.lift)
-        }
-        assertTrue(highest > 0.05f)
+        // It works on when the engine takes long, but does not claim to be done.
+        dj.run(14.0)
         assertEquals(DjAction.LISTENING, dj.action)
         dj.input = on(song = "b")
         dj.run(0.2)
@@ -129,7 +148,10 @@ class KitsuneMotionTest {
         assertEquals(DjAction.WAITING, dj.action)
         assertEquals(0f, dj.faderDb(0), 0.03f)
         assertFalse(dj.isStill())
-        dj.run(25.0, music = false)
+        // It keeps breathing for a few minutes before it freezes.
+        dj.run(100.0, music = false)
+        assertFalse(dj.isStill())
+        dj.run(80.0, music = false)
         assertTrue(dj.isStill())
         dj.input = DjInput()
         assertFalse(dj.isStill())
@@ -140,6 +162,124 @@ class KitsuneMotionTest {
         dj.run(3.0)
         assertFalse(dj.isStill())
         assertEquals(0f, dj.faderDb(0), 0.05f)
+    }
+
+    /** The complaint that led here: it must mix like a DJ and not jump from one trick to the next. */
+    @Test
+    fun ordinaryMusicIsMixedWithBothFeetOnTheGround() {
+        val dj = KitsuneMotion(rig)
+        val frame = KitsuneFrame()
+        dj.input = on()
+        dj.gauge = 0.6f
+        val said = mutableSetOf<DjAction>()
+        val head = rig.names.indexOf("head")
+        dj.run(3.0)
+        dj.run(120.0) {
+            it.fill(frame, colors)
+            said += it.action
+            assertEquals(0f, frame.lift, 0.01f)
+            // The head stays upright, so nothing turns over.
+            assertTrue(frame.bones[head * 12 + 5] > 0.7f)
+            assertEquals(KitsuneFrame.DISCS, frame.discCount)
+        }
+        assertEquals(setOf(DjAction.BALANCED), said)
+    }
+
+    @Test
+    fun thePeakTurnsItOverLandsWithAShockAndThenCarriesIt() {
+        val dj = KitsuneMotion(rig)
+        val frame = KitsuneFrame()
+        dj.input = on()
+        dj.run(5.0)
+        val head = rig.names.indexOf("head")
+        var turnedOver = 0
+        var before = 1f
+        var shocks = 0
+        dj.wild(0f, 4f) {
+            it.fill(frame, colors)
+            val up = frame.bones[head * 12 + 5]
+            if (before > 0f && up <= 0f) turnedOver++
+            before = up
+            if (frame.shock == 0f) shocks++
+            if (it.showBeats < SongShow.LANDING) assertTrue(frame.shock == 1f)
+        }
+        assertEquals("double turn", 2, turnedOver)
+        assertEquals(1, shocks)
+        assertEquals(DjAction.WILD, dj.action)
+        var highest = 0f
+        var records = 0
+        dj.wild(4f, 28f) {
+            it.fill(frame, colors)
+            highest = maxOf(highest, -frame.lift)
+            records = maxOf(records, frame.discCount)
+        }
+        assertTrue("does not float, $highest", highest > 0.15f)
+        assertEquals(KitsuneFrame.MAX_DISCS, records)
+        assertTrue(frame.spirit > 0.8f)
+        dj.calm()
+        dj.gauge = 0.3f
+        dj.run(4.0)
+        dj.fill(frame, colors)
+        assertEquals(DjAction.BALANCED, dj.action)
+        assertEquals(KitsuneFrame.DISCS, frame.discCount)
+        assertTrue(frame.spirit < 0.01f)
+    }
+
+    /** Skipping a song in the middle of the turn: the rest of the turn is seen, there is no jump cut. */
+    @Test
+    fun aTurnThatIsCutShortIsFinished() {
+        val dj = KitsuneMotion(rig)
+        val frame = KitsuneFrame()
+        dj.input = on()
+        dj.run(5.0)
+        val head = rig.names.indexOf("head")
+        for (stopAt in listOf(1.2f, 1.55f, 1.9f)) {
+            dj.wild(0f, stopAt) {}
+            dj.fill(frame, colors)
+            var up = frame.bones[head * 12 + 5]
+            var biggest = 0f
+            dj.calm()
+            dj.run(2.0) {
+                it.fill(frame, colors)
+                biggest = maxOf(biggest, abs(frame.bones[head * 12 + 5] - up))
+                up = frame.bones[head * 12 + 5]
+            }
+            assertTrue("jumped by $biggest", biggest < 0.5f)
+            assertTrue(up > 0.7f)
+            dj.run(3.0)
+        }
+    }
+
+    @Test
+    fun flamesLightUpOneByOneAndGoOutWithTheMusic() {
+        val dj = KitsuneMotion(rig)
+        val frame = KitsuneFrame()
+        dj.input = on()
+        fun burning(gauge: Float): Int {
+            dj.gauge = gauge
+            dj.run(4.0)
+            dj.fill(frame, colors)
+            return (0 until KitsuneFrame.TAILS).count { frame.flames[it * KitsuneFrame.FLAME_FLOATS + 5] > 0.5f }
+        }
+        assertEquals(0, burning(0f))
+        assertEquals(4, burning(0.45f))
+        assertEquals(9, burning(1f))
+        dj.input = on().copy(playing = false)
+        assertEquals(0, burning(1f))
+    }
+
+    /** A correction that comes during a peak is still made by hand and still told as it is. */
+    @Test
+    fun correctionsStayRealWhileTheSongIsWild() {
+        val dj = KitsuneMotion(rig)
+        dj.input = on()
+        dj.run(5.0)
+        dj.input = on(bass = -2f)
+        val said = mutableSetOf<DjAction>()
+        dj.wild(0f, 26f) { said += it.action }
+        assertTrue("$said", DjAction.BASS_DOWN in said && DjAction.WILD in said)
+        assertEquals(-2f, dj.faderDb(0), 0.02f)
+        assertEquals(0f, dj.faderDb(2), 0f)
     }
 
     /** Long run through every move, with stalls: nothing may explode, leave the stage or tear apart. */
@@ -156,9 +296,15 @@ class KitsuneMotionTest {
             if (i % 1500 == 1499) dj.input = on(song = "${++song}", analysing = i % 3000 < 1500, bass = -3f + song % 5, treble = 2f - song % 4)
             if (i % 777 == 0) dj.input = dj.input.copy(vocalDb = (i / 777) % 3 - 1f)
             val dt = if (i % 400 == 0) 0.05f else 1f / 60f
+            // A peak of thirty beats every half minute, on top of whatever else happens.
+            val show = (i % 1800) * dt * beatsPerMinute.toFloat() / 60f
+            dj.showBeats = if (show < 30f) show else -1f
+            dj.heat = if (show in SongShow.LANDING..30f) 1f else 0f
+            dj.gauge = (i % 900) / 900f
             dj.step(dt, levelsAt(clock, if (i / 600 % 2 == 0) 0.3f else 1f), beatAt(clock))
             dj.fill(frame, colors)
             for (value in frame.bones) assertTrue(value.isFinite() && abs(value) < 4f)
+            for (value in frame.flames + frame.discs + frame.spiritPivot + frame.spiritShift) assertTrue(value.isFinite() && abs(value) < 40f)
             for (value in frame.tails) assertTrue(value.isFinite() && abs(value) < 40f)
             for (b in 0 until KitsuneFrame.BONES) {
                 // Every bone stays a rotation, so nothing is squashed.
@@ -172,10 +318,10 @@ class KitsuneMotionTest {
             val y = frame.bones[head * 12 + 4] * rig.joint[head * 3] + frame.bones[head * 12 + 5] * rig.joint[head * 3 + 1] +
                 frame.bones[head * 12 + 6] * rig.joint[head * 3 + 2] + frame.bones[head * 12 + 7]
             highest = maxOf(highest, y)
-            lowest = minOf(lowest, y)
+            lowest = minOf(lowest, frame.bones[head * 12 + 5])
         }
         assertTrue("no jump seen", highest > 0.75f)
-        assertTrue("no flip seen", lowest < 0f)
+        assertTrue("no flip seen", lowest < -0.9f)
     }
 
     @Test
@@ -215,23 +361,38 @@ class KitsuneMotionTest {
         DataOutputStream(out.outputStream().buffered()).use { data ->
             fun shoot(set: DjColors = colors) {
                 dj.fill(frame, set)
-                for (part in listOf(frame.bones, frame.tails, frame.discs, frame.discSpin, frame.bars, frame.accent, frame.tailColors, frame.discColors, frame.grooves)) {
-                    for (value in part) data.writeFloat(value)
-                }
-                for (value in floatArrayOf(frame.barCount.toFloat(), frame.time, frame.beat, frame.light, frame.eyes, frame.lift)) data.writeFloat(value)
+                for (part in listOf(
+                    frame.bones, frame.tails, frame.discs, frame.discSpin, frame.bars, frame.accent, frame.tailColors, frame.discColors,
+                    frame.grooves, frame.flames, frame.flameColors, frame.spiritPivot, frame.spiritShift,
+                )) for (value in part) data.writeFloat(value)
+                for (value in floatArrayOf(
+                    frame.barCount.toFloat(), frame.time, frame.beat, frame.light, frame.eyes, frame.lift, frame.discCount.toFloat(),
+                    frame.hot, frame.floor, frame.floorX, frame.shock, frame.spirit, frame.spiritScale,
+                )) data.writeFloat(value)
             }
             dj.input = on(song = "a")
-            dj.run(2.0); shoot()
-            repeat(9) { dj.run(1.37); shoot() }
+            dj.gauge = 0.25f
+            dj.run(3.0); shoot()
+            dj.gauge = 0.55f
+            repeat(3) { dj.run(6.1); shoot() }
             dj.input = on(song = "a", bass = -3f)
-            dj.run(6.0) { }
-            shoot()
-            dj.input = on(song = "b", bass = -3f, analysing = true)
+            dj.run(1.6); shoot()
+            dj.gauge = 0.97f
+            dj.run(4.0); shoot(rainbow)
+            var shown = 0f
+            for (beats in listOf(0.6f, 1.3f, 2.0f, 2.7f, 4.6f, 7f, 15f, 23.5f, 25f)) {
+                dj.wild(shown, beats) { }
+                shown = beats
+                shoot(if (beats > 2.4f) ember else colors)
+            }
+            dj.calm()
+            dj.gauge = 0.4f
+            dj.run(1.0); shoot()
+            dj.input = on(song = "b", analysing = true)
             dj.run(0.75); shoot(rainbow)
             dj.run(1.6); shoot(rainbow)
-            dj.input = on(song = "b", bass = -3f, treble = 2.5f)
-            repeat(4) { dj.run(2.1); shoot(rainbow) }
             dj.input = on(song = "b").copy(playing = false)
+            dj.gauge = 0f
             dj.run(6.0, music = false); shoot()
             dj.input = DjInput()
             dj.run(6.0, music = false); shoot()

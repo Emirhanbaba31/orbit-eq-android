@@ -89,6 +89,8 @@ import com.orbiteq.app.ui.icons.OrbitIcons
 import com.orbiteq.app.ui.screens.ActivityScreen
 import com.orbiteq.app.ui.screens.MixerScreen
 import com.orbiteq.app.ui.screens.StudioScreen
+import com.orbiteq.app.ui.theme.LocalColorChoice
+import com.orbiteq.app.ui.theme.LocalLiveColor
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.OrbitTheme
 import java.util.Locale
@@ -325,6 +327,8 @@ internal fun AppNavBar(activeTab: OrbitTab, onSelectTab: (OrbitTab) -> Unit) {
         Triple(OrbitTab.ACTIVITY, OrbitIcons.Settings, stringResource(R.string.nav_activity)),
     )
     val accent = rememberLiveAccent()
+    val live = LocalLiveColor.current
+    val choice = LocalColorChoice.current
     val reducedMotion = LocalReducedMotion.current
     val place by animateFloatAsState(
         targetValue = activeTab.ordinal.toFloat(),
@@ -334,8 +338,8 @@ internal fun AppNavBar(activeTab: OrbitTab, onSelectTab: (OrbitTab) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.background)
             .drawBehind {
+                drawRect(live.ground(live.preview ?: choice))
                 drawLine(colors.borderHairline, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
             }
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))

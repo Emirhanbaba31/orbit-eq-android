@@ -7,6 +7,8 @@ class VisualizerController {
     private var visualizer: Visualizer? = null
     private var fftBuffer: ByteArray = ByteArray(DEFAULT_CAPTURE_SIZE)
     private var waveBuffer: ByteArray = ByteArray(DEFAULT_CAPTURE_SIZE)
+    private val peakRms = Visualizer.MeasurementPeakRms()
+    private var measurementEnabled = false
 
     @Volatile
     var isRunning: Boolean = false
@@ -62,11 +64,26 @@ class VisualizerController {
         }
     }
 
+    /** RMS loudness in dBFS from the latest block, or NaN if unavailable or below -90 dB. */
+    @Synchronized
+    fun captureLoudnessDb(): Float {
+        val current = visualizer ?: return Float.NaN
+        if (!isRunning || !measurementEnabled) return Float.NaN
+        return try {
+            if (current.getMeasurementPeakRms(peakRms) != Visualizer.SUCCESS) return Float.NaN
+            val db = peakRms.mRms / 100f
+            if (db < MIN_LOUDNESS_DB) Float.NaN else db
+        } catch (_: RuntimeException) {
+            Float.NaN
+        }
+    }
+
     @Synchronized
     fun stop() {
         val existing = visualizer
         visualizer = null
         isRunning = false
+        measurementEnabled = false
         activeSessionId = 0
         if (existing != null) {
             try {
@@ -90,6 +107,11 @@ class VisualizerController {
                 created.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
             } catch (_: RuntimeException) {
             }
+            val peakRmsEnabled = try {
+                created.setMeasurementMode(Visualizer.MEASUREMENT_MODE_PEAK_RMS) == Visualizer.SUCCESS
+            } catch (_: RuntimeException) {
+                false
+            }
             val enableStatus = created.setEnabled(true)
             if (enableStatus != Visualizer.SUCCESS) {
                 created.release()
@@ -107,6 +129,7 @@ class VisualizerController {
             fftBuffer = ByteArray(captureSize)
             waveBuffer = ByteArray(captureSize)
             visualizer = created
+            measurementEnabled = peakRmsEnabled
             activeSessionId = sessionId
             sampleRateHz = reportedRate
             isRunning = true
@@ -155,5 +178,6 @@ class VisualizerController {
     private companion object {
         const val DEFAULT_CAPTURE_SIZE = 1024
         const val DEFAULT_SAMPLE_RATE_HZ = 48000
+        const val MIN_LOUDNESS_DB = -90f
     }
 }

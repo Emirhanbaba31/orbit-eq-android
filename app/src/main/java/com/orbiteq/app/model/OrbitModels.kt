@@ -308,6 +308,8 @@ data class LiveAudioTelemetry(
     val btCodecTrebleGuardActive: Boolean = false,
     val dspControlLost: Boolean = false,
     val profileOnlyTier: Boolean = false,
+    /** Level of the music itself in dB full scale, NaN when the phone cannot measure it. The spectrum is relative to it. */
+    val loudnessDb: Float = Float.NaN,
 )
 
 @Immutable

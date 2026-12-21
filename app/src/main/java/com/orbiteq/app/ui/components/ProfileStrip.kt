@@ -126,9 +126,9 @@ private fun ProfileCard(mode: PleasureMode, selected: Boolean, nearness: () -> F
                     val front = SolidColor(lerp(far, colors.textPrimary, near))
                     val behind: Brush = when {
                         near < 0.02f -> SolidColor(far)
-                        choice.mode == ColorMode.SOLID -> SolidColor(lerp(far, choice.readable, near))
+                        choice.mode == ColorMode.SOLID -> SolidColor(lerp(far, live.at(choice, 0.5f, 0.5f), near))
                         else -> Brush.horizontalGradient(
-                            List(6) { lerp(far, choice.at(it / 5f, live.phase, 1f), near) },
+                            List(6) { lerp(far, live.at(choice, it / 5f, 1f), near) },
                             (size.width - full) / 2f,
                             (size.width + full) / 2f,
                         )

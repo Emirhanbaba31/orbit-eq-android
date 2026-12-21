@@ -31,7 +31,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -42,6 +49,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -67,11 +75,17 @@ import com.orbiteq.app.ui.theme.LocalColorChoice
 import com.orbiteq.app.ui.theme.LocalLiveColor
 import com.orbiteq.app.ui.theme.LocalOrbitColors
 import com.orbiteq.app.ui.theme.ReadoutStyle
+import com.orbiteq.app.ui.theme.WildColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
 
 /** Side margin shared by every page. */
 internal val PageMargin = 22.dp
@@ -94,14 +108,28 @@ internal fun SceneHost(
 ) {
     val scene = remember { LandscapeScene() }
     val dj = remember { DjStage() }
+    val context = LocalContext.current
+    LaunchedEffect(scene) {
+        // Without the file the landscape simply stays a landscape.
+        scene.fox = withContext(Dispatchers.IO) {
+            runCatching { FoxFace(context.assets.open(FoxFace.PATH).use { it.readBytes() }) }.getOrNull()
+        }
+    }
     val choice = LocalColorChoice.current
     val live = LocalLiveColor.current
     val reducedMotion = LocalReducedMotion.current
     SceneFeed(scene, uiState, telemetryFlow, bypassOverride)
     SideEffect { scene.show(view, snap = reducedMotion) }
 
+    val circle = remember { Path() }
     val currentChoice by rememberUpdatedState(choice)
-    if (!reducedMotion) {
+    if (reducedMotion) {
+        // Motion can be switched off in the middle of a wild song.
+        LaunchedEffect(scene) {
+            scene.settleStill()
+            live.heat = 0f
+        }
+    } else {
         LaunchedEffect(scene) {
             while (isActive) {
                 // Nothing to show costs nothing.
@@ -115,11 +143,77 @@ internal fun SceneHost(
             Modifier.fillMaxSize().drawBehind {
                 scene.frame
                 val shown = live.preview ?: choice
-                drawIntoCanvas { scene.draw(it.nativeCanvas, density, shown, live.phase) }
+                val show = scene.show
+                fun picture(heat: Float) {
+                    if (heat > 0f) drawRect(lerp(Color.Black, shown.wild(live.phase, live.dominant).ground, heat))
+                    drawIntoCanvas { scene.draw(it.nativeCanvas, density, shown, live.phase, heat, live.dominant) }
+                }
+                if (show.wild && show.wave < 1f) {
+                    // The new colours run out from the DJ; both pictures are the same landscape.
+                    circle.rewind()
+                    circle.addOval(Rect(waveCentre(dj, size), waveRadius(dj, show, size)))
+                    clipPath(circle, ClipOp.Difference) { picture(0f) }
+                    clipPath(circle) { picture(1f) }
+                } else {
+                    picture(live.heat)
+                }
             },
         )
         CompositionLocalProvider(LocalScene provides scene, LocalDj provides dj, content = content)
+        if (!reducedMotion) ShowEffects(scene, dj)
     }
+}
+
+/** Where the DJ stands, or low on the right when the page has scrolled away from it. */
+private fun waveCentre(dj: DjStage, size: Size): Offset {
+    val at = dj.centre ?: return Offset(size.width * 0.67f, size.height * 0.85f)
+    return Offset(at.x, at.y.coerceIn(size.height * 0.05f, size.height * 0.95f))
+}
+
+private fun waveRadius(dj: DjStage, show: SongShow, size: Size): Float {
+    val at = waveCentre(dj, size)
+    return show.waveReach() * hypot(max(at.x, size.width - at.x), max(at.y, size.height - at.y))
+}
+
+/** Rings and sparks over the page while a song goes wild. Only draws, so every touch goes through. */
+@Composable
+private fun ShowEffects(scene: LandscapeScene, dj: DjStage) {
+    val live = LocalLiveColor.current
+    val choice = LocalColorChoice.current
+    Spacer(
+        Modifier.fillMaxSize().drawBehind {
+            scene.frame
+            val show = scene.show
+            if (show.isStill) return@drawBehind
+            val accent = live.control(live.preview ?: choice)
+            val at = waveCentre(dj, size)
+            fun ring(radius: Float, strength: Float) {
+                val alpha = strength.coerceIn(0f, 1f)
+                drawCircle(lerp(accent, WildColors.Bone, 0.4f), radius, at, 0.55f * alpha, Stroke(1.6.dp.toPx()))
+                drawCircle(accent, radius * 0.93f, at, 0.35f * alpha, Stroke(1.dp.toPx()))
+            }
+            if (show.wild && show.wave < 1f) ring(waveRadius(dj, show, size), 1.4f - show.wave)
+            for (age in show.rings) {
+                if (age < 1f) ring(size.height * (0.045f + 1.07f * (1f - (1f - age).pow(1.7f))), 1f - age)
+            }
+            val sparks = show.sparks
+            for (i in 0 until SongShow.SPARKS) {
+                val o = i * SongShow.SPARK_FLOATS
+                val alpha = sparks[o + 5] * (sparks[o + 1] * 4f + 0.15f).coerceIn(0f, 1f)
+                if (alpha < 0.02f) continue
+                fun x(y: Float): Float {
+                    val dp = y / density
+                    val curl = 13f * sin(dp * 0.021f + sparks[o + 4]) + 5f * sin(dp * 0.057f + sparks[o + 4] * 2f)
+                    return sparks[o] * size.width + curl * density
+                }
+                val y = sparks[o + 1] * size.height
+                val end = y + sparks[o + 3] * (1f + 0.8f * scene.beat) * density
+                val color = lerp(accent, WildColors.Bone, sparks[o + 6] * 0.6f)
+                drawLine(color, Offset(x(y), y), Offset(x(end), end), 1.3.dp.toPx(), StrokeCap.Round, alpha = alpha)
+                drawCircle(lerp(accent, WildColors.Bone, 0.7f), (1.1f + 1.1f * sparks[o + 6]).dp.toPx(), Offset(x(y), y), alpha)
+            }
+        },
+    )
 }
 
 /** Collects the fast telemetry on its own so nothing else recomposes with it. */
@@ -148,6 +242,14 @@ private fun SceneFeed(
     }
     SideEffect {
         val before = scene.targetVersion
+        val track = uiState.nowPlaying
+        // Nothing may differ between the two sides of a blind test, so the show stays out of it.
+        scene.setShow(
+            allowed = !reducedMotion && listening && !bypassed && !hideBypass && settings.autoProfileEnabled &&
+                telemetry.engineStatus == EngineStatus.AUTO_FFT_LOCKED,
+            loudnessDb = telemetry.loudnessDb,
+            song = "${track.packageName.orEmpty()}|${track.trackTitle}".takeIf { track.trackTitle.isNotBlank() }.orEmpty(),
+        )
         scene.setTargets(telemetry.spectrumBins36, curve31, listening, settings.powerEnabled)
         if (reducedMotion && scene.targetVersion != before) scene.settleStill()
     }

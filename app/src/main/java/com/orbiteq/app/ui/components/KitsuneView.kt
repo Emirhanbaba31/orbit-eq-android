@@ -19,6 +19,10 @@ internal class KitsuneView(context: Context) : TextureView(context), TextureView
     @Volatile
     var onPrepare: ((KitsuneFrame) -> Boolean)? = null
 
+    /** Pixels at the top that belong to the aura, not to the section of the page. */
+    @Volatile
+    var headroom = 0
+
     @Volatile
     var onFailed: ((Throwable) -> Unit)? = null
 
@@ -303,7 +307,7 @@ internal class KitsuneView(context: Context) : TextureView(context), TextureView
                 val (w, h) = resolveSurfaceSize()
                 if (w <= 0 || h <= 0) return
 
-                activeRenderer.draw(frame, w, h)
+                activeRenderer.draw(frame, w, h, headroom)
 
                 if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                     val err = EGL14.eglGetError()
@@ -344,7 +348,7 @@ internal class KitsuneView(context: Context) : TextureView(context), TextureView
                 if (!redraw) return
                 val (w, h) = resolveSurfaceSize()
                 if (w > 0 && h > 0) {
-                    renderer?.draw(frame, w, h)
+                    renderer?.draw(frame, w, h, headroom)
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                         val retryErr = EGL14.eglGetError()
                         reportFailure(
