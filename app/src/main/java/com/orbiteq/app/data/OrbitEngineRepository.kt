@@ -99,6 +99,9 @@ object OrbitEngineRepository {
     var isUiVisible: Boolean = false
         private set
 
+    // This class is the only writer, so once it has written, any other state from the store is an older one.
+    private var lastWrittenSettings: OrbitSettings? = null
+
     private var initialHistoryLoaded = false
     private var stableTagCandidate: String? = null
     private var stableTagStreak: Int = 0
@@ -194,6 +197,7 @@ object OrbitEngineRepository {
         synchronized(stateLock) {
             pendingSettingsWrites.set(0)
             pendingHistoryWrites.set(0)
+            lastWrittenSettings = null
             initialHistoryLoaded = false
             stableTagCandidate = null
             stableTagStreak = 0
@@ -258,7 +262,8 @@ object OrbitEngineRepository {
                         }
                         val bundleReconciled = isInitialLoad && effectiveSettings != timerCleaned
 
-                        if (pendingSettingsWrites.get() == 0) {
+                        val outdated = lastWrittenSettings.let { it != null && it != persistedSettings }
+                        if (pendingSettingsWrites.get() == 0 && !outdated) {
                             val prev = _uiState.value
                             _uiState.value = recomputeDerivedState(
                                 prev.copy(
@@ -333,8 +338,10 @@ object OrbitEngineRepository {
         } catch (_: Throwable) {
             updatedSnapshot = null
         } finally {
-            synchronized(stateLock) {
+            // A closed session must not touch the state of the next one.
+            if (session?.gateway === gateway) synchronized(stateLock) {
                 val remaining = pendingSettingsWrites.decrementAndGet().coerceAtLeast(0)
+                updatedSnapshot?.let { lastWrittenSettings = it }
                 if (remaining == 0) {
                     val snapshot = updatedSnapshot
                     if (snapshot != null) {

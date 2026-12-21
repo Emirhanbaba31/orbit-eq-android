@@ -774,6 +774,36 @@ class OrbitEngineRepositoryTest {
         assertTrue(OrbitEngineRepository.awaitInitialSettingsLoaded(timeoutMs = 1L))
     }
 
+    /** The store may deliver an older state after a newer one was written; it must not undo the user's change. */
+    @Test
+    fun aLateEmissionFromTheStoreDoesNotRevertANewerChange() = runBlocking {
+        val stored = MutableStateFlow(OrbitSettings(appRules = AppRuleResolver.defaultAppRules()))
+        val late = CompletableDeferred<Unit>()
+        val handled = CompletableDeferred<Unit>()
+        val gateway = object : OrbitPersistenceGateway by FakeOrbitPersistenceGateway() {
+            override val settingsFlow: Flow<OrbitSettings> = kotlinx.coroutines.flow.flow {
+                val old = stored.value
+                emit(old)
+                late.await()
+                emit(old)
+                handled.complete(Unit)
+            }
+
+            override suspend fun updateSettings(transform: (OrbitSettings) -> OrbitSettings) {
+                stored.value = transform(stored.value)
+            }
+        }
+        OrbitEngineRepository.initForTesting(gateway)
+        assertTrue(OrbitEngineRepository.awaitInitialSettingsLoaded(timeoutMs = 1500L))
+
+        OrbitEngineRepository.setDeEsserMode(DeEsserMode.STRONG)
+        OrbitEngineRepository.flushPersistenceForTesting()
+        late.complete(Unit)
+        handled.await()
+
+        assertEquals(DeEsserMode.STRONG, OrbitEngineRepository.uiState.value.settings.deEsserMode)
+    }
+
     @Test
     fun v3MutatorsClampSanitizeNormalizeZeroAndPersist() = runBlocking {
         val gateway = FakeOrbitPersistenceGateway()
